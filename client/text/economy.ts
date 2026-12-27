@@ -1,0 +1,51 @@
+import { tx } from "../../shared/i18n.ts";
+
+const en = {
+  groups: { food: "Food", building: "Building materials", cloth: "Cloth", smithy: "Smithy" } as Record<string, string>,
+  goods: {
+    korn: "Grain", mehl: "Flour", brot: "Bread", fleisch: "Meat", fisch: "Fish", gemuese: "Vegetables", kaese: "Cheese",
+    holz: "Wood", bretter: "Planks", stein: "Stone", lehm: "Clay", sand: "Sand", ziegel: "Brick", kalk: "Lime", glas: "Glass",
+    wolle: "Wool", flachs: "Flax", tuch: "Cloth",
+    holzkohle: "Charcoal", erz: "Ore", eisen: "Iron", werkzeug: "Tools", naegel: "Nails", spiesse: "Spears",
+  } as Record<string, string>,
+  field: { b: "fallow", p: "ploughed", s: "sown", g: "green", h: "tall", r: "ripe", v: "vegetables ripe", f: "rotting", x: "stubble", w: "fallow land" } as Record<string, string>,
+  deltaTip: (p: number, c: number) => `yesterday: +${p} produced, −${c} consumed`,
+  fieldTip: (name: string, n: number) => `${name}: ${n} field${n === 1 ? "" : "s"}`,
+  fieldLeg: (name: string, n: number) => `${name} ${n}`,
+  jobTip: (have: number, want: number) => `${have} working, about ${want} needed`,
+  head: "Stores &amp; economy",
+  headNote: "(stock · yesterday ± · demand)",
+  food: "Food",
+  foodLine: (perHead: number, days: number) => `${perHead} rations per head · lasts ≈ ${days} days`,
+  harvest: (y: number) => `Harvest ${y}`,
+  harvestLine: (korn: number, veg: number, lost: number, weather?: number) => `${korn} grain · ${veg} vegetables${lost ? ` · ${lost} spoiled` : ""}${weather ? ` · weather ${weather} %` : ""}`,
+  fields: "Fields",
+  labour: "Labour",
+  workshops: "Workshops",
+  shortage: "Shortage",
+};
+const de: typeof en = {
+  groups: { food: "Nahrung", building: "Baustoffe", cloth: "Tuch", smithy: "Schmiede" },
+  goods: {
+    korn: "Korn", mehl: "Mehl", brot: "Brot", fleisch: "Fleisch", fisch: "Fisch", gemuese: "Gemüse", kaese: "Käse",
+    holz: "Holz", bretter: "Bretter", stein: "Stein", lehm: "Lehm", sand: "Sand", ziegel: "Ziegel", kalk: "Kalk", glas: "Glas",
+    wolle: "Wolle", flachs: "Flachs", tuch: "Tuch",
+    holzkohle: "Holzkohle", erz: "Erz", eisen: "Eisen", werkzeug: "Werkzeug", naegel: "Nägel", spiesse: "Spieße",
+  },
+  field: { b: "brach", p: "gepflügt", s: "gesät", g: "grün", h: "hoch", r: "reif", v: "Gemüse reif", f: "fault", x: "Stoppeln", w: "Brache" },
+  deltaTip: (p, c) => `gestern: +${p} erzeugt, −${c} verbraucht`,
+  fieldTip: (name, n) => `${name}: ${n} Felder`,
+  fieldLeg: (name, n) => `${name} ${n}`,
+  jobTip: (have, want) => `${have} arbeiten, gebraucht etwa ${want}`,
+  head: "Lager &amp; Wirtschaft",
+  headNote: "(Vorrat · gestern ± · Bedarf)",
+  food: "Nahrung",
+  foodLine: (perHead, days) => `${perHead} Rationen je Kopf · reicht ≈ ${days} Tage`,
+  harvest: (y) => `Ernte ${y}`,
+  harvestLine: (korn, veg, lost, weather) => `${korn} Korn · ${veg} Gemüse${lost ? ` · ${lost} verdorben` : ""}${weather ? ` · Wetter ${weather} %` : ""}`,
+  fields: "Äcker",
+  labour: "Arbeit",
+  workshops: "Werkstätten",
+  shortage: "Mangel",
+};
+export const T = tx({ en, de });

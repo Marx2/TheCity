@@ -1,15 +1,15 @@
-// [Entwicklung] 3D effects of server/entwicklung.ts (driven by Stats.entw.fx):
-//   • Steinwege: road tiles around the village centre get instanced flat paving stones
-//   • Laternen: lantern posts along the paved streets; glowing heads + a small pool of point lights at night
-//   • Stadtmauer: a ring wall with towers and gates around the town (low and unfinished while it is built)
-//   • Marktplatz: market stalls with coloured awnings around the plaza
-//   • Steinbrücke: stone parapets and an arch under every road bridge
-//   • Karawane: covered wagons next to the market while traders are in the village
+// [Development] 3D effects of server/entwicklung.ts (driven by Stats.entw.fx):
+//   • stone paths: road tiles around the village centre get instanced flat paving stones
+//   • lanterns: lantern posts along the paved streets; glowing heads + a small pool of point lights at night
+//   • town wall: a ring wall with towers and gates around the town (low and unfinished while it is built)
+//   • market place: market stalls with coloured awnings around the plaza
+//   • stone bridge: stone parapets and an arch under every road bridge
+//   • caravan: covered wagons next to the market while traders are in the village
 // Static parts are rebuilt only when their key changes (cheap per frame).
 import * as THREE from "three";
 import type { Building, EntwView, WorldMap } from "../../shared/protocol.ts";
 import type { Bridge } from "./terrain3d.ts";
-import { Deco, R_FLAG, flagU } from "./models/civic.ts"; // [Optik2] village flags on the market place
+import { Deco, R_FLAG, flagU } from "./models/civic.ts"; // [Visuals2] village flags on the market place
 
 const LIGHTS = 4;
 
@@ -49,7 +49,7 @@ export class EntwFx {
 
   update(map: WorldMap | undefined, bridges: Bridge[] | undefined, buildings: Building[], v: EntwView | undefined, night: number, t: number) {
     const fx = v?.fx;
-    flagU.uFlagT.value = t; // [Optik2] wind clock of the civic flags
+    flagU.uFlagT.value = t; // [Visuals2] wind clock of the civic flags
     if (!map || !fx) { this.g.visible = false; return; }
     this.g.visible = true;
     const ck = `${fx.cx},${fx.cy},${fx.R}`;
@@ -63,7 +63,7 @@ export class EntwFx {
     this.part("wagons", fx.wagons && plaza ? `${fx.wagons}|${plaza.id}` : "", () => (fx.wagons && plaza ? this.wagons(plaza, fx.wagons) : undefined));
     // lantern glow at night: heads emit, a few real lights near the camera-independent centre
     const glow = Math.max(0, Math.min(1, (night - 0.25) * 2));
-    const lit = fx.lit ?? 1; // [Geld] without upkeep the tallow runs out: fewer lanterns burn
+    const lit = fx.lit ?? 1; // [Money] without upkeep the tallow runs out: fewer lanterns burn
     this.headMat.emissiveIntensity = fx.lanterns ? glow * 2.2 * lit : 0;
     if (this.halos) { (this.halos.material as THREE.MeshBasicMaterial).opacity = fx.lanterns ? glow * 0.7 * lit : 0; this.halos.visible = fx.lanterns && glow > 0.02; }
     for (let i = 0; i < LIGHTS; i++) {
@@ -74,7 +74,7 @@ export class EntwFx {
     }
   }
 
-  // ------------------------------------------------------------ Steinwege
+  // ------------------------------------------------------------ stone paths
   private paving(map: WorldMap, cx: number, cy: number, R: number) {
     const W = map.width, H = map.height;
     const tiles: [number, number][] = [];
@@ -85,7 +85,7 @@ export class EntwFx {
       tiles.push([x, y]);
     }
     if (!tiles.length) return undefined;
-    // [Optik2] 4×4 small, darker, slightly domed setts with joints (the old 3×3 light slabs read as loose plates)
+    // [Visuals2] 4×4 small, darker, slightly domed setts with joints (the old 3×3 light slabs read as loose plates)
     const per = 16;
     const geo = new THREE.CylinderGeometry(0.128, 0.138, 0.028, 6);
     const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
@@ -108,7 +108,7 @@ export class EntwFx {
     return im;
   }
 
-  // ------------------------------------------------------------ Laternen
+  // ------------------------------------------------------------ lanterns
   private lanterns(map: WorldMap, cx: number, cy: number, R: number) {
     const W = map.width, H = map.height, T = map.terrain;
     const spots: [number, number][] = [];
@@ -141,7 +141,7 @@ export class EntwFx {
     return grp;
   }
 
-  // ------------------------------------------------------------ Stadtmauer
+  // ------------------------------------------------------------ town wall
   private wall(map: WorldMap, cx: number, cy: number, R: number, done: boolean) {
     const W = map.width, H = map.height, T = map.terrain;
     const N = Math.max(48, Math.round(R * 2 * Math.PI / 0.7));
@@ -192,7 +192,7 @@ export class EntwFx {
     return grp;
   }
 
-  // ------------------------------------------------------------ Marktplatz
+  // ------------------------------------------------------------ market place
   private stalls(map: WorldMap, cx: number, cy: number) {
     const W = map.width, T = map.terrain;
     const plaza: [number, number][] = [];
@@ -217,7 +217,7 @@ export class EntwFx {
       s.traverse((o) => { o.castShadow = true; });
       grp.add(s);
     }
-    // [Optik2] two tall poles with the village flag (red/gold, Dorfwappen) at opposite sides of the market place
+    // [Visuals2] two tall poles with the village flag (red/gold, village coat of arms) at opposite sides of the market place
     if (pick.length >= 2) {
       const deco = new Deco();
       const poleMat = new THREE.MeshStandardMaterial({ color: 0x5a3e28, roughness: 0.85 }), gold = new THREE.MeshStandardMaterial({ color: 0xdcb44a, metalness: 0.8, roughness: 0.35 });
@@ -233,7 +233,7 @@ export class EntwFx {
     return grp;
   }
 
-  // ------------------------------------------------------------ Steinbrücke
+  // ------------------------------------------------------------ stone bridge
   private stoneBridges(bridges: Bridge[]) {
     const grp = new THREE.Group();
     const stone = new THREE.MeshStandardMaterial({ color: 0xb0a490, roughness: 0.95 });
@@ -258,7 +258,7 @@ export class EntwFx {
     return grp;
   }
 
-  // ------------------------------------------------------------ Karawane
+  // ------------------------------------------------------------ caravan
   private wagons(market: Building, n: number) {
     const grp = new THREE.Group();
     const wood = new THREE.MeshStandardMaterial({ color: 0x6a4a2e, roughness: 0.9 });

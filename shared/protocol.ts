@@ -2,6 +2,8 @@
 // Coordinates are in TILES (floats allowed for agents). Tile (0,0) is top-left; x → east, y → south.
 // The server is authoritative; the client only renders and sends user commands.
 
+import type { Lang } from "./lang.ts"; // type-only: server/config.ts imports this file before the language is known
+
 export const PORT = 8420;
 export const WS_PATH = "/ws";
 
@@ -43,47 +45,47 @@ export interface Prop {
 export type BuildingKind =
   | "house" | "church" | "tavern" | "market" | "farm" | "mill"
   | "bakery" | "smithy" | "woodcutter" | "well" | "school" | "graveyard"
-  // [Transport] work sites of the production chain as real buildings (server/transport.ts): Grubenhaus, Köhlerei, Schmelzofen
+  // [Transport] work sites of the production chain as real buildings (server/transport.ts): pit house, charcoal kiln, smelting furnace
   | "mine" | "kiln" | "smelter"
-  // [Wirtschaft] workshops the Dorfrat decides to build (server/economy.ts): Ziegelei, Kalkbrennerei, Glashütte
+  // [Economy] workshops the village council decides to build (server/economy.ts): brickworks, lime kiln, glassworks
   | "brickworks" | "limekiln" | "glassworks"
-  // [Wohnen] a new house under construction (server/wohnen.ts); becomes "house" when finished
+  // [Housing] a new house under construction (server/wohnen.ts); becomes "house" when finished
   | "baustelle"
-  // [Wesen] altar of the higher being (server/wesen.ts): Steinhaufen → Schrein → Altar → Tempel, or a ruin
+  // [Being] altar of the higher being (server/wesen.ts): stone pile → shrine → altar → temple, or a ruin
   | "altar"
-  // [Gilden] tower of the "Kollegium im Nebel" (server/gilden.ts)
+  // [Guilds] tower of the "Kollegium im Nebel" (the college in the mist) (server/gilden.ts)
   | "kollegium"
-  // [Entwicklung] Großprojekte des Dorfrats (server/entwicklung.ts)
+  // [Development] major projects of the village council (server/entwicklung.ts)
   | "schulhaus" | "kornhaus" | "gerberei" | "wassermuehle" | "badehaus" | "steinbruecke" | "buecherei" | "spital" | "rathaus";
 
 export interface Building {
   id: string;
   kind: BuildingKind;
-  name: string;           // e.g. "Haus Berger", "Kirche St. Wendel"
+  name: string;           // e.g. "Berger House", "St. Wendel's Church"
   x: number; y: number;   // top-left tile of footprint
   w: number; h: number;   // footprint in tiles
   door: { x: number; y: number }; // walkable tile in front of entrance
   residents?: string[];   // agent ids living here (houses)
-  /** [Häuser] individual look + renovation state of a house (server/houses.ts); absent = default */
+  /** [Houses] individual look + renovation state of a house (server/houses.ts); absent = default */
   look?: HouseLook;
-  // [Wohnen] housing tiers and construction (server/wohnen.ts)
-  /** 1 Hütte, 2 Fachwerkhaus, 3 Bürgerhaus, 4 Stadthaus */
+  // [Housing] housing tiers and construction (server/wohnen.ts)
+  /** 1 hut, 2 timber-frame house, 3 burgher house, 4 town house */
   stufe?: 1 | 2 | 3 | 4;
   /** places (residents beyond = overcrowded) */
   capacity?: number;
-  /** supply needs of the current stufe that are missing (German) */
+  /** supply needs of the current tier (stufe) that are missing (world language) */
   unmet?: string[];
-  /** supply needs still missing for the next stufe (German) */
+  /** supply needs still missing for the next tier (stufe) (world language) */
   nextNeeds?: string[];
   /** 0..1 construction progress (new building "baustelle" or a house being extended/renovated) */
   construction?: number;
   /** construction site details for the building panel */
   wohnen?: WohnSiteView;
-  /** [Wesen] look of the altar (kind "altar"): tier 1 Steinhaufen, 2 Schrein, 3 Altar, 4 Tempel; ruine after the being vanished */
+  /** [Being] look of the altar (kind "altar"): tier 1 stone pile, 2 shrine, 3 altar, 4 temple; ruin after the being vanished */
   altar?: { stufe: 1 | 2 | 3 | 4; ruine?: boolean };
 }
 
-/** [Wohnen] construction site shown in the building panel */
+/** [Housing] construction site shown in the building panel */
 export interface WohnSiteView {
   art: "neubau" | "ausbau" | "renovierung";
   ziel: 1 | 2 | 3 | 4;
@@ -96,16 +98,16 @@ export interface WohnSiteView {
   builders: number;
 }
 
-/** [Wohnen]/[Freizeit] village summary for the dashboard and the 3D scene */
+/** [Housing]/[Leisure] village summary for the dashboard and the 3D scene */
 export interface WohnenView {
   capacity: number; residents: number; lodgers: number; crowded: number;
   stufen: number[]; waiting: number;
   sites: { name: string; art: string; progress: number; wait?: string }[];
 }
 export interface FreizeitView {
-  /** average Langeweile 0..1 */
+  /** average boredom 0..1 */
   boredom: number;
-  /** active leisure gatherings (client draws props: Kegel, Musik, …) */
+  /** active leisure gatherings (client draws props: skittles, music, …) */
   gatherings: { kind: string; label: string; x: number; y: number; n: number }[];
 }
 
@@ -120,17 +122,17 @@ export type Activity =
 export type Job =
   | "farmer" | "woodcutter" | "miller" | "baker" | "smith" | "priest" | "innkeeper"
   | "merchant" | "teacher" | "scholar" | "child" | "elder"
-  // [Leben] new trades (server/life.ts)
+  // [Life] new trades (server/life.ts)
   | "healer" | "hunter" | "weaver" | "watchman"
-  // [Figuren] special figures (server/figures.ts)
+  // [Figures] special figures (server/figures.ts)
   | "juggler" | "philosopher" | "mathematician" | "mystic"
-  // [Schmiede] production chain (server/smithy.ts): Köhler(in), Bergmann/Bergfrau
+  // [Smithy] production chain (server/smithy.ts): charcoal burner, miner
   | "charcoaler" | "miner"
-  // [Engel/Dämon] Raffael (Pilger) and Bartimäus (Wanderhändler), server/seelen.ts
+  // [Angel/Demon] Raffael (pilgrim) and Bartimäus (peddler), server/seelen.ts
   | "pilgrim" | "peddler"
-  // [Wirtschaft] server/economy.ts: Zimmermann (holz → bretter), Ziegler, Kalkbrenner, Glasmacher
+  // [Economy] server/economy.ts: carpenter (wood → planks), brick maker, lime burner, glassmaker
   | "carpenter" | "brickmaker" | "limeburner" | "glassmaker"
-  // [Entwicklung] Gerber(in) in der Gerberei (server/entwicklung.ts)
+  // [Development] tanner in the tannery (server/entwicklung.ts)
   | "tanner";
 
 export interface Temperament {
@@ -141,7 +143,7 @@ export interface Temperament {
 }
 
 /** Sent once per agent (init / agentAdded). Rarely changes. */
-/** [Suche] a villager who died: shown in the search with year and cause */
+/** [Search] a villager who died: shown in the search with year and cause */
 export interface DeadInfo { id: string; name: string; sex: "f" | "m"; job: Job; birthYear: number; deathYear: number; age: number; cause: string }
 
 export interface AgentInfo {
@@ -165,7 +167,7 @@ export interface Needs {
   social: number;    // 0 = satisfied, 1 = lonely
   curiosity: number; // 0 = satisfied, 1 = bored
   faith: number;     // 0 = at peace, 1 = moral unrest (wants church / counsel)
-  /** [Freizeit] Langeweile 0..1 (monotony; leisure with variety lowers it) */
+  /** [Leisure] boredom 0..1 (monotony; leisure with variety lowers it) */
   boredom?: number;
 }
 
@@ -185,10 +187,10 @@ export interface AgentState {
   mood: number;                  // -1..1
   /** agent is inside this building (client may hide it or draw at door) */
   inside?: string;
-  carrying?: "wheat" | "flour" | "bread" | "wood" | "tools" | "herbs" | "coins" | "ore" | "charcoal"; // [Schmiede] ore, charcoal
+  carrying?: "wheat" | "flour" | "bread" | "wood" | "tools" | "herbs" | "coins" | "ore" | "charcoal"; // [Smithy] ore, charcoal
   /** current utterance, shown as speech bubble */
   say?: { text: string; to?: string };
-  /** short German description of current intention, e.g. "geht zur Kirche, sucht Rat" */
+  /** short description of current intention in the world language, e.g. "goes to church, seeks counsel" */
   intent: string;
 }
 
@@ -201,7 +203,7 @@ export interface WorldTime {
   minute: number;       // 0..1439 minute of day
   season: Season;
   speed: number;        // current multiplier (0 = paused)
-  /** [Nachtraffer] effective speed while the quiet night is fast-forwarded (absent = normal) */
+  /** [Night fast-forward] effective speed while the quiet night is fast-forwarded (absent = normal) */
   fast?: number;
 }
 
@@ -220,9 +222,9 @@ export interface Stats {
   hypotheses?: number;
   /** false ideas that at least 2 living villagers are convinced of */
   superstitions?: number;
-  /** drama (server/drama.ts): village rules, treasury, Schicksal state, visible damage */
+  /** drama (server/drama.ts): village rules, treasury, fate (Schicksal) state, visible damage */
   village?: VillageView;
-  // [Wissen & Chronik] spread of knowledge vs. superstition and the two camps
+  // [Knowledge & Chronicle] spread of knowledge vs. superstition and the two camps
   /** 0..1 average share of villagers (12+) convinced of a TRUE law */
   truthSpread?: number;
   /** 0..1 average share of villagers (12+) convinced of a FALSE idea */
@@ -232,21 +234,21 @@ export interface Stats {
   hueter?: number;
   /** [Land] exploration, places, fields and the food economy (server/land.ts) */
   land?: LandView;
-  /** [Schmiede] goods of the production chain, Kohlenmeiler, Erzgrube, tool state (server/smithy.ts) */
+  /** [Smithy] goods of the production chain, charcoal stack, ore mine, tool state (server/smithy.ts) */
   smithy?: SmithyView;
-  /** [Engel/Dämon] Seelenwaage: Raffael's vs. Bartimäus' influence (server/seelen.ts); absent before either arrived */
+  /** [Angel/Demon] scales of souls: Raffael's vs. Bartimäus' influence (server/seelen.ts); absent before either arrived */
   seelen?: SeelenView;
-  /** [Wirtschaft] goods store, production/consumption, fields, labour market (server/economy.ts) */
+  /** [Economy] goods store, production/consumption, fields, labour market (server/economy.ts) */
   economy?: EconomyView;
-  wohnen?: WohnenView; // [Wohnen]
-  freizeit?: FreizeitView; // [Freizeit]
-  wesen?: WesenView; // [Wesen] the higher being and its altar (server/wesen.ts); absent while nobody has sensed it
-  entw?: EntwView; // [Entwicklung] Wissensbaum, Zeitalter, Großprojekte, Fremde, Stadtrecht (server/entwicklung.ts)
-  gilden?: GildenView; // [Gilden] guilds and the Kollegium im Nebel (server/gilden.ts); absent before the first guild
-  geld?: GeldView; // [Geld] Unterhalt, Lehnsherr, Feste & Stiftungen, Verbrauchsgüter (server/geld.ts)
+  wohnen?: WohnenView; // [Housing]
+  freizeit?: FreizeitView; // [Leisure]
+  wesen?: WesenView; // [Being] the higher being and its altar (server/wesen.ts); absent while nobody has sensed it
+  entw?: EntwView; // [Development] knowledge tree, era, major projects, strangers, town charter (server/entwicklung.ts)
+  gilden?: GildenView; // [Guilds] guilds and the Kollegium im Nebel (server/gilden.ts); absent before the first guild
+  geld?: GeldView; // [Money] upkeep, liege lord, festivals & endowments, consumer goods (server/geld.ts)
 }
 
-/** [Geld] server/geld.ts: treasury book, upkeep and condition of the council's works, the liege lord, festivals, endowments, consumer goods */
+/** [Money] server/geld.ts: treasury book, upkeep and condition of the council's works, the liege lord, festivals, endowments, consumer goods */
 export interface GeldView {
   kasse: number; ruecklage: number;
   year: { ein: { k: string; v: number }[]; aus: { k: string; v: number }[] }; lastYear: { ein: { k: string; v: number }[]; aus: { k: string; v: number }[] };
@@ -258,30 +260,30 @@ export interface GeldView {
   stiftungen: { id: string; name: string; day: number }[]; armenFonds: number;
   konsum: { name: string; year: number; last: number; preis: number }[]; konsumJahr: number; abfluss: number; knapp: number; gewohnheiten: { name: string; n: number }[];
   kraemer?: { id: string; name: string; stock: number };
-  /** household goods per home building (short German text) */
+  /** household goods per home building (short text, world language) */
   haus: Record<string, string>;
   fx: { wear: Record<string, number>; stift: string[]; fest?: string; soldiers: number };
 }
 
-/** [Gilden] guilds for the dashboard tab, the building panels and the 3D effects (observer view: secret guilds are marked) */
+/** [Guilds] guilds for the dashboard tab, the building panels and the 3D effects (observer view: secret guilds are marked) */
 export interface GildeView {
   kind: "handwerk" | "haendler" | "diebe" | "nachtwache" | "witwen" | "kollegium";
   name: string;
-  title: string;            // title of the master ("Zunftmeister", "Witwenmacher", …)
+  title: string;            // title of the master (guild master, "widow-maker", …)
   master?: string; masterId?: string;
   members: number;
   memberNames: { id: string; name: string }[];
-  kasse: number;            // guild treasury, Taler
+  kasse: number;            // guild treasury, coins
   ruf: number;              // reputation in the village -1..1
   secret: boolean;          // a secret guild the village does not know about
   exposed: boolean;         // a secret guild that was exposed
-  dissolved?: string;       // "zerschlagen am …"
+  dissolved?: string;       // "smashed on …" (world language)
   place: string; placeId?: string;
   founded: string;
-  note?: string;            // German one-liner (price standard, pay, bribed watchmen …)
+  note?: string;            // one-liner in the world language (price standard, pay, bribed watchmen …)
   events: { when: string; text: string }[];
 }
-/** [Entwicklung] server/entwicklung.ts */
+/** [Development] server/entwicklung.ts */
 export interface EntwView {
   era: number; eraName: string; eraDesc: string;
   next?: { name: string; laws: number; key: string[]; stadt: boolean };
@@ -298,29 +300,29 @@ export interface EntwView {
   migrants: number;
   stadt?: { since: number; mayor?: string; mayorId?: string; nextElection: number; offices: { amt: string; name: string; id: string }[] };
   stadtNeed?: { pop: number; need: number; era: number };
-  fx: { paved: boolean; lanterns: boolean; wall: boolean; wallDone: boolean; market: boolean; bridge: boolean; cx: number; cy: number; R: number; wagons: number; era: number; /** [Geld] share of lanterns still burning (upkeep) */ lit?: number;
-    /** [Optik2] projects finished in the last 7 days (garlands fade with `days`) and the running inauguration */
+  fx: { paved: boolean; lanterns: boolean; wall: boolean; wallDone: boolean; market: boolean; bridge: boolean; cx: number; cy: number; R: number; wagons: number; era: number; /** [Money] share of lanterns still burning (upkeep) */ lit?: number;
+    /** [Visuals2] projects finished in the last 7 days (garlands fade with `days`) and the running inauguration */
     einweihung?: { id: string; days: number }[]; fest?: { id: string; x: number; y: number; on: boolean } };
 }
 
 export interface GildenView {
   guilds: GildeView[];
-  /** stance between guilds: Bündnis / Feindschaft */
+  /** stance between guilds: alliance / feud */
   relations: { a: string; b: string; v: number; label: string }[];
   kollegium?: {
     book: string[];          // laws written into the book
     debunked: string[];      // superstitions disproved
     spells: { name: string; known: boolean; tries: number; rule?: string }[];
     bau?: { progress: number; mat: { good: string; need: number; got: number }[]; wait?: string };
-    banned?: boolean;        // magic forbidden by the Dorfrat
+    banned?: boolean;        // magic forbidden by the village council
   };
   thefts: { year: number; n: number; org: number }[];
-  murders: number;           // murders by the Assassinengilde so far (observer view)
+  murders: number;           // murders by the assassins' guild so far (observer view)
   /** running 3D effects at the Kollegium tower */
   fx?: { kind: "irrlicht" | "nebel" | "fehlschlag"; left: number }[];
 }
 
-/** [Wesen] state of the higher being for the dashboard, the altar panel and the 3D effects */
+/** [Being] state of the higher being for the dashboard, the altar panel and the 3D effects */
 export interface WesenView {
   phase: "unbekannt" | "geahnt" | "verehrt" | "verschwunden";
   /** power 0..2 (grows with worship, fades without) */
@@ -333,7 +335,7 @@ export interface WesenView {
   ruine?: boolean;
   /** construction of the altar / the next tier */
   bau?: { ziel: string; progress: number; mat: { good: string; need: number; got: number }[]; wait?: string };
-  /** strongest wishes in the pot (German), with the first names of the wishers */
+  /** strongest wishes in the pot (world language), with the first names of the wishers */
   wishes: { text: string; weight: number; by: string[]; dark?: boolean }[];
   miracles: { when: string; text: string; great: boolean; good: boolean }[];
   oracle?: { when: string; who: string; wish: string; words: string };
@@ -342,17 +344,17 @@ export interface WesenView {
   wonders: number; greatWonders: number;
 }
 
-/** [Wirtschaft] economy summary for the dashboard + field states for the 3D fields (server/economy.ts) */
+/** [Economy] economy summary for the dashboard + field states for the 3D fields (server/economy.ts) */
 export interface EconomyView {
-  /** goods in stock (whole units; naegel in pieces) */
+  /** goods in stock (whole units; naegel = nails, in pieces) */
   stock: Record<string, number>;
   /** produced / consumed (eaten, used, spoiled) yesterday */
   prod: Record<string, number>;
   cons: Record<string, number>;
-  /** German shortage notes */
+  /** shortage notes (world language) */
   short: string[];
-  /** one char per "field" tile in row-major order of the map: b brach, p gepflügt, s gesät, g grün, h hoch,
-   *  r reifes Korn, v reifes Gemüse, f faulend, x Stoppeln, w ruhendes Brachfeld */
+  /** one char per "field" tile in row-major order of the map: b fallow, p ploughed, s sown, g green, h tall,
+   *  r ripe grain, v ripe vegetables, f rotting, x stubble, w resting fallow field */
   fields: string;
   fieldSum: Record<string, number>;
   /** labour market: workers per trade vs. what the village needs */
@@ -364,9 +366,9 @@ export interface EconomyView {
   weather?: number;
 }
 
-/** [Engel/Dämon] Seelenwaage for the dashboard (observer view: villagers don't know what the two are) */
+/** [Angel/Demon] scales of souls for the dashboard (observer view: villagers don't know what the two are) */
 export interface SeelenView {
-  /** -1..1: + = the village leans towards Raffael (Licht), - = towards Bartimäus (Schatten) */
+  /** -1..1: + = the village leans towards Raffael (light), - = towards Bartimäus (shadow) */
   balance: number;
   light: number;           // mean light influence of villagers (12+), 0..1
   shadow: number;          // mean shadow influence, 0..1
@@ -379,18 +381,18 @@ export interface SeelenView {
   raffael?: { id: string; name: string; here: boolean; kraft: number; note?: string };
   bartimaeus?: { id: string; name: string; here: boolean; note?: string };
   deeds: Record<string, number>;
-  /** rumours going round in the village (German) */
+  /** rumours going round in the village (world language) */
   rumours: string[];
-  /** last secret night meeting at the well (German) */
+  /** last secret night meeting at the well (world language) */
   lastMeeting?: string;
 }
 
-/** [Schmiede] production chain summary for the UI and the 3D scene */
+/** [Smithy] production chain summary for the UI and the 3D scene */
 export interface SmithyView {
   goods: { holzkohle: number; erz: number; eisen: number; werkzeug: number; naegel: number; spiesse: number };
-  /** Kohlenmeiler (tile); phase schichten = stacking wood, brennt = smouldering (smoke), kuehlt = cooling down */
+  /** charcoal stack (tile); phase schichten = stacking wood, brennt = smouldering (smoke), kuehlt = cooling down */
   meiler?: { x: number; y: number; phase: "schichten" | "brennt" | "kuehlt"; wood: number; days?: number; fire?: boolean };
-  /** open Erzgrube: rock tile (x,y) and the walkable mouth tile in front (mx,my) */
+  /** open ore mine: rock tile (x,y) and the walkable mouth tile in front (mx,my) */
   pit?: { x: number; y: number; mx: number; my: number; name: string };
   charcoalers: number; miners: number; smiths: number;
   avgTool: number;         // 0..1.15 average tool quality of farmers, woodcutters, miners, charcoalers
@@ -398,7 +400,7 @@ export interface SmithyView {
   orders: number;          // open tool orders at the smithy
   hardened?: boolean;      // smiths harden tools in oak-bark broth (knowledge law "eichenrinde")
   forging?: boolean;       // a smith is at the anvil right now (sparks)
-  /** [Transport] a smith is smelting ore at the Schmelzofen right now (glow + smoke) */
+  /** [Transport] a smith is smelting ore at the smelting furnace right now (glow + smoke) */
   smelting?: boolean;
 }
 
@@ -412,24 +414,24 @@ export interface LandView {
   newFields: number;       // field tiles cleared from new land
   farmers: number;
   fieldFactor: number;     // yield per farmer-minute relative to the old balance (land vs. labour)
-  ration: 0 | 1 | 2;       // 0 normal, 1 knappe Rationen, 2 Notrationen
+  ration: 0 | 1 | 2;       // 0 normal, 1 short rations, 2 emergency rations
   reserveDays: number;     // stock / daily consumption
   places: { name: string; kind: PlaceKind; x: number; y: number }[]; // discovered places
   clearing?: { name: string; done: number; total: number };
-  grain?: string;          // pending grain purchase (German)
+  grain?: string;          // pending grain purchase (world language)
 }
 
-/** drama (server/drama.ts): Dorfordnung, Gemeinschaftskasse and visible event state */
+/** drama (server/drama.ts): village rules, common treasury and visible event state */
 export interface VillageView {
-  treasury: number;        // Gemeinschaftskasse, Taler
-  tax: number;             // weekly Abgabe rate on coins above 30
+  treasury: number;        // common treasury, coins
+  tax: number;             // weekly levy rate on coins above 30
   strangers: boolean;      // may newcomers settle?
-  poorRelief: boolean;     // weekly Armenhilfe from the treasury
+  poorRelief: boolean;     // weekly poor relief from the treasury
   refuseTax: boolean;      // refuse the lord's tax collector next time
   projects: { name: string; progress: number }[];
   built: string[];
-  tension: number;         // Schicksal 0..1
-  feuds: number;           // open feuds (Fehde or worse)
+  tension: number;         // fate (Schicksal) 0..1
+  feuds: number;           // open feuds (feud stage or worse)
   councils?: string;
   priest?: string;
   burning?: string[];      // building ids on fire right now
@@ -440,55 +442,55 @@ export interface VillageView {
 export interface ChronicleEntry {
   year: number;
   day: number;
-  text: string;           // German
+  text: string;           // world language
   agentIds: string[];
   kind: "birth" | "death" | "event" | "discovery" | "conflict" | "festival" | "arrival" | "misc"
-    | "wesen"; // [Wesen] the higher being: sensing, altar, miracles, oracle words
+    | "wesen"; // [Being] the higher being: sensing, altar, miracles, oracle words
 }
 
 export interface AgentDetail {
   id: string;
   age: number;
-  memories: string[];     // most recent first, German, short
+  memories: string[];     // most recent first, world language, short
   relationships: { id: string; name: string; affinity: number /* -1..1 */; label: string }[];
   beliefs: { topic: string; value: number /* -1..1 */ }[];
   /** knowledge as a process: hypotheses this agent holds */
   ideas?: IdeaView[];
-  /** [Leben] life goals (active first) and life notes ("Lehrling bei …", "Schmiedemeister", "Zugezogen …") */
+  /** [Life] life goals (active first) and life notes ("apprentice to …", "master smith", "moved here …") */
   goals?: GoalView[];
   lifeNotes?: string[];
-  /** drama: reputation -1..1, open feuds, notes like "verletzt" */
+  /** drama: reputation -1..1, open feuds, notes like "injured" */
   ruf?: number;
   feuds?: { id: string; name: string; stage: string }[];
   standing?: string[];
-  /** [Wissen & Chronik] stance in the "what is true?" debate */
+  /** [Knowledge & Chronicle] stance in the "what is true?" debate */
   haltung?: "skeptiker" | "hueter";
-  /** [Wissen & Chronik] writes the village newspaper */
+  /** [Knowledge & Chronicle] writes the village newspaper */
   chronist?: boolean;
-  /** [Figuren] special figure: badge title, "Wesen" line, fans/foes among the adults */
+  /** [Figures] special figure: badge title, "being" line, fans/foes among the adults */
   figur?: { kind: string; title: string; wesen: string; fans: number; foes: number };
-  /** [Figuren] camps: "Anhänger von …" / "Gegner von …" */
+  /** [Figures] camps: "follower of …" / "opponent of …" */
   figurLager?: string[];
-  /** [Schmiede] tool quality 0..1.15 and German text ("Sense: abgenutzt") */
+  /** [Smithy] tool quality 0..1.15 and text in the world language ("Scythe: worn out") */
   werkzeug?: { q: number; text: string };
-  /** [Engel/Dämon] influence on this soul: light (Raffael) / shadow (Bartimäus) 0..1, German notes */
+  /** [Angel/Demon] influence on this soul: light (Raffael) / shadow (Bartimäus) 0..1, notes in the world language */
   seele?: { light: number; shadow: number; notes: string[] };
-  /** [Wohnen] housing line ("Fachwerkhaus · 6/7 Plätze") */
+  /** [Housing] housing line ("Timber-frame house · 6/7 places") */
   wohnen?: string;
-  /** [Freizeit] current leisure activity, recent ones, favourite */
+  /** [Leisure] current leisure activity, recent ones, favourite */
   freizeit?: { now?: string; recent: string[]; liebste?: string };
-  /** [Gilden] guild memberships (secret ones are marked; the observer sees them) */
+  /** [Guilds] guild memberships (secret ones are marked; the observer sees them) */
   gilden?: { kind: string; name: string; title?: string; secret?: boolean; exposed?: boolean; since?: string }[];
-  /** [Entwicklung] office, apprenticeship, visitor, migrant */
+  /** [Development] office, apprenticeship, visitor, migrant */
   entw?: { amt?: string; lehrling?: string; besuch?: string; zugezogen?: boolean };
-  /** [Geld] household goods, liking, habits, ribbons/jewellery, the lord's envoy */
+  /** [Money] household goods, liking, habits, ribbons/jewellery, the lord's envoy */
   geld?: { haus?: string; vorlieben?: string; gewohnheit?: string; besitz?: string; gast?: string };
 }
 
-/** [Leben] a life goal as shown in the agent panel */
+/** [Life] a life goal as shown in the agent panel */
 export interface GoalView {
   kind: string;
-  text: string;            // German
+  text: string;            // world language
   progress: number;        // 0..1
   state: "aktiv" | "erreicht" | "gescheitert" | "aufgegeben";
   note?: string;
@@ -496,7 +498,7 @@ export interface GoalView {
 
 export interface IdeaView {
   id: string;
-  text: string;            // German statement
+  text: string;            // statement in the world language
   conf: number;            // -1..1
   status: "vermutet" | "überzeugt" | "zweifelt" | "verworfen";
   tests: number;
@@ -507,45 +509,45 @@ export interface IdeaView {
 
 // ---------- Messages ----------
 export type ServerMsg =
-  | { type: "init"; map: WorldMap; buildings: Building[]; agents: AgentInfo[]; time: WorldTime; stats: Stats; chronicle: ChronicleEntry[]; zeitung?: ZeitungIssue[]; dead?: DeadInfo[] } // [Suche] dead: the departed, for the search
+  | { type: "init"; lang: Lang; map: WorldMap; buildings: Building[]; agents: AgentInfo[]; time: WorldTime; stats: Stats; chronicle: ChronicleEntry[]; zeitung?: ZeitungIssue[]; dead?: DeadInfo[] } // [Search] dead: the departed, for the search
   | { type: "tick"; time: WorldTime; agents: AgentState[]; stats: Stats }
   | { type: "agentAdded"; agent: AgentInfo }
   | { type: "agentDied"; id: string; cause: string }
   | { type: "chronicle"; entry: ChronicleEntry }
   | { type: "agentDetail"; detail: AgentDetail }
-  | { type: "godAuth"; ok: boolean; ctx?: "speed" }   // [Gottpasswort] ctx "speed": a speed change was refused
-  // [Wissen & Chronik] a new issue of the village newspaper (the init message carries the last ones in `zeitung`)
+  | { type: "godAuth"; ok: boolean; ctx?: "speed" }   // [God password] ctx "speed": a speed change was refused
+  // [Knowledge & Chronicle] a new issue of the village newspaper (the init message carries the last ones in `zeitung`)
   | { type: "zeitung"; issue: ZeitungIssue }
   // [Land] the explored-tiles mask changed (same encoding as WorldMap.known)
   | { type: "fog"; known: string }
-  // [Häuser] one house changed its look (renovation, decoration, decay): the client rebuilds only this house
+  // [Houses] one house changed its look (renovation, decoration, decay): the client rebuilds only this house
   | { type: "houseLook"; id: string; look: HouseLook }
   // [Transport] a cart sets off (client animates it along the path); a soft heart above a house (server/naehe.ts)
   | { type: "cart"; cart: CartTrip }
   | { type: "heart"; building: string }
-  // [Monatsbericht] a monthly report was written or updated (server/monatsbericht.ts); the client fetches GET /reports/<id>
+  // [Monthly report] a monthly report was written or updated (server/monatsbericht.ts); the client fetches GET /reports/<id>
   | { type: "bericht"; id: string; title: string }
-  // [Wohnen] one building changed (stufe, capacity, construction progress) or was added: the client replaces/rebuilds only it
+  // [Housing] one building changed (stufe, capacity, construction progress) or was added: the client replaces/rebuilds only it
   | { type: "building"; building: Building };
 
 /** [Transport] one cart trip (server/transport.ts). The client moves the cart along `path` in `dur` village minutes. */
 export interface CartTrip {
   id: number;
-  /** hand = Schubkarren/Handkarren with a pusher, ox = Ochsenkarren with a carter */
+  /** hand = wheelbarrow/handcart with a pusher, ox = ox cart with a carter */
   kind: "hand" | "ox";
   load: "ore" | "charcoal" | "logs" | "grain" | "flour" | "iron" | "tools" | "nails";
   /** tile-centre waypoints, flat [x0, y0, x1, y1, …] */
   path: number[];
   /** duration in village minutes */
   dur: number;
-  /** German label for the tooltip, e.g. "Erz zur Schmiede" */
+  /** label for the tooltip in the world language, e.g. "Ore to the smithy" */
   label?: string;
 }
 
-/** [Häuser] persistent look of a house (server/houses.ts). Base style (roof shape, colours, …) is derived
+/** [Houses] persistent look of a house (server/houses.ts). Base style (roof shape, colours, …) is derived
  *  deterministically on the client from the building id + `tier`; these fields are the changes on top. */
 export interface HouseLook {
-  /** wealth class of the household when the style was set: 0 arm (Reet), 1 einfach, 2 gut, 3 wohlhabend (Stein, Schiefer) */
+  /** wealth class of the household when the style was set: 0 poor (thatch), 1 plain, 2 good, 3 wealthy (stone, slate) */
   tier: 0 | 1 | 2 | 3;
   /** owner family (surname) */
   family?: string;
@@ -555,7 +557,7 @@ export interface HouseLook {
   condition: number;
   /** storeys (undefined = derived from the seed) */
   floors?: 1 | 2;
-  /** roof upgraded (Reet → Ziegel) */
+  /** roof upgraded (thatch → tile) */
   roof?: "ziegel" | "schiefer";
   /** repaint counter: changes shutter/door colours */
   paint?: number;
@@ -564,22 +566,22 @@ export interface HouseLook {
   annex?: string[];
   /** plot extras added later: garten | obstbaum | bank | brunnen | beet */
   plot?: string[];
-  /** Zunftzeichen: schmied | baecker | wirt | heiler | weber | jaeger | mueller | haendler | holz | gelehrt */
+  /** guild sign: schmied | baecker | wirt | heiler | weber | jaeger | mueller | haendler | holz | gelehrt */
   sign?: string;
-  /** temporary decoration: trauer (schwarzer Flor) | kranz | girlande | taufe; until = absolute village day */
+  /** temporary decoration: trauer (black crepe) | kranz | girlande | taufe; until = absolute village day */
   deco?: { kind: string; until: number }[];
-  /** last changes, newest first (German) */
+  /** last changes, newest first (world language) */
   log?: { y: number; d: number; t: string }[];
   /** work in progress (shown in the panel) */
   work?: string;
 }
 
-/** [Wissen & Chronik] one weekly issue of the village newspaper ("Der Dorfbote") */
+/** [Knowledge & Chronicle] one weekly issue of the village newspaper (e.g. "The Village Herald") */
 export interface ZeitungIssue {
   nr: number;
   year: number;
   day: number;
-  /** newspaper name, e.g. "Der Dorfbote" */
+  /** newspaper name, e.g. "The Village Herald" */
   paper: string;
   /** headline of the issue */
   title: string;
@@ -593,33 +595,33 @@ export interface ZeitungIssue {
 export type GodEvent = "harvest_fail" | "stranger" | "storm" | "festival" | "plague" | "new_priest" | "found_purse"
   // drama (server/drama.ts)
   | "fire" | "wolves" | "flood" | "traders" | "tax_collector" | "preacher" | "inheritance" | "missing_child" | "theft" | "council"
-  // [Figuren] send a special figure now (server/figures.ts)
+  // [Figures] send a special figure now (server/figures.ts)
   | "fig_chaot" | "fig_philosoph" | "fig_mathematiker" | "fig_esoteriker"
-  // [Engel/Dämon] send Raffael / Bartimäus (server/figures.ts + server/seelen.ts); make them act now
+  // [Angel/Demon] send Raffael / Bartimäus (server/figures.ts + server/seelen.ts); make them act now
   | "fig_engel" | "fig_daemon" | "seelen_raffael" | "seelen_bartimaeus"
-  // [Wesen] strengthen / weaken / awaken the higher being (server/wesen.ts)
+  // [Being] strengthen / weaken / awaken the higher being (server/wesen.ts)
   | "wesen_staerken" | "wesen_schwaechen" | "wesen_erwecken"
-  // [Gilden] found the next guild, expose the thieves, a contract for the Witwenmacher, a breakthrough at the Kollegium
+  // [Guilds] found the next guild, expose the thieves, a contract for the Witwenmacher, a breakthrough at the Kollegium
   | "gilde_gruenden" | "gilde_diebe" | "gilde_auftrag" | "gilde_durchbruch"
-  // [Entwicklung] caravan now / next discovery / finish (or start) a project / grant town rights (or elect)
+  // [Development] caravan now / next discovery / finish (or start) a project / grant town rights (or elect)
   | "entw_karawane" | "entw_entdeckung" | "entw_projekt" | "entw_stadtrecht"
-  // [Geld] the lord's envoy now (or the next escalation) / a festival paid by the treasury / storm damage to a council work
+  // [Money] the lord's envoy now (or the next escalation) / a festival paid by the treasury / storm damage to a council work
   | "geld_zins" | "geld_fest" | "geld_schaden";
 
 export type ClientMsg =
-  | { type: "setSpeed"; speed: number; pw?: string }   // 0 (pause), 1, 10, 60, 600 — [Tempopasswort] needs the god password
+  | { type: "setSpeed"; speed: number; pw?: string }   // 0 (pause), 1, 10, 60, 600 — [Speed password] needs the god password
   | { type: "inspect"; id: string }       // server replies with agentDetail
-  | { type: "god"; event: GodEvent; pw?: string }   // [Gottpasswort] pw required by the server
-  | { type: "godAuth"; pw: string };                 // [Gottpasswort] server answers with godAuth ok
+  | { type: "god"; event: GodEvent; pw?: string }   // [God password] pw required by the server
+  | { type: "godAuth"; pw: string };                 // [God password] server answers with godAuth ok
 
-// ---------- [Monatsbericht] monthly report of innovations (server/monatsbericht.ts, GET /reports, /reports/<id>) ----------
+// ---------- [Monthly report] monthly report of innovations (server/monatsbericht.ts, GET /reports, /reports/<id>) ----------
 export interface BerichtItem { text: string; tag?: "neu" | "weg" | "plus" | "minus" | "info" }
 export interface BerichtSection { key: string; title: string; items: BerichtItem[] }
 /** something the villagers only TALK about (LLM dialogues) that does not exist in the simulation */
 export interface BerichtGerede { term: string; art?: string; was: string; n: number; example?: string }
 export interface Bericht {
   id: string;                       // "6-08" or "6-08-rueckblick"
-  kind: "monat" | "rueckblick" | "jahr" | "wesen"; // [Jahresbericht] yearly since 2026-12-21; [Wesenbericht] live report about the being
+  kind: "monat" | "rueckblick" | "jahr" | "wesen"; // [Yearly report] yearly since 2026-12-21; [Being report] live report about the being
   title: string;
   year: number; month: number; monthName: string;
   fromDay: number; toDay: number;   // absolute village days

@@ -1,45 +1,45 @@
-# Leben (server/life.ts): Lebensziele, Zuzug/Wegzug, Lehre, Feste, Geld & Neid
+# Life (server/life.ts): life goals, arrivals/departures, apprenticeship, festivals, money & envy
 
-## Was gebaut wurde
-- **Lebensziele** (`a.life.goals`, 1–2 pro Person ab 14): familie (wirbt um eine bestimmte Person, Antrag, Hochzeit), kind, haus (leeres Haus kaufen oder bauen: Bauplatz, Baustelle, Freunde helfen, Richtfest, neues Gebäude samt Weg; Clients bekommen eine neue `init`-Nachricht), meister (Geschick 0..1, ein Meistertitel pro Handwerk, Meisterprüfung), reich, entdecken (nutzt `knowledge.ts` nur lesend: `observe`, `convinced`), ansehen, rache (Fehdestärke aus `drama.feuds`, sonst aus `a.rel`; Hetze, zur Rede stellen, Versöhnung), fromm (Beten/Almosen, dann Wallfahrt), welt (am Ende Wegzug oder Bleiben).
-  In der Freizeit entscheidet Jeff mit `AIBrain.choose` zwischen einem Schritt zum Ziel und gewöhnlicher Freizeit; ohne KI greift die Regel. Erreichte Ziele bringen Freude, Stimmung, eine Erinnerung und einen Chronikeintrag. Scheitern oder Aufgeben macht bitter.
-  Reibung: zwei werben um dieselbe Person, Streit ums letzte leere Haus, Meisterprüfung, „gibt den Titel nicht her“.
-- **Zuzug**: alle 28–52 Tage (bei unter 45 Einwohnern öfter, bei über 70 seltener, ab 80 nie), allein, als Paar oder als Familie mit 1–2 Kindern; teils extremes Temperament und extreme Überzeugungen; Beruf nach Bedarf, oft ein neuer. Unterkunft: leeres Haus, Gastfamilie (wer Fremden offen gegenübersteht) oder Gasthaus (dann mit Hausziel). Respektiert `drama.strangersAllowed()` und ruft `drama.onArrival`.
-  **Wegzug**: nach 25 unglücklichen Tagen (Jeff entscheidet im Hintergrund) oder durch das Ziel „welt“; höchstens einer pro 30 Tage und nur bei mehr als 48 Einwohnern. Nahestehende trauern. Weggezogene haben `alive=false` und `cause="weggezogen"`; der Client zeigt „→ fortgezogen“.
-- **Lehre**: Kinder ab 14 (junge Bauern zwischen 15 und 19 auch nachträglich) wählen unter den vier besten Berufen nach Dorfbedarf und Begabung, Jeff entscheidet. Meister ist der Titelträger oder der Geschickteste. Dazu Aussteuer der Eltern; am Ende „Geselle“.
-  Neue Berufe: **Heilerin** (Kräuter sammeln, Kranke, Alte und Trauernde pflegen; `hazardMult` senkt das Sterberisiko, stärker mit echtem Heilwissen), **Jäger** (Nahrung aus dem Wald, im Winter mehr), **Weber** (Tuch und Verkauf: Geld fließt von Reichen zum Weber), **Nachtwächter** (Rundgang 21–5 Uhr, schläft vormittags; `life.nightWatch()` liefert 0..0.7 Schutz für Drama/Diebstahl/Feuer).
-- **Feste & Freude**: Frühlingsfest (Tag 30), Sommerfest (150), Erntedank (200), Kirchweih (250), Lichterfest (320), jeweils nachmittags. Hochzeitsfest am Folgetag (Gäste: Familie und Freunde) mit Mitgift, Tauffeier nach Geburten, gute Ernte.
-  Stimmung: `moodBonus = content + joy − bitter` (begrenzt auf −0.35..0.6) plus laue Sommerabende. `content` wird täglich aus Partner, Kindern, Freunden, Wohnsituation, Zielfortschritt, Armut und Neid berechnet. `joy` und `bitter` kommen aus Ereignissen und klingen ab.
-- **Geldabfluss & Neid**: tägliche Einkäufe (0,22 %, Reiche zusätzlich 0,3 % Luxus; 40 % gehen an Händler, Weber, Bäcker oder Schmied, der Rest verlässt das Dorf), Fest- und Hochzeitskosten, Hauskauf (fließt in `sim.treasury`) und Hausbau, wöchentliche Almosen der Großzügigen, Spenden.
-  Neid: große Vermögensunterschiede unter Bekannten senken die Beziehung, drücken die Zufriedenheit und führen zu Getuschel. Das Erbe teilt das Drama-Modul auf (Erbstreit).
+## What was built
+- **Life goals** (`a.life.goals`, 1–2 per person from age 14): familie (woos a specific person, proposal, wedding), kind (child), haus (buy an empty house or build: building plot, building site, friends help, topping-out feast, new building including path; clients get a new `init` message), meister (skill 0..1, one master title per craft, master's examination), reich (wealth), entdecken (discover; uses `knowledge.ts` read-only: `observe`, `convinced`), ansehen (standing), rache (revenge; feud strength from `drama.feuds`, otherwise from `a.rel`; agitation, confronting, reconciliation), fromm (piety; prayer/alms, then pilgrimage), welt (world; leaving or staying in the end).
+  In their free time Jeff decides with `AIBrain.choose` between a step toward the goal and ordinary leisure; without AI the rule applies. Reached goals bring joy, mood, a memory and a chronicle entry. Failing or giving up makes people bitter.
+  Friction: two court the same person, quarrel over the last empty house, master's examination, “won't give up the title”.
+- **Arrivals**: every 28–52 days (more often below 45 inhabitants, less often above 70, never from 80), alone, as a couple or as a family with 1–2 children; partly extreme temperament and extreme beliefs; job according to need, often a new one. Lodging: empty house, host family (whoever is open toward strangers) or inn (then with a house goal). Respects `drama.strangersAllowed()` and calls `drama.onArrival`.
+  **Departures**: after 25 unhappy days (Jeff decides in the background) or through the goal “welt”; at most one per 30 days and only with more than 48 inhabitants. Close ones mourn. Those who left have `alive=false` and `cause="weggezogen"`; the client shows “→ moved away”.
+- **Apprenticeship**: Children from 14 (young farmers between 15 and 19 also retroactively) choose among the four best jobs according to village need and aptitude, Jeff decides. The master is the title holder or the most skilled. Plus a dowry from the parents; at the end “journeyman”.
+  New jobs: **healer** (gathers herbs, nurses the sick, the old and the grieving; `hazardMult` lowers mortality risk, more with real healing knowledge), **hunter** (food from the forest, more in winter), **weaver** (cloth and sales: money flows from the rich to the weaver), **night watchman** (rounds 21–5 h, sleeps in the morning; `life.nightWatch()` supplies 0..0.7 protection against drama/theft/fire).
+- **Festivals & joy**: spring festival (day 30), summer festival (150), harvest thanksgiving (200), church consecration festival (250), festival of lights (320), each in the afternoon. Wedding feast on the following day (guests: family and friends) with dowry, christening feast after births, good harvest.
+  Mood: `moodBonus = content + joy − bitter` (capped to −0.35..0.6) plus mild summer evenings. `content` is calculated daily from partner, children, friends, housing situation, goal progress, poverty and envy. `joy` and `bitter` come from events and fade away.
+- **Money outflow & envy**: daily purchases (0.22 %, the rich an additional 0.3 % luxury; 40 % go to traders, weaver, baker or smith, the rest leaves the village), festival and wedding costs, house purchase (flows into `sim.treasury`) and house building, weekly alms of the generous, donations.
+  Envy: large wealth differences among acquaintances lower the relationship, depress satisfaction and lead to whispering. The drama module splits up the inheritance (inheritance dispute).
 
-## Haken in gemeinsamen Dateien (alle mit `[Leben]` markiert)
-- `server/sim.ts`: Import; `Agent.life`; `SaveState.life`; Feld `life`; Hemdfarben und Hüte für die neuen Berufe; `workplaceFor`; in `decide`: `preDecide` (vor dem Schlafen) und `freeTime` (vor `ai.leisure`); `workTask`; `moodBonus` im Stimmungsziel; `daily`; `hazardMult`; `onMarry`; `onBirth`; `onDeath`; `detail` (`goals`, `lifeNotes`); `save`/`load`.
-- `shared/protocol.ts`: Job-Werte `healer|hunter|weaver|watchman`, `GoalView`, `AgentDetail.goals?`/`lifeNotes?` (nur ergänzt).
-- `server/ai/brain.ts`: `choose()` (mit Pause) und `chooseLater()` (Hintergrund, eigenes Budget `lifeBudget` 0,5/s).
-- `server/ai/persona.ts`: Zeile mit den Lebenszielen.
-- `server/speech.ts`, `client/labels.ts`: deutsche Berufsnamen.
-- `client/three/people.ts`: Bogen, Laterne, Spindel und Korb; Hüte (Jägerhut mit Feder, Kopftuch, breiter Nachtwächterhut, Weberkappe) und Schürzen.
-- `client/three/scene.ts`: Marker „→ fortgezogen“.
-- `client/index3d.html`, `client/ui3d.ts`, `client/style3d.css`, neues `client/life.ts`: Abschnitt „Lebensziele“ im Personenpanel.
+## Hooks in shared files (all marked `[Life]`)
+- `server/sim.ts`: import; `Agent.life`; `SaveState.life`; field `life`; shirt colors and hats for the new jobs; `workplaceFor`; in `decide`: `preDecide` (before sleeping) and `freeTime` (before `ai.leisure`); `workTask`; `moodBonus` in the mood target; `daily`; `hazardMult`; `onMarry`; `onBirth`; `onDeath`; `detail` (`goals`, `lifeNotes`); `save`/`load`.
+- `shared/protocol.ts`: job values `healer|hunter|weaver|watchman`, `GoalView`, `AgentDetail.goals?`/`lifeNotes?` (additions only).
+- `server/ai/brain.ts`: `choose()` (with pause) and `chooseLater()` (background, own budget `lifeBudget` 0.5/s).
+- `server/ai/persona.ts`: line with the life goals.
+- `server/speech.ts`, `client/labels.ts`: job names.
+- `client/three/people.ts`: bow, lantern, spindle and basket; hats (hunter's hat with feather, headscarf, wide night watchman's hat, weaver's cap) and aprons.
+- `client/three/scene.ts`: marker “→ moved away”.
+- `client/index3d.html`, `client/ui3d.ts`, `client/style3d.css`, new `client/life.ts`: section “Life goals” in the person panel.
 
-## Tuning (offline, 120 Dorftage ab dem Live-Spielstand, ohne KI, 3 Seeds)
+## Tuning (offline, 120 village days from the live save, without AI, 3 seeds)
 | | Start | Seed 1 | Seed 2 | Seed 3 |
 |---|---|---|---|---|
-| Einwohner | 59 | 64 | 68 | 65 |
-| Ø Stimmung (sd) | 0,12 (Baseline nach 120 T: 0,13) | 0,49 (0,20) | 0,36 (0,29)* | 0,49 (0,19) |
-| Gini (ab 15 J.) | 0,476 (Baseline nach 120 T: 0,452) | 0,384 | 0,408 | 0,377 |
-| Taler gesamt | 23 120 (Baseline: 26 284, wachsend) | 16 533 | 14 863 | 17 528 |
-| Ziele erreicht / gescheitert / aufgegeben | | 14/2/2 | 17/5/1 | 15/3/5 |
-| Zuzüge (Personen) / Wegzüge | | 3 (4) / 0 | 3 (6) / 0 | 3 (6) / 1 |
-| Lehren / Feste / Hochzeitsfeste | | 2 / 2 / 1 | 2 / 2 / 1 | 2 / 2 / 1 |
+| Inhabitants | 59 | 64 | 68 | 65 |
+| Avg. mood (sd) | 0.12 (baseline after 120 d: 0.13) | 0.49 (0.20) | 0.36 (0.29)* | 0.49 (0.19) |
+| Gini (from 15 y.) | 0.476 (baseline after 120 d: 0.452) | 0.384 | 0.408 | 0.377 |
+| Coins total | 23 120 (baseline: 26 284, growing) | 16 533 | 14 863 | 17 528 |
+| Goals reached / failed / abandoned | | 14/2/2 | 17/5/1 | 15/3/5 |
+| Arrivals (persons) / departures | | 3 (4) / 0 | 3 (6) / 0 | 3 (6) / 1 |
+| Apprenticeships / festivals / wedding feasts | | 2 / 2 / 1 | 2 / 2 / 1 | 2 / 2 / 1 |
 
-\* Seed 2: Missernte des Drama-Moduls, Nahrung auf 0, Stimmung sinkt (gewollte Spreizung).
-Der Geldbestand sinkt, auch durch Drama (Abgabe, Steuereintreiber). Sollte er langfristig zu stark fallen: `dailyMoney` (0,0022) senken.
-Test-Skripte: `/tmp/claude-1001/s/436387090875/scratchpad/life/offline.ts`, `/tmp/claude-1001/s/436387090875/scratchpad/life/scenario.ts` (Hausbau, Zuzug, Wegzug, Speichern und Laden).
+\* Seed 2: failed harvest from the drama module, food at 0, mood drops (intended spread).
+The money supply declines, also because of drama (levy, tax collector). If it falls too far in the long run: lower `dailyMoney` (0.0022).
+Test scripts: `/tmp/claude-1001/s/436387090875/scratchpad/life/offline.ts`, `/tmp/claude-1001/s/436387090875/scratchpad/life/scenario.ts` (house building, arrival, departure, saving and loading).
 
-## Bekannte Lücken
-- Der Nachtwächter hat erst eine Wirkung, wenn Drama `sim.life.nightWatch()` abfragt. Jäger fließen nicht automatisch in Dramas Wolfsjagd ein (`life.hunters()` steht bereit).
-- Ein Hausbau baut die Welt im Client per `init` neu auf (kurzes Neuladen der Szene, selten).
-- Im Beziehungsteil des Panels erscheinen Weggezogene mit „†“, weil `detail()` sie als nicht lebend führt.
-- Mit Jeff sind nur kurz getestet: `chooseLater` (Lehrwahl, Antwort ≈ 1,7 s) und der Server auf Port 8442 (2 min, ohne Fehler). Die Ziel-Entscheidung über `choose` greift nur bei 1–10× Geschwindigkeit, darüber entscheiden die Regeln.
+## Known gaps
+- The night watchman only has an effect once drama queries `sim.life.nightWatch()`. Hunters do not automatically feed into drama's wolf hunt (`life.hunters()` is ready).
+- A house construction rebuilds the world in the client via `init` (brief scene reload, rare).
+- In the relationships part of the panel, those who moved away appear with “†”, because `detail()` lists them as not alive.
+- Only briefly tested with Jeff: `chooseLater` (apprenticeship choice, answer ≈ 1.7 s) and the server on port 8442 (2 min, no errors). The goal decision via `choose` only applies at 1–10× speed; above that the rules decide.

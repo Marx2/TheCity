@@ -1,101 +1,101 @@
-# Grafik: Welt & Licht
+# Graphics: World & Light
 
-Bereich „Welt“: Boden, Wasser, Himmel, Licht, Nachbearbeitung, Kamera und die globale Grafikqualität. Nur Client-Code und Texturen. Server, Protokoll und Spielstand sind unverändert.
+“World” area: ground, water, sky, light, post-processing, camera and the global graphics quality. Client code and textures only. Server, protocol and save are unchanged.
 
-## Grafikqualität (`client/three/quality.ts`)
-- `export type Quality = "niedrig" | "mittel" | "hoch"` und `export let quality`. Der Wert kommt aus `localStorage["thecity.grafik"]`. Ohne gespeicherten Wert wird er automatisch gewählt: Software-Renderer und Mobil-GPUs bekommen „niedrig“, NVIDIA/AMD/Apple M2+ bekommen „hoch“ (bei devicePixelRatio > 2 „mittel“), alles andere „mittel“.
-- `Q(niedrig, mittel, hoch)` wählt einen Wert je Stufe. `setQuality(q)` speichert und lädt die Seite neu.
-- URL-Parameter `?q=niedrig|mittel|hoch` überschreibt die Stufe für Tests, ohne sie zu speichern.
-- In der Kopfleiste gibt es eine Auswahl „Grafik: niedrig/mittel/hoch“ (`mountQualitySelector`, steht vor „Übersicht“).
+## Graphics quality (`client/three/quality.ts`)
+- `export type Quality = "niedrig" | "mittel" | "hoch"` and `export let quality` (the ids stay German as stored values; they mean low / medium / high). The value comes from `localStorage["thecity.grafik"]`. Without a stored value it is chosen automatically: software renderers and mobile GPUs get “low”, NVIDIA/AMD/Apple M2+ get “high” (“medium” at devicePixelRatio > 2), everything else “medium”.
+- `Q(niedrig, mittel, hoch)` picks a value per level. `setQuality(q)` saves and reloads the page.
+- URL parameter `?q=niedrig|mittel|hoch` overrides the level for tests without saving it.
+- The top bar has a selector “Graphics: low/medium/high” (`mountQualitySelector`, placed before “Overview”).
 
-| | niedrig | mittel | hoch |
+| | low | medium | high |
 |---|---|---|---|
-| Pixel-Ratio max. | 1 | 1,5 | 2 |
-| Kantenglättung | FXAA | MSAA 4× | MSAA 4× |
-| Umgebungsverdeckung (GTAO) | aus | halbe Auflösung, 8 Samples | volle Auflösung, 16 Samples |
-| Bloom | aus | an | an |
-| Schattenkarte | 1024, PCF | 2048, PCF | 4096, PCF |
-| Schattenreichweite (× Kameradistanz) | 0,9 | 1,25 | 2,4 |
-| Schattenkarte bei ruhender Kamera neu zeichnen | jedes 3. Bild | jedes 2. Bild | jedes Bild |
-| Boden-Splatting | 1 Sample, ohne Normalen | stochastisch, mit Normalen | wie mittel, Albedo in 1024² |
-| Gras-Büschel | aus | Abstand 0,15, Radius 11 | Abstand 0,11, Radius 15 |
-| Wasser: Wolkenspiegelung, Glitzern | aus | an | an |
-| Schneeflocken | 1500 | 3000 | 5000 |
+| Pixel ratio max. | 1 | 1.5 | 2 |
+| Anti-aliasing | FXAA | MSAA 4× | MSAA 4× |
+| Ambient occlusion (GTAO) | off | half resolution, 8 samples | full resolution, 16 samples |
+| Bloom | off | on | on |
+| Shadow map | 1024, PCF | 2048, PCF | 4096, PCF |
+| Shadow range (× camera distance) | 0.9 | 1.25 | 2.4 |
+| Redraw shadow map when the camera is still | every 3rd frame | every 2nd frame | every frame |
+| Ground splatting | 1 sample, no normals | stochastic, with normals | like medium, albedo at 1024² |
+| Grass tufts | off | spacing 0.15, radius 11 | spacing 0.11, radius 15 |
+| Water: cloud reflection, glitter | off | on | on |
+| Snowflakes | 1500 | 3000 | 5000 |
 
-## Was sich geändert hat
-**Boden (`terrain3d.ts`, `texlib.ts`)**
-- Aus den FLUX-Albedos werden beim Laden Normalen- und Höhenkarten berechnet (`terrainArrays`: Luminanz, leichter Weichzeichner, Sobel, eigene Bump-Stärke je Schicht). Die Detailnormalen neigen die Bodennormale (auf Gras schwächer). Dadurch fangen Kopfsteinpflaster, Ackerschollen, Kiesel und Fels Licht und Schatten.
-- Gegen sichtbare Kachelwiederholung wird je Schicht eine zweite, gedrehte und verschobene Probe über Makro-Rauschen eingemischt, gewichtet nach Höhe. Dazu kommen großflächige Farbvariationen (sattere bzw. trockenere Flecken).
-- Schichtübergänge werden nach Höhe gemischt (Steine und Schollen setzen sich zuerst durch).
-- Steile Hänge zeigen Fels triplanar, also ohne Verzerrung an Kanten.
-- Flussufer: Kiesel- und Sandband an der Wasserlinie. Direkt am Wasser ist der Boden nass, dunkler und glänzender. Dafür gibt es das neue Vertex-Attribut `aShore` (Höhe über dem Wasser, Abstand zum Wasser).
-- Wege: weiche, ausgetretene Ränder, dazu Grasbüschel, die in Weg- und Platzränder hineinwachsen, und ein trockenerer Saum.
-- Felder: Der Boden unter den Feldfrüchten folgt jetzt dem Feldzustand aus `EconomyView.fields`, über `TerrainData.setFields`, das von `World3D.setFields` neben `props.setFields` aufgerufen wird. Zustände: brach/ruhend grasig, gepflügt dunkel und feucht, gesät mit grünem Hauch, grün/hoch mit Reihen, reif golden, Gemüse dunkelgrün, faulend graubraun, Stoppeln. Die Einfärbung der Ähren durch den Wirtschafts-Agenten (`props.ts`) bleibt unverändert. Ohne Feldzustände gilt weiter die Jahreszeit (`uWheat`).
-- Neue bzw. ersetzte FLUX-Texturen: `field_soil` (vorher holzartige Streifen, jetzt Ackerschollen), `field_stubble` (neue Schicht), `rock` (natürlicher Fels statt Plattenmuster) und `riverbed` (Kiesel mit Schlick). Erzeugt mit `tools/gen-welt.py`, das die Pipeline aus `gen-textures.py` wiederverwendet; `--stage DIR` schreibt zur Prüfung in einen eigenen Ordner. Die alten Dateien liegen in `scratchpad/welt/texorig/`.
+## What has changed
+**Ground (`terrain3d.ts`, `texlib.ts`)**
+- On loading, normal and height maps are computed from the FLUX albedos (`terrainArrays`: luminance, slight blur, Sobel, own bump strength per layer). The detail normals tilt the ground normal (weaker on grass). As a result cobblestones, plowed clods, pebbles and rock catch light and shadow.
+- Against visible tile repetition, a second, rotated and shifted sample is blended in per layer via macro noise, weighted by height. In addition there are large-scale color variations (richer or drier patches).
+- Layer transitions are blended by height (stones and clods prevail first).
+- Steep slopes show rock triplanar, i.e. without distortion at edges.
+- Riverbank: pebble and sand band at the waterline. Right at the water the ground is wet, darker and glossier. For this there is the new vertex attribute `aShore` (height above the water, distance to the water).
+- Paths: soft, trodden edges, plus grass tufts growing into the edges of paths and squares, and a drier fringe.
+- Fields: The ground beneath the crops now follows the field state from `EconomyView.fields`, via `TerrainData.setFields`, which `World3D.setFields` calls next to `props.setFields`. States: fallow/resting grassy, plowed dark and moist, sown with a green hint, green/tall with rows, ripe golden, vegetables dark green, rotting gray-brown, stubble. The coloring of the ears by the economy agent (`props.ts`) remains unchanged. Without field states the season still applies (`uWheat`).
+- New or replaced FLUX textures: `field_soil` (previously wood-like stripes, now plowed clods), `field_stubble` (new layer), `rock` (natural rock instead of a slab pattern) and `riverbed` (pebbles with silt). Generated with `tools/gen-welt.py`, which reuses the pipeline from `gen-textures.py`; `--stage DIR` writes to a separate folder for review. The old files are in `scratchpad/welt/texorig/`.
 
-**Gras (`grass.ts`, neu)**: GPU-Grasbüschel mit einem Draw Call und ohne CPU-Arbeit pro Bild. Ein Gitter aus Instanzen folgt der Kamera. Jede Instanz entscheidet im Vertex-Shader selbst, ob sie wächst: nach Bodentyp, Wegen, Platz, Gebäuden (Maske), Ufer, Hangneigung, unerkundetem Land, Schnee und Büschelrauschen. Das Gras wiegt sich in Böen, hat jahreszeitliche Farben (`uVegTint`), bekommt Lambert-Licht mit Schatten, Nebel und Wolkenschatten und blendet beim Herauszoomen aus (Kameradistanz 20–30). Der Teich aus `village-detail` wird ausgespart.
+**Grass (`grass.ts`, new)**: GPU grass tufts with one draw call and no CPU work per frame. A grid of instances follows the camera. Each instance decides in the vertex shader whether it grows: by ground type, paths, square, buildings (mask), bank, slope, unexplored land, snow and tuft noise. The grass sways in gusts, has seasonal colors (`uVegTint`), gets Lambert light with shadows, fog and cloud shadows and fades out when zooming out (camera distance 20–30). The pond from `village-detail` is left out.
 
-**Wasser (`water.ts`)**: Wellen fließen flussabwärts (Fließrichtung aus dem Gefälle des Wasserspiegels, Flow-Map-Technik mit zwei Phasen). Die Farbe hängt von der Tiefe ab: klare Flachwasserzone über dem Flussbett, tiefes Blaugrün in der Mitte. Dazu kommen Fresnel-Spiegelung von Himmelsverlauf und ziehenden Wolken ohne zusätzlichen Renderpass, Sonnenreflexe, Glitzern im Sonnenwinkel, Wolkenschatten, animierter Uferschaum in Bändern und Mondlicht. Das Eis im Winter bleibt erhalten.
+**Water (`water.ts`)**: Waves flow downstream (flow direction from the gradient of the water surface, flow-map technique with two phases). The color depends on depth: clear shallow zone above the riverbed, deep blue-green in the middle. In addition there are Fresnel reflection of sky gradient and drifting clouds without an additional render pass, sun reflections, glitter at the sun angle, cloud shadows, animated shore foam in bands and moonlight. The ice in winter is retained.
 
-**Himmel & Atmosphäre (`sky.ts`)**
-- Neue Lichtkeyframes: Sonnenuntergangsglühen, goldene Stunde (Sonne tiefer und wärmer, lange Schatten), blaue Stunde (lavendelfarbener Horizont), helleres, bläuliches Mondlicht. Die Nacht ist stimmungsvoll, bleibt aber lesbar.
-- **Wolkenschatten** auf allem: Eine Funktion wird global in `ShaderChunk.lights_fragment_begin` eingehängt und dämpft das direkte Sonnenlicht. Die Uniform `weltCloud` ist in `ShaderLib.standard/physical/lambert/phong/toon` ein gemeinsames Objekt, das per Referenz geteilt wird. Dadurch wandern die Schatten über Boden, Häuser und Bäume, und es braucht dafür keinen Code in anderen Dateien. Eigene ShaderMaterials sind nicht betroffen, weil die Uniform dort 0 ist und damit wirkungslos.
-- Hintergrund: Verlauf mit Sonnen- bzw. Mondschein, gemalten Wolkenschleiern, funkelnden Sternen und Mond.
-- Schatten: Die Schattenkamera wird eng um den sichtbaren Boden gelegt (Lichtraum-Hülle der Sichtpyramide, auf Texel eingerastet, Reichweite je Stufe begrenzt). PCF statt VSM, denn VSM zeichnet auch alle Schatten*empfänger* in die Schattenkarte. Das spart in der Übersicht etwa 180 Draw Calls und 0,35 M Dreiecke pro Bild.
-- Wetter: Ein Sturm (Gott-Ereignis) bringt Regen, im Winter Schnee. Zusätzlich schneit es an manchen Wintertagen sanft (kosmetisch, deterministisch nach Tag; das Protokoll kennt kein Wetter außer `storm`). Bei Bewölkung werden Sonne und Nebel gedämpft.
+**Sky & atmosphere (`sky.ts`)**
+- New light keyframes: sunset glow, golden hour (sun lower and warmer, long shadows), blue hour (lavender horizon), brighter, bluish moonlight. The night is atmospheric but stays legible.
+- **Cloud shadows** on everything: A function is hooked globally into `ShaderChunk.lights_fragment_begin` and dampens the direct sunlight. The uniform `weltCloud` is a shared object in `ShaderLib.standard/physical/lambert/phong/toon`, shared by reference. As a result the shadows travel across ground, houses and trees, and no code in other files is needed for it. Custom ShaderMaterials are not affected because the uniform is 0 there and thus has no effect.
+- Background: gradient with sun or moon glow, painted cloud veils, twinkling stars and moon.
+- Shadows: The shadow camera is fitted tightly around the visible ground (light-space hull of the view frustum, snapped to texels, range limited per level). PCF instead of VSM, because VSM also draws all shadow *receivers* into the shadow map. This saves about 180 draw calls and 0.35 M triangles per frame in the overview.
+- Weather: A storm (God event) brings rain, in winter snow. In addition it snows gently on some winter days (cosmetic, deterministic by day; the protocol knows no weather except `storm`). When overcast, sun and fog are dampened.
 
-**Nachbearbeitung (`post.ts`)**: GTAO (Tiefe aus dem MSAA-Renderziel, kein zusätzlicher Szenenpass), angewandt im Finish-Pass. Helle, selbstleuchtende Pixel (Fenster, Feuer) bleiben dabei unverdeckt. Weitere Punkte:
-- Farbkorrektur: leichte S-Kurve, kühl angehobene Schatten, warme Lichter. Die goldene Stunde wird wärmer.
-- Bloom: nachts stärker.
-- Tilt-Shift: zurückhaltender, vor allem am oberen Rand.
-- Vignette: nachts etwas stärker.
-- Kantenglättung: FXAA bei „niedrig“.
-- Belichtung: zur goldenen Stunde und Dämmerung leicht angehoben.
+**Post-processing (`post.ts`)**: GTAO (depth from the MSAA render target, no additional scene pass), applied in the finish pass. Bright, self-illuminated pixels (windows, fire) stay unoccluded. Further points:
+- Color correction: slight S-curve, coolly lifted shadows, warm highlights. The golden hour becomes warmer.
+- Bloom: stronger at night.
+- Tilt-shift: more restrained, mainly at the top edge.
+- Vignette: slightly stronger at night.
+- Anti-aliasing: FXAA at “low”.
+- Exposure: slightly raised at golden hour and dusk.
 
-**Kamera (`camera.ts`)**: Ziehen hat Trägheit: Nach dem Loslassen gleitet die Karte weiter und bremst sanft ab. Hält man die Maus vor dem Loslassen still, gleitet nichts. Gilt auch für das Schieben mit der Tastatur. Sprünge (Minimap, Folgen) stoppen das Gleiten. Zoom und Drehen waren schon gedämpft. Es gibt keine automatische Kamerafahrt.
+**Camera (`camera.ts`)**: Dragging has inertia: After release the map keeps gliding and brakes gently. If the mouse is held still before release, nothing glides. Also applies to pushing with the keyboard. Jumps (minimap, follow) stop the gliding. Zoom and rotation were already damped. There is no automatic camera movement.
 
-## Hook-Zeilen in fremden Dateien
-- `client/ui3d.ts`: Import `mountQualitySelector` sowie ein Aufruf in `initUI` (beide mit `// [Welt]` markiert).
+## Hook lines in foreign files
+- `client/ui3d.ts`: import `mountQualitySelector` and a call in `initUI` (both marked with `// [World]`).
 
-Alle anderen Änderungen liegen in eigenen Dateien: `scene.ts`, `post.ts`, `sky.ts`, `water.ts`, `terrain3d.ts`, `texlib.ts`, `camera.ts`, `quality.ts`, `grass.ts`, `tools/gen-welt.py`, Texturen.
+All other changes are in own files: `scene.ts`, `post.ts`, `sky.ts`, `water.ts`, `terrain3d.ts`, `texlib.ts`, `camera.ts`, `quality.ts`, `grass.ts`, `tools/gen-welt.py`, textures.
 
-## Messwerte
-Gemessen mit Headless-Chromium auf der echten GPU (GB10 über ANGLE/Vulkan), 1400×900, DPR 1. „ms“ ist die mittlere Zeit für ein vollständiges Rendern inkl. Nachbearbeitung mit GPU-Sync. Draw Calls und Dreiecke beziehen sich auf ein Bild inkl. Schattenpass.
+## Measurements
+Measured with headless Chromium on the real GPU (GB10 via ANGLE/Vulkan), 1400×900, DPR 1. “ms” is the mean time for a complete render incl. post-processing with GPU sync. Draw calls and triangles refer to one frame incl. shadow pass.
 
-Vorher (alter Stand, VSM, ohne AO/Gras; inzwischen haben andere Agenten auch Häuser, Bäume und Bewohner geändert, daher nur bedingt vergleichbar):
+Before (old state, VSM, without AO/grass; in the meantime other agents have also changed houses, trees and residents, so only conditionally comparable):
 
-| Ansicht | Calls | Dreiecke | ms |
+| View | Calls | Triangles | ms |
 |---|---|---|---|
-| Übersicht Mittag Sommer | 1586 | 2,13 M | 19,5 |
-| Nähe Platz | 541 | 2,75 M | 8,1 |
-| Flussufer | 465 | 2,58 M | 12,4 |
-| Goldene Stunde | 1161 | 3,28 M | 11,1 |
-| Nacht | 1013 | 3,84 M | 10,6 |
-| Winter | 1254 | 2,37 M | 14,5 |
+| Overview noon summer | 1586 | 2.13 M | 19.5 |
+| Close to square | 541 | 2.75 M | 8.1 |
+| Riverbank | 465 | 2.58 M | 12.4 |
+| Golden hour | 1161 | 3.28 M | 11.1 |
+| Night | 1013 | 3.84 M | 10.6 |
+| Winter | 1254 | 2.37 M | 14.5 |
 
-Nachher (siehe Tabelle unten und die Screenshots `after_<stufe>_<ansicht>.png`). Die Dreieckszahlen stammen überwiegend aus fremden Modellen: Props/Bäume ≈ 0,9–1,6 M, Häuser-Chunks ≈ 0,95 M, Schattenpass ≈ 1,2 M. Meine Teile: Boden 0,22 M, Gras ≈ 0,06 M (mittel) bzw. ≈ 0,1–0,37 M (hoch), Wasser < 0,05 M.
+After (see table below and the screenshots `after_<level>_<view>.png`). The triangle counts come mostly from foreign models: props/trees ≈ 0.9–1.6 M, house chunks ≈ 0.95 M, shadow pass ≈ 1.2 M. My parts: ground 0.22 M, grass ≈ 0.06 M (medium) or ≈ 0.1–0.37 M (high), water < 0.05 M.
 
-| Ansicht | niedrig Calls / Dreiecke / ms | mittel | hoch |
+| View | low calls / triangles / ms | medium | high |
 |---|---|---|---|
-| Übersicht Mittag Sommer (Dist. 60) | 517 / 0,91 M / 5,2 | 967 / 1,73 M / 8,0 | 980 / 2,08 M / 10,4 |
-| Nähe Platz (Dist. 11) | 290 / 1,09 M / 4,5 | 439 / 2,44 M / 5,6 | 471 / 3,05 M / 7,4 |
-| Flussufer | 202 / 0,71 M / 5,1 | 486 / 2,21 M / 5,3 | 546 / 3,47 M / 7,7 |
-| Goldene Stunde | 262 / 0,80 M / 4,8 | 336 / 1,17 M / 7,5 | 932 / 3,67 M / 8,4 |
-| Nacht | 217 / 0,68 M / 7,1 | 661 / 2,63 M / 7,1 | 730 / 3,63 M / 9,2 |
-| Winter | 245 / 0,57 M / 3,8 | 577 / 1,34 M / 5,8 | 693 / 2,71 M / 7,8 |
-| Fluss im Winter (Eis) | – | 455 / 1,93 M / 5,7 | 484 / 2,52 M / 7,3 |
+| Overview noon summer (dist. 60) | 517 / 0.91 M / 5.2 | 967 / 1.73 M / 8.0 | 980 / 2.08 M / 10.4 |
+| Close to square (dist. 11) | 290 / 1.09 M / 4.5 | 439 / 2.44 M / 5.6 | 471 / 3.05 M / 7.4 |
+| Riverbank | 202 / 0.71 M / 5.1 | 486 / 2.21 M / 5.3 | 546 / 3.47 M / 7.7 |
+| Golden hour | 262 / 0.80 M / 4.8 | 336 / 1.17 M / 7.5 | 932 / 3.67 M / 8.4 |
+| Night | 217 / 0.68 M / 7.1 | 661 / 2.63 M / 7.1 | 730 / 3.63 M / 9.2 |
+| Winter | 245 / 0.57 M / 3.8 | 577 / 1.34 M / 5.8 | 693 / 2.71 M / 7.8 |
+| River in winter (ice) | – | 455 / 1.93 M / 5.7 | 484 / 2.52 M / 7.3 |
 
-Alle Stufen liefen mit 60 fps (vsync-begrenzt). Weil die Schattenkarte bei ruhender Kamera auf „mittel“ und „niedrig“ nicht in jedem Bild neu gezeichnet wird, zeigen einzelne Werte ein Bild ohne Schattenpass (z. B. die goldene Stunde auf „mittel“). Beim Bewegen der Kamera kommt der Schattenpass in jedem Bild hinzu, in der Übersicht auf „mittel“ ≈ +390 Calls / +1,2 M Dreiecke.
+All levels ran at 60 fps (vsync-limited). Because the shadow map is not redrawn every frame when the camera is still on “medium” and “low”, individual values show a frame without a shadow pass (e.g. the golden hour on “medium”). When the camera moves, the shadow pass is added in every frame, in the overview on “medium” ≈ +390 calls / +1.2 M triangles.
 
-Hinweis: Bei „mittel“ ist die Übersicht mit ≈ 1 000 Calls im Ziel (≤ 1 500). Die Dreiecke liegen in Nahansichten über 1,5 M, und zwar wegen der Detailstufen der Props/Bäume und der Häuser-Chunks (anderer Bereich). Der größte Hebel dort wäre, dass kleine Props keine Schatten werfen und Instanzen gröber nach Entfernung ausgewählt werden.
+Note: On “medium” the overview is on target at ≈ 1 000 calls (≤ 1 500). The triangles exceed 1.5 M in close-up views, because of the detail levels of the props/trees and the house chunks (another area). The biggest lever there would be for small props to cast no shadows and for instances to be selected more coarsely by distance.
 
 ## Screenshots
-`/tmp/claude-1001/s/436387090875/scratchpad/welt/shots/`: `before_*.png` (Ausgangszustand), `after_niedrig_*.png`, `after_mittel_*.png`, `after_hoch_*.png`. Ansichten: overview, plaza, river, golden, night, winter, ice (gefrorener Fluss).
-Werkzeuge: `scratchpad/welt/tools/shots.ts` (Ansichten + Messung), `perf.ts` (Aufschlüsselung nach Gruppen), `inertia.ts` (Test der Kameraträgheit).
+`/tmp/claude-1001/s/436387090875/scratchpad/welt/shots/`: `before_*.png` (initial state), `after_niedrig_*.png`, `after_mittel_*.png`, `after_hoch_*.png`. Views: overview, plaza, river, golden, night, winter, ice (frozen river).
+Tools: `scratchpad/welt/tools/shots.ts` (views + measurement), `perf.ts` (breakdown by group), `inertia.ts` (test of camera inertia).
 
-## Bekannte Lücken / Ideen
-- Die Wolkenschatten hängen am Shader-Chunk von three.js. Ein Update von three kann den Ersetzungsanker `getDirectionalLightInfo( directionalLight, directLight );` ändern. Dann fallen die Wolkenschatten still weg, es entsteht aber kein Fehler.
-- Gras wächst nicht unter Feldfrüchten und nicht auf Brachfeldern. Neue Gebäude bekommen erst nach einem neuen `init` eine Aussparung in der Grasmaske.
-- Kein echter Höhennebel. Die Luftperspektive kommt aus dem linearen Nebel relativ zum Zoom.
-- PCF-Schatten nutzen gedrehtes Rauschen und sind leicht gekörnt; GTAO/MSAA glätten das größtenteils.
-- Die Felsflächen auf flachem Boden (Fels-Kacheln) wirken aus der Übersicht noch etwas plattenartig.
+## Known gaps / ideas
+- The cloud shadows hang on the three.js shader chunk. An update of three may change the replacement anchor `getDirectionalLightInfo( directionalLight, directLight );`. Then the cloud shadows silently disappear, but no error occurs.
+- Grass does not grow under crops or on fallow fields. New buildings only get a cut-out in the grass mask after a new `init`.
+- No real height fog. The aerial perspective comes from the linear fog relative to the zoom.
+- PCF shadows use rotated noise and are slightly grainy; GTAO/MSAA smooth that out for the most part.
+- The rock areas on flat ground (rock tiles) still look somewhat slab-like from the overview.

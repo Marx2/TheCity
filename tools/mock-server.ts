@@ -5,6 +5,70 @@ import {
   WS_PATH, type AgentDetail, type AgentInfo, type AgentState, type Building, type BuildingKind, type ChronicleEntry,
   type ClientMsg, type Emotion, type Job, type Prop, type Season, type ServerMsg, type Stats, type Terrain, type WorldMap, type WorldTime,
 } from "../shared/protocol.ts";
+import { LANG, tx } from "../shared/i18n.ts";
+
+// Mock data text in the language of the world (THECITY_LANG); the mock world is made up, so the tables stay small.
+const en = {
+  buildings: { church: "St. Albrecht's Church", tavern: "The Jug Inn", market: "Marketplace", farm: "Lindner Farm", mill: "Brookside Mill", bakery: "Hahn's Bakery", smithy: "Eisele's Smithy", woodcutter: "Woodcutter's Hut", well: "Village Well", school: "School", graveyard: "Graveyard" },
+  house: (family: string) => `${family} House`,
+  first: { f: ["Anna", "Grace", "Lily", "Mary", "Hannah", "Freda", "Clara", "Martha", "Ida", "Rose", "Elsa", "Bertha"], m: ["John", "Charles", "Frederick", "Henry", "Paul", "Otto", "Edmund", "Conrad", "Jacob", "William", "George", "Anthony"] },
+  intentLook: "looks around",
+  stroll: "strolls about",
+  founded: "The village is founded. Forty souls move into the new houses.",
+  firstMass: (name: string) => `${name} holds the first mass in St. Albrecht's Church.`,
+  lines: [
+    "Good morning! How is your wheat?", "Have you heard what they say about the miller?", "Bread has gotten dearer.",
+    "I was at the brook today, the water is rising.", "Are you coming to the tavern tonight?", "The priest says we should share.",
+    "I don't trust the stranger.", "Do you know why the herb only works after rain?", "My knees hurt.", "Lovely weather today!",
+    "I have an idea for the fields.", "Leave me alone.", "Thanks for your help yesterday.", "Who found the purse?",
+  ],
+  intents: ["goes to work", "seeks counsel at the church", "wants to go to the tavern", "fetches water at the well", "brings wheat to the mill", "explores the forest edge", "visits a friend", "goes home"],
+  god: { harvest_fail: "A failed harvest strikes the village.", stranger: "A stranger reaches the village.", storm: "A heavy storm gathers.", festival: "The village holds a festival.", plague: "A plague is going round.", new_priest: "A new priest comes to the village.", found_purse: "Someone has found a purse." } as Record<string, string>,
+  fate: "Fate intervenes.",
+  memories: ["Argued with the miller about the price.", "Was at church on Sunday.", "Found a strange herb by the brook.", "Heard a rumour at the tavern."],
+  relLabels: ["neighbour", "friend", "rival", "cousin", "colleague"],
+  beliefs: ["Sharing is a duty", "Trusting strangers", "The church is right"],
+  chron: {
+    quarrel: (a: string, b: string) => `${a} and ${b} argue at the market about the price of bread.`,
+    discovery: (a: string) => `${a} discovers that willow bark helps against fever – but only after rain.`,
+    counsel: (a: string) => `${a} seeks counsel from the priest.`,
+    invite: (a: string, b: string) => `${a} invites ${b} to the tavern.`,
+    death: (name: string, age: number) => `${name} died at the age of ${age}.`,
+    birth: (name: string) => `${name} is born.`,
+  },
+  deathCause: "old age",
+};
+const de: typeof en = {
+  buildings: { church: "Kirche St. Albrecht", tavern: "Wirtshaus Zum Krug", market: "Marktplatz", farm: "Hof Lindner", mill: "Mühle am Bach", bakery: "Bäckerei Hahn", smithy: "Schmiede Eisele", woodcutter: "Holzhütte", well: "Dorfbrunnen", school: "Schule", graveyard: "Friedhof" },
+  house: (family) => `Haus ${family}`,
+  first: { f: ["Anna", "Greta", "Liese", "Marie", "Hanna", "Frieda", "Klara", "Martha", "Ida", "Rosa", "Elsa", "Berta"], m: ["Johann", "Karl", "Friedrich", "Hans", "Paul", "Otto", "Emil", "Konrad", "Jakob", "Wilhelm", "Georg", "Anton"] },
+  intentLook: "schaut sich um",
+  stroll: "spaziert",
+  founded: "Das Dorf wird gegründet. Vierzig Seelen ziehen in die neuen Häuser.",
+  firstMass: (name) => `${name} hält die erste Messe in der Kirche St. Albrecht.`,
+  lines: [
+    "Guten Morgen! Wie steht dein Weizen?", "Hast du gehört, was über den Müller erzählt wird?", "Das Brot ist teurer geworden.",
+    "Ich war heute am Bach, das Wasser steigt.", "Kommst du heute Abend ins Wirtshaus?", "Der Pfarrer sagt, wir sollen teilen.",
+    "Ich traue dem Fremden nicht.", "Weißt du, warum das Kraut nur nach Regen wirkt?", "Meine Knie tun weh.", "Schönes Wetter heute!",
+    "Ich habe eine Idee für die Felder.", "Lass mich in Ruhe.", "Danke für deine Hilfe gestern.", "Wer hat die Geldbörse gefunden?",
+  ],
+  intents: ["geht zur Arbeit", "sucht Rat in der Kirche", "will ins Wirtshaus", "holt Wasser am Brunnen", "bringt Weizen zur Mühle", "erkundet den Waldrand", "besucht einen Freund", "geht nach Hause"],
+  god: { harvest_fail: "Eine Missernte trifft das Dorf.", stranger: "Ein Fremder erreicht das Dorf.", storm: "Ein schweres Unwetter zieht auf.", festival: "Das Dorf feiert ein Fest.", plague: "Eine Seuche geht um.", new_priest: "Ein neuer Pfarrer kommt ins Dorf.", found_purse: "Jemand hat eine Geldbörse gefunden." },
+  fate: "Das Schicksal greift ein.",
+  memories: ["Hat mit dem Müller über den Preis gestritten.", "War am Sonntag in der Kirche.", "Hat am Bach ein seltsames Kraut gefunden.", "Hat im Wirtshaus ein Gerücht gehört."],
+  relLabels: ["Nachbar", "Freundin", "Rivale", "Vetter", "Kollege"],
+  beliefs: ["Teilen ist Pflicht", "Fremden trauen", "Kirche hat recht"],
+  chron: {
+    quarrel: (a, b) => `${a} und ${b} streiten auf dem Markt über den Brotpreis.`,
+    discovery: (a) => `${a} entdeckt, dass Weidenrinde gegen Fieber hilft – aber nur nach Regen.`,
+    counsel: (a) => `${a} sucht Rat beim Pfarrer.`,
+    invite: (a, b) => `${a} lädt ${b} ins Wirtshaus ein.`,
+    death: (name, age) => `${name} ist im Alter von ${age} Jahren gestorben.`,
+    birth: (name) => `${name} wird geboren.`,
+  },
+  deathCause: "Alter",
+};
+const M = tx({ en, de });
 
 const PORT = Number(process.env.MOCK_PORT ?? 8421);
 const ROOT = join(import.meta.dir, "..");
@@ -54,21 +118,22 @@ function addB(kind: BuildingKind, name: string, x: number, y: number, w: number,
   for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) if (terrain[idx(xx, yy)] !== "plaza") terrain[idx(xx, yy)] = "grass";
   return b;
 }
-addB("church", "Kirche St. Albrecht", 38, 15, 6, 5);
-addB("tavern", "Wirtshaus Zum Krug", 47, 22, 4, 3);
-addB("market", "Marktplatz", 38, 24, 5, 3);
-addB("farm", "Hof Lindner", 26, 18, 6, 4);
-addB("mill", "Mühle am Bach", 19, 22, 3, 3);
-addB("bakery", "Bäckerei Hahn", 47, 28, 3, 3);
-addB("smithy", "Schmiede Eisele", 31, 27, 3, 3);
-addB("woodcutter", "Holzhütte", 50, 10, 4, 2);
-addB("well", "Dorfbrunnen", 44, 26, 1, 1);
-addB("school", "Schule", 30, 21, 4, 3);
-addB("graveyard", "Friedhof", 45, 14, 5, 4);
+addB("church", M.buildings.church, 38, 15, 6, 5);
+addB("tavern", M.buildings.tavern, 47, 22, 4, 3);
+addB("market", M.buildings.market, 38, 24, 5, 3);
+addB("farm", M.buildings.farm, 26, 18, 6, 4);
+addB("mill", M.buildings.mill, 19, 22, 3, 3);
+addB("bakery", M.buildings.bakery, 47, 28, 3, 3);
+addB("smithy", M.buildings.smithy, 31, 27, 3, 3);
+addB("woodcutter", M.buildings.woodcutter, 50, 10, 4, 2);
+addB("well", M.buildings.well, 44, 26, 1, 1);
+addB("school", M.buildings.school, 30, 21, 4, 3);
+addB("graveyard", M.buildings.graveyard, 45, 14, 5, 4);
 const houses: Building[] = [];
 const hpos = [[33, 30], [37, 31], [41, 31], [45, 32], [51, 26], [52, 31], [34, 33], [55, 21], [29, 31]];
 const fam = ["Berger", "Huber", "Wagner", "Schmid", "Keller", "Roth", "Vogel", "Brandt", "Seidel"];
-hpos.forEach(([x, y], i) => houses.push(addB("house", `Haus ${fam[i]}`, x!, y!, 3, 2)));
+const familyOf = new Map<string, string>();
+hpos.forEach(([x, y], i) => { const b = addB("house", M.house(fam[i]!), x!, y!, 3, 2); familyOf.set(b.id, fam[i]!); houses.push(b); });
 // roads: L-shaped from each door to plaza centre
 function road(x0: number, y0: number, x1: number, y1: number) {
   const occupied = (x: number, y: number) => buildings.some((b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
@@ -97,7 +162,7 @@ for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
 const map: WorldMap = { width: W, height: H, terrain, elevation, props };
 
 // ---------- agents
-const first = { f: ["Anna", "Greta", "Liese", "Marie", "Hanna", "Frieda", "Klara", "Martha", "Ida", "Rosa", "Elsa", "Berta"], m: ["Johann", "Karl", "Friedrich", "Hans", "Paul", "Otto", "Emil", "Konrad", "Jakob", "Wilhelm", "Georg", "Anton"] };
+const first = M.first;
 const jobs: Job[] = ["farmer", "farmer", "farmer", "woodcutter", "miller", "baker", "smith", "innkeeper", "merchant", "teacher", "scholar", "child", "child", "elder"];
 const skins = ["#f1c9a5", "#e0ac7e", "#c98e62", "#f6d8bd", "#a8714a"];
 const hairs = ["#3a2a1a", "#6a4a2a", "#c8a060", "#1a1410", "#a04a2a", "#d8d0c0"];
@@ -112,7 +177,7 @@ function makeAgent(job?: Job, parents: string[] = []): AgentInfo {
   const j = job ?? pick(jobs);
   const priest = j === "priest";
   const info: AgentInfo = {
-    id: `a${nextId++}`, name: `${pick(first[sex])} ${home.name.replace("Haus ", "")}`, sex, birthYear: j === "child" ? -Math.floor(rnd() * 10) : -18 - Math.floor(rnd() * 50),
+    id: `a${nextId++}`, name: `${pick(first[sex])} ${familyOf.get(home.id)}`, sex, birthYear: j === "child" ? -Math.floor(rnd() * 10) : -18 - Math.floor(rnd() * 50),
     job: j, homeId: home.id, parents,
     temperament: { curiosity: rnd(), anxiety: rnd(), sociability: rnd(), stubbornness: rnd() }, conscience: rnd(),
     look: { skin: pick(skins), hair: pick(hairs), shirt: priest ? "#1a1a22" : pick(shirts), pants: pick(pants), hat: rnd() < 0.25 ? pick(["#6a4a2a", "#3a3a3a", "#d8c890"]) : undefined },
@@ -121,7 +186,7 @@ function makeAgent(job?: Job, parents: string[] = []): AgentInfo {
   states.set(info.id, {
     id: info.id, x: home.door.x + 0.5, y: home.door.y + 0.5, facing: "s", moving: false, activity: "idle",
     emotion: "calm", shown: "calm", intensity: 0.3, needs: { hunger: rnd() * 0.5, energy: 0.5 + rnd() * 0.5, social: rnd(), curiosity: rnd(), faith: rnd() * 0.4 },
-    mood: rnd() - 0.4, intent: "schaut sich um", wait: rnd() * 3, sayT: 0,
+    mood: rnd() - 0.4, intent: M.intentLook, wait: rnd() * 3, sayT: 0,
   });
   return info;
 }
@@ -134,17 +199,12 @@ const seasonOf = (d: number): Season => (["spring", "summer", "autumn", "winter"
 time.season = seasonOf(time.day);
 let births = 0, deaths = 0, knowledge = 0;
 const chronicle: ChronicleEntry[] = [
-  { year: 1, day: 1, text: "Das Dorf wird gegründet. Vierzig Seelen ziehen in die neuen Häuser.", agentIds: [], kind: "event" },
-  { year: 1, day: 3, text: `${infos[0]!.name} hält die erste Messe in der Kirche St. Albrecht.`, agentIds: [infos[0]!.id], kind: "festival" },
+  { year: 1, day: 1, text: M.founded, agentIds: [], kind: "event" },
+  { year: 1, day: 3, text: M.firstMass(infos[0]!.name), agentIds: [infos[0]!.id], kind: "festival" },
 ];
 const emotions: Emotion[] = ["calm", "joy", "sadness", "anger", "fear", "curious", "love", "grief", "shame"];
-const lines = [
-  "Guten Morgen! Wie steht dein Weizen?", "Hast du gehört, was über den Müller erzählt wird?", "Das Brot ist teurer geworden.",
-  "Ich war heute am Bach, das Wasser steigt.", "Kommst du heute Abend ins Wirtshaus?", "Der Pfarrer sagt, wir sollen teilen.",
-  "Ich traue dem Fremden nicht.", "Weißt du, warum das Kraut nur nach Regen wirkt?", "Meine Knie tun weh.", "Schönes Wetter heute!",
-  "Ich habe eine Idee für die Felder.", "Lass mich in Ruhe.", "Danke für deine Hilfe gestern.", "Wer hat die Geldbörse gefunden?",
-];
-const intents = ["geht zur Arbeit", "sucht Rat in der Kirche", "will ins Wirtshaus", "holt Wasser am Brunnen", "bringt Weizen zur Mühle", "erkundet den Waldrand", "besucht einen Freund", "geht nach Hause"];
+const lines = M.lines;
+const intents = M.intents;
 
 function stats(): Stats {
   const ss = [...states.values()];
@@ -180,7 +240,11 @@ const server = Bun.serve({
   async fetch(req, srv) {
     const url = new URL(req.url);
     if (url.pathname === WS_PATH) return srv.upgrade(req) ? undefined : new Response("upgrade failed", { status: 400 });
-    if (url.pathname === "/") return new Response(Bun.file(join(ROOT, "client/index.html")));
+    if (url.pathname === "/") {
+      // like the real server: tell the client the language of the world before any script runs
+      const html = (await Bun.file(join(ROOT, "client/index.html")).text()).replace(/<html[^>]*>/i, `<html lang="${LANG}">`).replace(/<head>/i, `<head>\n<script>window.__THECITY_LANG__=${JSON.stringify(LANG)};</script>`);
+      return new Response(html, { headers: { "content-type": "text/html; charset=utf-8" } });
+    }
     if (url.pathname === "/style.css") return new Response(Bun.file(join(ROOT, "client/style.css")));
     if (url.pathname === "/main.js") {
       try { return new Response(await bundle(), { headers: { "content-type": "text/javascript" } }); }
@@ -192,22 +256,22 @@ const server = Bun.serve({
   websocket: {
     open(ws) {
       sockets.add(ws);
-      ws.send(JSON.stringify({ type: "init", map, buildings, agents: infos.filter((i) => states.has(i.id)), time, stats: stats(), chronicle } satisfies ServerMsg));
+      ws.send(JSON.stringify({ type: "init", lang: LANG, map, buildings, agents: infos.filter((i) => states.has(i.id)), time, stats: stats(), chronicle } satisfies ServerMsg));
     },
     close(ws) { sockets.delete(ws); },
     message(ws, data) {
       const m = JSON.parse(String(data)) as ClientMsg;
       if (m.type === "setSpeed") time.speed = m.speed;
-      if (m.type === "god") addChron({ text: ({ harvest_fail: "Eine Missernte trifft das Dorf.", stranger: "Ein Fremder erreicht das Dorf.", storm: "Ein schweres Unwetter zieht auf.", festival: "Das Dorf feiert ein Fest.", plague: "Eine Seuche geht um.", new_priest: "Ein neuer Pfarrer kommt ins Dorf.", found_purse: "Jemand hat eine Geldbörse gefunden." } as Record<string, string>)[m.event] ?? "Das Schicksal greift ein.", agentIds: [], kind: "event" });
+      if (m.type === "god") addChron({ text: M.god[m.event] ?? M.fate, agentIds: [], kind: "event" });
       if (m.type === "inspect") {
         const info = infos.find((i) => i.id === m.id);
         if (!info) return;
         const others = infos.filter((i) => i.id !== m.id && states.has(i.id)).slice(0, 5);
         const detail: AgentDetail = {
           id: m.id, age: time.year - info.birthYear,
-          memories: ["Hat mit dem Müller über den Preis gestritten.", "War am Sonntag in der Kirche.", "Hat am Bach ein seltsames Kraut gefunden.", "Hat im Wirtshaus ein Gerücht gehört."],
-          relationships: others.map((o, i) => ({ id: o.id, name: o.name, affinity: Math.sin(i * 2.3 + nextId) * 0.9, label: ["Nachbar", "Freundin", "Rivale", "Vetter", "Kollege"][i]! })),
-          beliefs: [{ topic: "Teilen ist Pflicht", value: 0.4 }, { topic: "Fremden trauen", value: -0.3 }, { topic: "Kirche hat recht", value: 0.6 }],
+          memories: M.memories,
+          relationships: others.map((o, i) => ({ id: o.id, name: o.name, affinity: Math.sin(i * 2.3 + nextId) * 0.9, label: M.relLabels[i]! })),
+          beliefs: [{ topic: M.beliefs[0]!, value: 0.4 }, { topic: M.beliefs[1]!, value: -0.3 }, { topic: M.beliefs[2]!, value: 0.6 }],
         };
         ws.send(JSON.stringify({ type: "agentDetail", detail } satisfies ServerMsg));
       }
@@ -244,7 +308,7 @@ setInterval(() => {
     if (!s.target) {
       const b = night ? buildings.find((bb) => bb.id === infos.find((i) => i.id === s.id)!.homeId)! : pick(buildings);
       s.target = rnd() < 0.7 ? { x: b.door.x + 0.5, y: b.door.y + 0.5, b: b.id } : { x: 30 + rnd() * 30, y: 12 + rnd() * 26 };
-      s.intent = b ? pick(intents) : "spaziert";
+      s.intent = b ? pick(intents) : M.stroll;
       s.activity = "walking";
       s.carrying = rnd() < 0.3 ? pick(["wheat", "flour", "bread", "wood", "tools", "herbs", "coins"] as const) : undefined;
     }
@@ -274,10 +338,10 @@ setInterval(() => {
     chronT = 0; nextChron = 6 + rnd() * 6;
     const a = pick(infos.filter((i) => states.has(i.id))), b = pick(infos.filter((i) => states.has(i.id)));
     const ev = pick([
-      { text: `${a.name} und ${b.name} streiten auf dem Markt über den Brotpreis.`, kind: "conflict" as const },
-      { text: `${a.name} entdeckt, dass Weidenrinde gegen Fieber hilft – aber nur nach Regen.`, kind: "discovery" as const },
-      { text: `${a.name} sucht Rat beim Pfarrer.`, kind: "misc" as const },
-      { text: `${a.name} lädt ${b.name} ins Wirtshaus ein.`, kind: "festival" as const },
+      { text: M.chron.quarrel(a.name, b.name), kind: "conflict" as const },
+      { text: M.chron.discovery(a.name), kind: "discovery" as const },
+      { text: M.chron.counsel(a.name), kind: "misc" as const },
+      { text: M.chron.invite(a.name, b.name), kind: "festival" as const },
     ]);
     if (ev.kind === "discovery") knowledge++;
     addChron({ ...ev, agentIds: [a.id, b.id] });
@@ -287,13 +351,13 @@ setInterval(() => {
     const victims = infos.filter((i) => states.has(i.id) && i.job === "elder");
     const v = victims.length ? pick(victims) : pick(infos.filter((i) => states.has(i.id) && i.job !== "priest"));
     states.delete(v.id); deaths++;
-    broadcast({ type: "agentDied", id: v.id, cause: "Alter" });
-    addChron({ text: `${v.name} ist im Alter von ${time.year - v.birthYear} Jahren gestorben.`, agentIds: [v.id], kind: "death" });
+    broadcast({ type: "agentDied", id: v.id, cause: M.deathCause });
+    addChron({ text: M.chron.death(v.name, time.year - v.birthYear), agentIds: [v.id], kind: "death" });
     setTimeout(() => {
       const baby = makeAgent("child");
       baby.birthYear = time.year; births++;
       broadcast({ type: "agentAdded", agent: baby });
-      addChron({ text: `${baby.name} wird geboren.`, agentIds: [baby.id], kind: "birth" });
+      addChron({ text: M.chron.birth(baby.name), agentIds: [baby.id], kind: "birth" });
     }, 5000);
   }
   broadcast({ type: "tick", time: { ...time, minute: Math.floor(time.minute) }, agents: [...states.values()].map(({ target, wait, sayT, ...s }) => s), stats: stats() });

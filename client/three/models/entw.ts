@@ -1,17 +1,17 @@
-// [Entwicklung] 3D models of the Dorfrat's large projects (server/entwicklung.ts places them as buildings):
+// [Development] 3D models of the village council's large projects (server/entwicklung.ts places them as buildings):
 //   schulhaus    — two-storey school with a bell-cote on the ridge and a schoolyard
 //   kornhaus     — tall granary: three low storeys with ventilation hatches, hoist dormer, sacks and ramp
-//   gerberei     — tannery: small stone house, open drying shed with hides, tanning pits (Lohgruben), bark heap
+//   gerberei     — tannery: small stone house, open drying shed with hides, tanning pits, bark heap
 //   wassermuehle — big stone water mill with a red-hubbed wheel and a flume
 //   badehaus     — tall bath house with arched windows, a steam lantern on the roof, trough and towels
 //   buecherei    — library with tall arched windows and an open book over the door
 //   spital       — long hospital with a bell-cote, the red cross roundel and a herb garden
 //   rathaus      — town hall: open stone arcade, council floor with banners, clock tower with bell and flag,
 //                  flag poles at the corners
-// [Optik2] All council buildings share the civic style of models/civic.ts (light dressed stone, red quoins, ochre
+// [Visuals2] All council buildings share the civic style of models/civic.ts (light dressed stone, red quoins, ochre
 // bands and window surrounds, red shutters, slate hip roofs with red eaves boards and gilded finials) and its marks:
-// a pedimented front gable with the painted name board and the Dorfwappen, flags, banners and bells.
-// Under construction (b.construction < 0.5) the shared Baustelle model is used, then the building with a scaffold.
+// a pedimented front gable with the painted name board and the village coat of arms, flags, banners and bells.
+// Under construction (b.construction < 0.5) the shared construction-site model is used, then the building with a scaffold.
 // Local frame as in kinds.ts: origin = footprint centre on the ground, front (+Z) faces the door, footprint W × D.
 import * as THREE from "three";
 import type { Building, BuildingKind } from "../../../shared/protocol.ts";
@@ -46,7 +46,7 @@ export function buildEntw(c: BCtx, b: Building, W: number, D: number) {
   c.anims.push((_dt, t) => { flagU.uFlagT.value = t; });
 }
 
-/** [Optik2] pedimented front gable over the entrance: name board at its foot, the coat of arms above it */
+/** [Visuals2] pedimented front gable over the entrance: name board at its foot, the coat of arms above it */
 function civicGable(c: BCtx, deco: Deco, kind: string, o: { x?: number; w: number; eave: number; zFront: number; depth: number; pitch?: number; arms?: boolean }) {
   const { kit, snow } = c;
   const x = o.x ?? 0, pitch = o.pitch ?? 1.1;
@@ -68,7 +68,7 @@ function civicGable(c: BCtx, deco: Deco, kind: string, o: { x?: number; w: numbe
   return { rise, ridge: o.eave + rise };
 }
 
-// ------------------------------------------------------------------ Schulhaus
+// ------------------------------------------------------------------ schoolhouse
 function schulhaus(c: BCtx, deco: Deco, W: number, D: number) {
   const { kit, snow, rnd } = c;
   const w = W - 0.5, d = D - 0.72, cz = -0.08, y0 = 0.1, f1 = 0.66, f2 = 0.58, H = f1 + f2;
@@ -99,7 +99,7 @@ function schulhaus(c: BCtx, deco: Deco, W: number, D: number) {
   kit.add("paint", box(0.05, 0.3, 0.05), { pos: [0.26, 0.15, D / 2 - 0.04], color: CIV.red });
 }
 
-// ------------------------------------------------------------------ Kornhaus
+// ------------------------------------------------------------------ granary
 function kornhaus(c: BCtx, deco: Deco, W: number, D: number) {
   const { kit, snow, rnd } = c;
   const w = W - 0.45, d = D - 0.62, cz = -0.08, y0 = 0.16, fl = 0.46, H = fl * 3;
@@ -141,7 +141,7 @@ function kornhaus(c: BCtx, deco: Deco, W: number, D: number) {
   kit.add("wood", new THREE.TorusGeometry(0.13, 0.02, 5, 14), { pos: [w / 2 + 0.06, 0.14, cz + 0.2], rot: [0, Math.PI / 2, 0.1], color: 0x6b4a2e });
 }
 
-// ------------------------------------------------------------------ Gerberei
+// ------------------------------------------------------------------ tannery
 function gerberei(c: BCtx, deco: Deco, W: number, D: number) {
   const { kit, snow, rnd } = c;
   // small stone house at the back left
@@ -171,7 +171,7 @@ function gerberei(c: BCtx, deco: Deco, W: number, D: number) {
     for (const s of [-1, 1]) kit.add("wood", box(0.022, 0.36, 0.022), { pos: [x + s * 0.12, 0.18, z], color: 0x5a3c26 });
     kit.add("cloth", box(0.2, 0.24, 0.008), { pos: [x, 0.22, z], color: [0xc09070, 0xa07050][i]! });
   }
-  // tanning pits (Lohgruben) at the front: stone curbs with brown liquor
+  // tanning pits  at the front: stone curbs with brown liquor
   for (let i = 0; i < 3; i++) {
     const x = -W / 2 + 0.32 + i * 0.4, z = D / 2 - 0.3;
     kit.add("ashlar", box(0.34, 0.08, 0.3, 0.01), { pos: [x, 0.04, z], color: CIV.stone2 });
@@ -182,7 +182,7 @@ function gerberei(c: BCtx, deco: Deco, W: number, D: number) {
   void rnd;
 }
 
-// ------------------------------------------------------------------ Wassermühle
+// ------------------------------------------------------------------ watermill
 function wassermuehle(c: BCtx, deco: Deco, W: number, D: number) {
   const { kit, snow, rnd } = c;
   const w = W - 0.75, d = D - 0.6, cx = -0.22, cz = -0.06, y0 = 0.1, f1 = 0.68, f2 = 0.56, H = f1 + f2;
@@ -231,7 +231,7 @@ function wassermuehle(c: BCtx, deco: Deco, W: number, D: number) {
   crate(kit, cx - w / 2 + 0.1, 0.06, cz + d / 2 + 0.2, 0.12, 0.3);
 }
 
-// ------------------------------------------------------------------ Badehaus
+// ------------------------------------------------------------------ bathhouse
 function badehaus(c: BCtx, deco: Deco, W: number, D: number) {
   const { kit, snow, rnd } = c;
   const w = W - 0.5, d = D - 0.7, cz = -0.08, y0 = 0.1, f1 = 0.9;
@@ -264,7 +264,7 @@ function badehaus(c: BCtx, deco: Deco, W: number, D: number) {
   bench(kit, -0.55, fz + 0.56, 0, 0.4);
 }
 
-// ------------------------------------------------------------------ Bücherei
+// ------------------------------------------------------------------ library
 function buecherei(c: BCtx, deco: Deco, W: number, D: number) {
   const { kit, snow, rnd } = c;
   const w = W - 0.5, d = D - 0.66, cz = -0.06, y0 = 0.1, f1 = 1.12;
@@ -286,7 +286,7 @@ function buecherei(c: BCtx, deco: Deco, W: number, D: number) {
   bench(kit, 0.55, cz + d / 2 + 0.3, 0, 0.36);
 }
 
-// ------------------------------------------------------------------ Spital
+// ------------------------------------------------------------------ infirmary
 function spital(c: BCtx, deco: Deco, W: number, D: number) {
   const { kit, snow, rnd } = c;
   const w = W - 0.36, d = D - 0.8, cz = -0.14, y0 = 0.1, f1 = 0.74, f2 = 0.46, H = f1 + f2;
@@ -318,7 +318,7 @@ function spital(c: BCtx, deco: Deco, W: number, D: number) {
   bench(kit, 0.7, gz + 0.16, 0, 0.36);
 }
 
-// ------------------------------------------------------------------ Rathaus
+// ------------------------------------------------------------------ town hall
 function rathaus(c: BCtx, deco: Deco, W: number, D: number) {
   const { kit, snow, rnd } = c;
   const w = W - 0.5, d = D - 0.62, cz = -0.06, y0 = 0.12, f1 = 0.62, f2 = 0.66;
@@ -373,7 +373,7 @@ function rathaus(c: BCtx, deco: Deco, W: number, D: number) {
   kit.add("plaster", box(ts, th, ts, 0.01), { pos: [tx, tb + th / 2, tz], color: CIV.wall });
   quoins(kit, ts, ts, tb + 0.05, th - 0.05, tx, tz);
   const Ft = boxFaces(ts, ts, tb, tx, tz);
-  // [Optik2] the clock face itself is the endowment „Ratsuhr“ (geld3d.ts puts it on the tower front: rathausClockSpot);
+  // [Visuals2] the clock face itself is the endowment "council clock" (geld3d.ts puts it on the tower front: rathausClockSpot);
   // until then the tower shows the coat of arms on the sides and blind round windows
   for (const f of [Ft.left, Ft.right]) wappen(kit, deco, f, 0, th * 0.6, 0.18);
   for (const f of [Ft.front, Ft.back]) kit.add("paint", cyl(0.075, 0.075, 0.012, 14), { pos: [0, th * 0.62, 0.004], rot: [Math.PI / 2, 0, 0], color: 0x2a2420, matrix: f });
@@ -395,7 +395,7 @@ function rathaus(c: BCtx, deco: Deco, W: number, D: number) {
   bench(kit, -0.4, cz - d / 2 + bd + 0.18, 0, 0.4); bench(kit, 0.4, cz - d / 2 + bd + 0.18, 0, 0.4);
 }
 
-/** [Optik2] local spot (building frame, front = +Z) of the clock on the town hall tower, for the endowment „Ratsuhr“ */
+/** [Visuals2] local spot (building frame, front = +Z) of the clock on the town hall tower, for the endowment "council clock" */
 export function rathausClockSpot(W: number, D: number): { y: number; z: number; r: number } {
   const w = W - 0.5 + 0.04, d = D - 0.62 + 0.04;
   const ridge = 0.12 + 0.62 + 0.05 + 0.66 + (Math.min(w, d) / 2) * 1.1;

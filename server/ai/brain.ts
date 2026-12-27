@@ -1,6 +1,6 @@
 // AIBrain: connects the rule-based simulation to the AI backends.
-//  • Decisions ("Bauchgefühl") via JEV (Jeff-1.1-Qwen-4B, fallback Nemotron letter readout).
-//    The sim keeps running while a request is in flight: the agent "überlegt …" for at most
+//  • Decisions ("gut feeling") via JEV (Jeff-1.1-Qwen-4B, fallback Nemotron letter readout).
+//    The sim keeps running while a request is in flight: the agent "ponders …" for at most
 //    ~1.5 s real time, then the rule-based code decides instead.
 //  • Dialogues via the shared Nemotron LLM: one request per conversation, 4–8 lines.
 //
@@ -12,10 +12,12 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { REAL_SECONDS_PER_VILLAGE_MINUTE } from "../../shared/protocol.ts";
 import type { Agent, Sim } from "../sim.ts";
-import { EMO_DE, type Topic } from "../speech.ts";
+import { EMOTION_LABEL, type Topic } from "../speech.ts";
+import { T } from "../text/brain.ts";
+import { T as PT } from "../text/persona.ts";
 import { Jev, type Answer, type Answers, type Question } from "./jev.ts";
 import { Llm, looseJson } from "./llm.ts";
-import { BELIEF_POLES, persona, relLabel } from "./persona.ts";
+import { BELIEF_POLES, beliefName, persona, relLabel } from "./persona.ts";
 import { HYP } from "../knowledge.ts";
 
 /** jevUrl / llmUrl / dialogUrl undefined = that backend disabled (empty *_URL in env).
@@ -38,7 +40,7 @@ const logit = (p: number) => Math.log(clamp(p, 0.02, 0.98) / (1 - clamp(p, 0.02,
 const sigmoid = (x: number) => 1 / (1 + Math.exp(-x));
 
 /**
- * The conscience curve (concept: "Gewissen als Werte, nicht linear").
+ * The conscience curve (concept: "conscience as values, not linear").
  * JEV delivers the gut judgement p(doing the right thing). The code shapes it:
  *  – a strong conscience sharpens the judgement, numbness (from earlier wrongs) dulls it,
  *  – small need barely matters, but above a threshold need makes it tip over,
@@ -66,42 +68,21 @@ class Bucket {
   }
 }
 
-const TOPIC_DE: Record<Topic, string> = {
-  greeting: "Begrüßung, Smalltalk", weather: "das Wetter", work: "die Arbeit", food: "das Essen und die Vorräte",
-  faith: "Glaube und Kirche", gossip: "eine Neuigkeit aus dem Dorf", discovery: "eine Entdeckung", grief: "einen Todesfall, Trauer",
-  feelings: "wie es einem gerade geht", stranger: "den Fremden im Dorf", festival: "das Dorffest", purse: "eine gefundene Geldbörse (heikel!)",
-  fear: "die Seuche, Angst",
-};
 /** how long (real ms) a conversation waits for its LLM dialogue before template lines start */
-export const DIALOGUE_WAIT_MS = 28000; // Glimmer (Splash, shared with the agent session) needs ~10-30 s; was 11000 for the dorf model
+export const DIALOGUE_WAIT_MS = 28000; // Glimmer (Splash, shared with the agent session) needs ~10-30 s; was 11000 for the village model
 
 const TOPIC_BELIEF: Partial<Record<Topic, string>> = { faith: "Glaube", food: "Teilen", stranger: "Fremde", discovery: "Neues", work: "Obrigkeit" };
 const BELIEF_TOPIC: Record<string, Topic> = { Glaube: "faith", Teilen: "food", Fremde: "stranger", Neues: "discovery", Obrigkeit: "work" };
-/** concrete village issues per belief, so small talk turns into real opinions */
-const ISSUES: Record<string, string[]> = {
-  Glaube: ["ob man am Sonntag aufs Feld darf, wenn Regen droht", "ob der Pfarrer zu streng predigt", "ob Unglück eine Strafe Gottes ist", "ob man für eine gute Ernte beten oder lieber düngen soll"],
-  Teilen: ["ob man Korn für schlechte Zeiten hortet oder den Ärmeren gibt", "ob der Bäcker zu viel fürs Brot verlangt", "ob das Dorf der Witwe das Feld bestellen soll", "wer beim Brunnen zuerst Wasser holen darf"],
-  Fremde: ["ob man Zugezogenen trauen kann", "ob Fremde im Gasthaus übernachten sollen", "ob ein fahrender Händler im Dorf willkommen ist", "ob die Neuen ihre eigenen Sitten behalten dürfen"],
-  Neues: ["ob man eine neue Fruchtfolge ausprobieren soll", "ob alle Kinder lesen lernen müssen", "ob man Kräutern vom Waldrand trauen kann", "ob die alte Mühle erneuert werden sollte"],
-  Obrigkeit: ["ob der Grundherr die Abgaben erhöhen darf", "wer über die Gemeindeweide bestimmt", "ob man dem Ältestenrat gehorchen muss", "ob der Lehrer die Kinder strafen darf"],
-};
 type Outcome = "einigung" | "streit" | "trost" | "neutral";
-const OUTCOME_HOW: Record<Outcome, string> = {
-  streit: "Es wird ein echter Streit: Widerworte, Vorwürfe, spitze Bemerkungen, wachsender Ärger; am Ende geht mindestens einer verärgert oder beleidigt.",
-  einigung: "Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes.",
-  trost: "Einer leidet, der andere tröstet warmherzig und konkret; der Traurige fasst am Ende etwas Mut.",
-  neutral: "Ein lebhafter Plausch mit Meinung, Neckerei oder Neuigkeiten, ohne großen Ausgang.",
-};
-
 export class AIBrain {
   llm?: Llm;
-  /** [Dorfdialog] distilled dialogue model (llama-server); Gemma (llm) is the fallback */
+  /** [Village dialogue] distilled dialogue model (llama-server); Gemma (llm) is the fallback */
   dlg?: Llm;
   jev: Jev;
   private jevBudget = new Bucket(2.5, 6);
   private dlgBudget = new Bucket(0.5, 4);
   private dailyBudget = new Bucket(1, 12);
-  /** drama.ts (Schicksal, Dorfrat, Fehden): own small budget for event decisions */
+  /** drama.ts (fate, village council, feuds): own small budget for event decisions */
   private dramaBudget = new Bucket(0.5, 12);
   lastDlgErrLog = 0;
   stats = { asked: 0, answered: 0, ruled: 0, late: 0, skipped: 0, dlgAsked: 0, dlgOk: 0, dlgFail: 0, dlgSkipped: 0, dlgLate: 0, dlgDorf: 0, dlgDorfFail: 0 };
@@ -109,7 +90,7 @@ export class AIBrain {
 
   constructor(private sim: Sim, private o: AIOpts) {
     if (o.llmUrl) this.llm = new Llm({ url: o.llmUrl, model: o.llmModel, apiKey: o.llmApiKey });
-    if (o.dialogUrl) this.dlg = new Llm({ url: o.dialogUrl, model: o.dialogModel ?? "dorf-dialog", apiKey: o.dialogApiKey }); // [Dorfdialog]
+    if (o.dialogUrl) this.dlg = new Llm({ url: o.dialogUrl, model: o.dialogModel ?? "dorf-dialog", apiKey: o.dialogApiKey }); // [Village dialogue]
     this.jev = new Jev(o.jevUrl, o.jevModel, this.llm, o.jevApiKey); // inert when neither URL is set
   }
 
@@ -122,9 +103,9 @@ export class AIBrain {
     const s = this.stats, w = this.window;
     const d = (k: keyof typeof s) => s[k] - w[k];
     const js = this.jev.status();
-    const line = `Backend ${js.backend} · Entscheidungen ${d("asked")} (KI ${d("answered")}, Regel-Rückfall ${d("ruled")}, verspätet ${d("late")}, Budget-Regel ${d("skipped")}) · ` +
-      `Dialoge ${d("dlgOk")}/${d("dlgAsked")} (zu spät ${d("dlgLate")}, Fehler ${d("dlgFail")}, Vorlagen ${d("dlgSkipped")}, Dorfmodell ${d("dlgDorf")}, Dorf→Gemma ${d("dlgDorfFail")}) · ` +
-      `Ø JEV ${js.jeff.avgMs ?? "-"} ms (abgewiesen gesamt ${js.jeff.shed}, Zeitüberschreitung gesamt ${js.jeff.timeouts}), Ø LLM-Entscheid ${js.llm.avgMs ?? "-"} ms, LLM-Anfragen gesamt ${this.llm?.stats.requests ?? 0}`;
+    const line = `backend ${js.backend} · decisions ${d("asked")} (AI ${d("answered")}, rule fallback ${d("ruled")}, late ${d("late")}, budget rules ${d("skipped")}) · ` +
+      `dialogues ${d("dlgOk")}/${d("dlgAsked")} (too late ${d("dlgLate")}, failed ${d("dlgFail")}, templates ${d("dlgSkipped")}, village model ${d("dlgDorf")}, village→Gemma ${d("dlgDorfFail")}) · ` +
+      `avg JEV ${js.jeff.avgMs ?? "-"} ms (shed total ${js.jeff.shed}, timeouts total ${js.jeff.timeouts}), avg LLM decision ${js.llm.avgMs ?? "-"} ms, LLM requests total ${this.llm?.stats.requests ?? 0}`;
     this.window = { ...s };
     return line;
   }
@@ -133,7 +114,7 @@ export class AIBrain {
   private thinkMinutes() { return clamp((1.5 * Math.max(1, this.sim.speed)) / REAL_SECONDS_PER_VILLAGE_MINUTE, 1, 15); }
 
   /**
-   * Generic decision point: the agent pauses ("überlegt …"), JEV is asked, `apply` gets the
+   * Generic decision point: the agent pauses ("ponders …"), JEV is asked, `apply` gets the
    * answers — or null when the think time ran out / no backend answered (→ rules).
    */
   private ponder(a: Agent, intent: string, state: string, questions: Record<string, Question>, apply: (ans: Answers | null) => void): boolean {
@@ -191,15 +172,15 @@ export class AIBrain {
     if (keys.length < 2) return false;
     const friends = sim.friendsOf(a, 4);
     const q: Record<string, Question> = {
-      was: { type: "choice", instructions: `${a.info.name} hat gerade freie Zeit. Was tut ${a.info.sex === "f" ? "sie" : "er"} jetzt am ehesten, passend zu Temperament, Bedürfnissen, Stimmung und Tageszeit?`, criteria: opts },
+      was: { type: "choice", instructions: T.leisureQ(a.info.name, a.info.sex), criteria: opts },
     };
     const state = persona(sim, a, friends.slice(0, 2), true);
-    return this.ponder(a, "überlegt, was als Nächstes …", state, q, (ans) => {
+    return this.ponder(a, T.thinkNext, state, q, (ans) => {
       const choice = this.sample(ans?.was);
       if (choice !== "visit" || friends.length < 2) return sim.leisure(a, choice);
       // (e) whom to visit — a second, short decision
-      const wen: Question = { type: "choice", instructions: `${a.info.name} möchte jemanden besuchen. Zu wem zieht es ${a.info.sex === "f" ? "sie" : "ihn"} am ehesten?`, criteria: Object.fromEntries(friends.map((f) => [f.info.id, `${f.info.name} (${relLabel(a.rel[f.info.id] ?? 0)})`])) };
-      if (!this.ponder(a, "überlegt, wen sie besuchen soll …".replace("sie", a.info.sex === "f" ? "sie" : "er"), state, { wen }, (ans2) => sim.leisure(a, "visit", this.sample(ans2?.wen))))
+      const wen: Question = { type: "choice", instructions: T.visitQ(a.info.name, a.info.sex), criteria: Object.fromEntries(friends.map((f) => [f.info.id, `${f.info.name} (${relLabel(a.rel[f.info.id] ?? 0)})`])) };
+      if (!this.ponder(a, T.thinkVisit(a.info.sex), state, { wen }, (ans2) => sim.leisure(a, "visit", this.sample(ans2?.wen))))
         sim.leisure(a, "visit");
     });
   }
@@ -209,13 +190,13 @@ export class AIBrain {
     const sim = this.sim;
     const friends = sim.friendsOf(a, 3);
     const criteria: Record<string, string> = {
-      church: "In die Kirche gehen und beim Pfarrer Rat suchen",
-      tavern: "Ins Gasthaus gehen und sich ablenken",
-      home: "Allein nach Hause gehen und grübeln",
+      church: T.faithChurch,
+      tavern: T.faithTavern,
+      home: T.faithHome,
     };
-    if (friends.length) criteria.friend = `Sich ${friends[0]!.info.name} anvertrauen`;
-    return this.ponder(a, "ringt mit sich …", persona(sim, a, friends.slice(0, 1), true), {
-      wohin: { type: "choice", instructions: `${a.info.name} plagt das Gewissen und ist innerlich unruhig. Wo sucht ${a.info.sex === "f" ? "sie" : "er"} Halt?`, criteria },
+    if (friends.length) criteria.friend = T.faithFriend(friends[0]!.info.name);
+    return this.ponder(a, T.faithThink, persona(sim, a, friends.slice(0, 1), true), {
+      wohin: { type: "choice", instructions: T.faithQ(a.info.name, a.info.sex), criteria },
     }, (ans) => sim.faithChoice(a, this.sample(ans?.wohin), friends[0]?.info.id));
   }
 
@@ -224,10 +205,9 @@ export class AIBrain {
     const sim = this.sim, d = a.dilemma!;
     const owner = sim.agents.get(d.ownerId);
     if (!owner) return false;
-    const state = persona(sim, a, [owner]) + `\nLage: ${a.info.name} hat die Geldbörse von ${owner.info.name} mit ${d.amount} Talern gefunden. Niemand hat es gesehen.` +
-      (d.counselled ? " Hat sich deswegen schon Rat geholt." : "");
-    return this.ponder(a, "hält die Geldbörse in der Hand und zögert …", state, {
-      zurueck: { type: "noul", instructions: `Gibt ${a.info.name} die Geldbörse ${owner.info.name} zurück?`, criteria: { true: "gibt sie zurück", false: "behält sie" } },
+    const state = persona(sim, a, [owner]) + T.purseSituation(a.info.name, owner.info.name, d.amount, !!d.counselled);
+    return this.ponder(a, T.purseThink, state, {
+      zurueck: { type: "noul", instructions: T.purseQ(a.info.name, owner.info.name), criteria: { true: T.purseYes, false: T.purseNo } },
     }, (ans) => {
       const p = this.noul(ans?.zurueck);
       d.aiP = p === undefined ? null : p;
@@ -246,15 +226,15 @@ export class AIBrain {
     for (const a of rich.slice(0, 3)) {
       const other = hungry.filter((h) => h.info.homeId !== a.info.homeId).sort((p, q) => (a.rel[q.info.id] ?? 0) - (a.rel[p.info.id] ?? 0))[0];
       if (!other) continue;
-      const state = persona(sim, a, [other]) + `\nLage: Das Essen im Dorf ist knapp. ${other.info.name} hungert (Hunger ${other.needs.hunger.toFixed(2)}). ${a.info.name} hat ${Math.round(a.coins)} Taler.`;
+      const state = persona(sim, a, [other]) + T.shareSituation(other.info.name, other.needs.hunger.toFixed(2), a.info.name, Math.round(a.coins));
       void this.ask(state, {
-        teilen: { type: "noul", instructions: `Teilt ${a.info.name} von dem Wenigen mit ${other.info.name}?`, criteria: { true: "teilt", false: "behält alles für sich" } },
+        teilen: { type: "noul", instructions: T.shareQ(a.info.name, other.info.name), criteria: { true: T.shareYes, false: T.shareNo } },
       }).then((ans) => {
         const p = this.noul(ans?.teilen);
         if (p === undefined || !a.alive || !other.alive) return;
         const need = clamp(1 - a.coins / 40) * 0.8 + a.needs.hunger * 0.6;
         if (sim.rng.chance(conscienceCurve(p, a, need))) sim.share(a, other);
-        else sim.remember(a, `Habe ${other.info.name} nichts abgegeben, obwohl ${other.info.sex === "f" ? "sie" : "er"} hungert.`);
+        else sim.remember(a, T.shareNot(other.info.name, other.info.sex));
       });
     }
   }
@@ -266,9 +246,9 @@ export class AIBrain {
     const inn = cands.filter((x) => x.info.job === "innkeeper");
     sim.rng.shuffle(cands);
     for (const a of [...inn, ...cands.slice(0, 2)].slice(0, 3)) {
-      const state = persona(sim, a, [s]) + `\nLage: ${s.info.name} ist fremd im Dorf angekommen und sucht Arbeit, Unterkunft und Anschluss.`;
+      const state = persona(sim, a, [s]) + T.strangerSituation(s.info.name);
       void this.ask(state, {
-        helfen: { type: "noul", instructions: `Hilft ${a.info.name} ${s.info.name} (Essen, Rat, ein gutes Wort)?`, criteria: { true: "hilft", false: "hält sich fern" } },
+        helfen: { type: "noul", instructions: T.strangerQ(a.info.name, s.info.name), criteria: { true: T.strangerYes, false: T.strangerNo } },
       }).then((ans) => {
         const p = this.noul(ans?.helfen);
         if (p === undefined || !a.alive || !s.alive) return;
@@ -284,7 +264,7 @@ export class AIBrain {
     sim.rng.shuffle(cands);
     for (const a of cands.slice(0, 6)) {
       void this.ask(persona(sim, a), {
-        maske: { type: "noul", instructions: `Verbirgt ${a.info.name} ${a.info.sex === "f" ? "ihre" : "seine"} wahren Gefühle (${EMO_DE[a.emotion]}) vor den anderen und gibt sich gelassen?`, criteria: { true: "verbirgt die Gefühle", false: "zeigt offen, wie es ist" } },
+        maske: { type: "noul", instructions: T.maskQ(a.info.name, a.info.sex, EMOTION_LABEL[a.emotion]), criteria: { true: T.maskYes, false: T.maskNo } },
       }).then((ans) => { const p = this.noul(ans?.maske); if (p !== undefined) a.maskBias = p; });
     }
   }
@@ -296,10 +276,10 @@ export class AIBrain {
     if (!A || !B) return;
     // above 20× a conversation is over in well under a second real time: templates only
     // no queueing behind newspaper/letters: if Nemotron is busy, this conversation uses templates
-    const dlgOk = !!this.dlg && this.dlg.available && this.dlg.busy < 3; // [Dorfdialog]
-    // [Dorfdialog] Gemma only when the dorf model is down (not merely busy): less GPU contention
+    const dlgOk = !!this.dlg && this.dlg.available && this.dlg.busy < 3; // [Village dialogue]
+    // [Village dialogue] Gemma only when the village model is down (not merely busy): less GPU contention
     const gemOk = (!this.dlg || !this.dlg.available) && !!this.llm && this.llm.available && this.llm.busy < 3;
-    if (sim.speed > 25 || /* [Tempo25] war 20 */ (!dlgOk && !gemOk) || !this.dlgBudget.take()) { this.stats.dlgSkipped++; return; }
+    if (sim.speed > 25 || /* [Speed 25] was 20 */ (!dlgOk && !gemOk) || !this.dlgBudget.take()) { this.stats.dlgSkipped++; return; }
     this.stats.dlgAsked++;
     c.aiPending = true; c.startReal = Date.now();
     sim.holdConv(c.id, DIALOGUE_WAIT_MS);
@@ -311,39 +291,31 @@ export class AIBrain {
     if (idea) bk = undefined; // a hunch / discovery is the topic — no opinion issue on top
     else if (!bk && ["weather", "work", "greeting", "feelings", "festival"].includes(topic) && sim.rng.chance(0.65)) {
       // pick the belief where the two differ most: that's where life is
-      bk = Object.keys(ISSUES).sort((x, y) => Math.abs((A.beliefs[y] ?? 0) - (B.beliefs[y] ?? 0)) - Math.abs((A.beliefs[x] ?? 0) - (B.beliefs[x] ?? 0)))[0]!;
+      bk = Object.keys(T.issues).sort((x, y) => Math.abs((A.beliefs[y] ?? 0) - (B.beliefs[y] ?? 0)) - Math.abs((A.beliefs[x] ?? 0) - (B.beliefs[x] ?? 0)))[0]!;
       topic = BELIEF_TOPIC[bk]!;
     }
-    if (bk) issue = sim.rng.pick(ISSUES[bk]!);
+    if (bk) issue = sim.rng.pick(T.issues[bk]!);
     const planned: Outcome = idea
       ? (() => { const o = sim.know.openness(B, A), x = sim.rng.next(); return x < o * 0.8 ? "einigung" : x > 0.55 + o * 0.4 ? "streit" : "neutral"; })()
       : this.planOutcome(A, B, bk, topic);
-    const stance = (x: Agent) => { const v = x.beliefs[bk!] ?? 0; const [neg, pos] = BELIEF_POLES[bk!]!; return `${Math.abs(v) < 0.2 ? "unentschieden, neigt zu " : Math.abs(v) > 0.6 ? "entschieden: " : ""}${v >= 0 ? pos : neg}`; };
+    const stance = (x: Agent) => { const v = x.beliefs[bk!] ?? 0; const [neg, pos] = BELIEF_POLES[bk!]!; const p = v >= 0 ? pos : neg; return Math.abs(v) < 0.2 ? PT.stanceLean(p) : Math.abs(v) > 0.6 ? PT.stanceFirm(p) : p; };
     const recent = sim.chronicle.slice(-4).map((e) => `- ${e.text}`).join("\n");
     const nLines = 4 + Math.floor(sim.rng.next() * 3) + (A.info.temperament.sociability + B.info.temperament.sociability > 1.2 ? 2 : 0);
-    const system = "Du schreibst lebendige, kurze Alltagsdialoge für eine Dorfsimulation (deutsches Dorf, vorindustriell). " +
-      "Die Leute haben Meinungen und sagen sie: mit Gefühl, konkreten Details aus dem Dorf (Namen, Orte, Ereignisse), rhetorischen Fragen, Neckereien, auch mal schroff. Kein höfliches Geplänkel ohne Inhalt. " +
-      "Alle kennen sich seit Jahren aus dem Dorf: niemand stellt sich vor oder nennt den eigenen Namen. " +
-      "Reines Hochdeutsch, kein Dialekt (also nicht \"nit\", \"Leut\", \"Servus\"), keine Emojis, keine Regieanweisungen. Jede Zeile ein, höchstens zwei kurze Sätze, höchstens 100 Zeichen. " +
-      "Die Figuren sprechen gemäß Temperament, Überzeugungen, Beziehung und Stimmung. Wer ein Gefühl verbirgt (\"zeigt sich aber …\"), lässt es sich kaum anmerken. " +
-      "Nach der Begrüßung geht es hauptsächlich um das vorgegebene Thema. Liegen die Überzeugungen zum Thema weit auseinander oder mögen sich die beiden nicht, gibt es Widerspruch bis Streit; " +
-      "trauert jemand, wird getröstet; liegen sie nah beieinander, sind sie sich einig. Nicht jedes Gespräch endet harmonisch. " +
-      "Sprecherwechsel streng einhalten: \"wer\" ist immer die Person, die die Zeile sagt. Wer spricht, redet den anderen mit dessen Vornamen an (nie mit dem eigenen) und spricht aus der eigenen Sicht (\"ich\" = Sprecher). " +
-      "Antworte ausschließlich mit JSON: {\"zeilen\":[{\"wer\":\"A\"|\"B\",\"text\":\"…\"}],\"ausgang\":\"einigung\"|\"streit\"|\"trost\"|\"neutral\"}";
+    const system = T.dialogueSystem;
     const first = (x: Agent) => x.info.name.split(" ")[0];
-    const user = `Person A = ${first(A)}:\n${pa}\n\nPerson B = ${first(B)}:\n${pb}\n\nThema: ${TOPIC_DE[topic]}` +
-      (issue ? `\nKonkrete Streitfrage: ${issue}\nHaltung A: ${stance(A)}\nHaltung B: ${stance(B)}` : "") +
-      (news ? `\nNeuigkeit, die A erzählt: ${news.text}` : "") +
-      (idea ? `\nA erzählt von einer eigenen Beobachtung/Vermutung und will B davon überzeugen: ${idea}\nEinigung heißt hier: B lässt sich überzeugen oder will es selbst ausprobieren; Streit: B hält es für Unsinn oder Aberglauben.` : "") + (third ? `\nEs geht um: ${third}` : "") +
-      (recent ? `\nWas zuletzt im Dorf geschah (darf erwähnt werden):\n${recent}` : "") +
-      `\n\nVorgegebener Ausgang: ${planned}. ${OUTCOME_HOW[planned]}` +
-      `\nSchreibe ${nLines} Zeilen, A (${first(A)}) beginnt, dann B (${first(B)}), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).`; // [Gemma] less formulaic openings
+    const user = T.people(first(A), pa, first(B), pb) + T.topic(T.topics[topic]) +
+      (issue ? T.issue(issue, stance(A), stance(B)) : "") +
+      (news ? T.news(news.text) : "") +
+      (idea ? T.idea(idea) : "") + (third ? T.third(third) : "") +
+      (recent ? T.recent(recent) : "") +
+      T.outcome(planned, T.outcomeHow[planned]) +
+      T.task(nLines, first(A), first(B)); // [Gemma] less formulaic openings
     // (d) listener's openness to persuasion — JEV score, only for opinion topics and if budget allows
     let persuade: number | undefined;
     if (bk && this.jevBudget.take()) {
       const [neg, pos] = BELIEF_POLES[bk]!;
-      void this.jev.decide(pb + `\nGesprächspartner: ${A.info.name}, Haltung zu ${bk}: ${(A.beliefs[bk] ?? 0) > 0 ? pos : neg} (${(A.beliefs[bk] ?? 0).toFixed(2)}).`, {
-        offen: { type: "score", instructions: `Wie sehr lässt sich ${B.info.name} von ${A.info.name} beim Thema ${bk} umstimmen?`, criteria: ["gar nicht", "kaum", "etwas", "deutlich", "stark"] },
+      void this.jev.decide(pb + T.persuadePartner(A.info.name, beliefName(bk), (A.beliefs[bk] ?? 0) > 0 ? pos : neg, (A.beliefs[bk] ?? 0).toFixed(2)), {
+        offen: { type: "score", instructions: T.persuadeQ(B.info.name, A.info.name, beliefName(bk)), criteria: T.persuadeScale },
       }).then((ans) => { if (ans?.offen?.type === "score") persuade = ans.offen.score / 4; });
     }
     // the model may answer "wer" with "A"/"B" or with the first name: map both; unknown → alternate
@@ -356,20 +328,20 @@ export class AIBrain {
       if (fa !== fb && x === fa) return "a";
       return k % 2 ? "b" : "a";
     };
-    // [Dorfdialog] dialogue model first, with the full system prompt (Glimmer is not
+    // [Village dialogue] dialogue model first, with the full system prompt (Glimmer is not
     // trained on the terse distilled-model prompt and would answer in plain text);
     // on error/invalid JSON once more with Gemma (if configured)
     const viaDorf = (): Promise<string> => this.dlg!.chat(system, user, 80 + nLines * 50, 30000, 0.85)
-      .then((t) => { if (!looseJson(t)) throw new Error("dorf: kein JSON"); this.stats.dlgDorf++; return t; })
+      .then((t) => { if (!looseJson(t)) throw new Error("village model: no JSON"); this.stats.dlgDorf++; return t; })
       .catch((e) => { this.stats.dlgDorfFail++; const llm = this.llm; if ((e as Error)?.name !== "TimeoutError" && llm && llm.available && llm.busy < 3) return llm.chat(system, user, 80 + nLines * 50, 15000, 0.85); throw e; });
     // !dlgOk && !gemOk already returned above, so llm is set when dlgOk is false
     (dlgOk ? viaDorf() : this.llm!.chat(system, user, 80 + nLines * 50, 15000, 0.85)).then((txt) => {
       c.aiPending = false;
       const j = looseJson(txt);
-      if (!j) throw new Error("kein JSON: " + txt.slice(0, 160).replace(/\s+/g, " "));
-      const lines: DialogueLine[] = (j?.zeilen ?? []).map((z: any, k: number) => ({ who: whoOf(z.wer, k), text: String(z.text ?? "").replace(/\s+/g, " ").trim().replace(/^[A-ZÄÖÜ][\wäöüß]*(?: [A-ZÄÖÜ][\wäöüß]*)?:\s*/, "").replace(/^(.{0,130})\s.*$/s, (m, a) => (m.length > 140 ? a + " …" : m)) }))
+      if (!j) throw new Error("no JSON: " + txt.slice(0, 160).replace(/\s+/g, " "));
+      const lines: DialogueLine[] = (j?.zeilen ?? []).map((z: any, k: number) => ({ who: whoOf(z.wer, k), text: String(z.text ?? "").replace(/\s+/g, " ").trim().replace(T.speakerPrefix, "").replace(/^(.{0,130})\s.*$/s, (m, a) => (m.length > 140 ? a + " …" : m)) }))
         .filter((l: DialogueLine) => l.text.length > 1);
-      if (lines.length < 2) throw new Error("zu wenige Zeilen");
+      if (lines.length < 2) throw new Error("too few lines");
       // the plan comes from the values in code; the model's own label only counts if it agrees or the plan was neutral
       const outcome: Outcome = planned !== "neutral" ? planned : (["einigung", "streit", "trost", "neutral"].includes(j.ausgang) ? j.ausgang : "neutral");
       const script: Script = { lines, topic, news: news?.id, outcome, persuade };
@@ -381,7 +353,7 @@ export class AIBrain {
     }).catch((e) => {
       c.aiPending = false; this.stats.dlgFail++;
       const now = Date.now();
-      if (now - this.lastDlgErrLog > 600_000) { this.lastDlgErrLog = now; console.warn("[ai] Dialog fehlgeschlagen:", String(e?.message ?? e).slice(0, 220)); }
+      if (now - this.lastDlgErrLog > 600_000) { this.lastDlgErrLog = now; console.warn("[ai] dialogue failed:", String(e?.message ?? e).slice(0, 220)); }
     });
   }
 
@@ -390,9 +362,9 @@ export class AIBrain {
     const sim = this.sim, h = HYP.get(id);
     if (!h || !this.jevBudget.take()) return false;
     this.stats.asked++;
-    const state = persona(sim, li, [sp], true) + `\n${sp.info.name} erzählt: „${h.anlass} Deshalb glaube ich: ${h.text}“`;
+    const state = persona(sim, li, [sp], true) + T.believeSaid(sp.info.name, h.anlass, h.text);
     void this.jev.decide(state, {
-      glaubt: { type: "noul", instructions: `Glaubt ${li.info.name} das, was ${sp.info.name} erzählt?`, criteria: { true: "glaubt es / will es ausprobieren", false: "hält es für Unsinn" } },
+      glaubt: { type: "noul", instructions: T.believeQ(li.info.name, sp.info.name), criteria: { true: T.believeYes, false: T.believeNo } },
     }, 4000).then((ans) => {
       const p = this.noul(ans?.glaubt);
       if (p === undefined) this.stats.ruled++; else this.stats.answered++;
@@ -449,9 +421,9 @@ export class AIBrain {
     }, () => null);
   }
 
-  // ------------------------------------------------------------------ [Leben] generic choices for life.ts
+  // ------------------------------------------------------------------ [Life] generic choices for life.ts
   private lifeBudget = new Bucket(0.5, 6);
-  /** pausing choice for one agent (the agent "überlegt …"); cb(key) – key undefined = rules decide. false = not asked */
+  /** pausing choice for one agent (the agent "ponders …"); cb(key) – key undefined = rules decide. false = not asked */
   choose(a: Agent, intent: string, instructions: string, criteria: Record<string, string>, cb: (key?: string) => void, present: Agent[] = []): boolean {
     return this.ponder(a, intent, persona(this.sim, a, present, true), { wahl: { type: "choice", instructions, criteria } }, (ans) => cb(this.sample(ans?.wahl)));
   }

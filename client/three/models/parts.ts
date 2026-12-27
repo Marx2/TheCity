@@ -1,6 +1,6 @@
 // Reusable building parts: walls with half-timbering, windows, doors, gable roofs, chimneys, gutters.
 // All parts are built in a local building frame: origin = footprint centre on the ground, front = +Z.
-// [Gebäude] windows with recessed glass, frames, sills, lintels, muntins and plank shutters; doorways with frames,
+// [Building] windows with recessed glass, frames, sills, lintels, muntins and plank shutters; doorways with frames,
 // steps, fanlights and canopies; roofs with per-slope UVs, barge boards, fascia and gutters. Small pieces go into the
 // kit's far-detail mesh (hidden at a distance).
 import * as THREE from "three";
@@ -35,10 +35,10 @@ export interface WallStyle {
   winW?: number;
   winH?: number;
   arched?: boolean;      // tall arched windows (church)
-  // [Gebäude] optional finer details
+  // [Building] optional finer details
   /** sill below the window: stone ledge, wooden board or none (default: wood on timber walls, else stone) */
   sill?: "stone" | "wood" | "none";
-  /** painted / stone surround band around the window (Bürgerhaus), colour */
+  /** painted / stone surround band around the window (burgher house), colour */
   surround?: number | null;
   surroundKey?: MatKey;
   /** keystone above the surround */
@@ -298,7 +298,7 @@ export interface RoofSpec {
   gableColor?: number;
   gableTimber?: { col: number; frame: number; rnd: () => number; litChance: number } | null;
   hip?: boolean;        // hipped roof (no gables)
-  /** [Gebäude] barge boards along the gable edges + fascia (default true) */
+  /** [Building] barge boards along the gable edges + fascia (default true) */
   trim?: number | null;
   gutter?: boolean;
 }

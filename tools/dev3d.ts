@@ -2,6 +2,7 @@
 // Usage: bun run tools/dev3d.ts   (port 8422, env DEV_PORT; DEV_WS=ws://localhost:8421/ws by default → mock server)
 import { join, normalize } from "node:path";
 import { WS_PATH } from "../shared/protocol.ts";
+import { LANG } from "../shared/i18n.ts";
 
 const PORT = Number(process.env.DEV_PORT ?? 8422);
 const UP = process.env.DEV_WS ?? "ws://localhost:8421/ws";
@@ -28,7 +29,11 @@ Bun.serve<Data, never>({
       if (srv.upgrade(req, { data: { queue: [] } })) return;
       return new Response("upgrade failed", { status: 400 });
     }
-    if (url.pathname === "/" || url.pathname === "/index.html") return new Response(Bun.file(join(CLIENT, "index3d.html")), { headers: { "cache-control": "no-store" } });
+    if (url.pathname === "/" || url.pathname === "/index.html") {
+      // like the real server: tell the client the language of the world (THECITY_LANG, default en) before any script runs
+      const html = (await Bun.file(join(CLIENT, "index3d.html")).text()).replace(/<html[^>]*>/i, `<html lang="${LANG}">`).replace(/<head>/i, `<head>\n<script>window.__THECITY_LANG__=${JSON.stringify(LANG)};</script>`);
+      return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    }
     if (url.pathname === "/main.js") return bundle();
     if (url.pathname === "/style3d.css") return new Response(Bun.file(join(CLIENT, "style3d.css")), { headers: { "cache-control": "no-store" } });
     if (url.pathname.startsWith("/assets/")) {

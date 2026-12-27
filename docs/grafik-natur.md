@@ -1,88 +1,88 @@
-# Grafik: Natur & Dorf-Kleinkram ([Natur])
+# Graphics: Nature & Village Odds and Ends ([Nature])
 
-Ziel: Wald, Fluss und Dorf wirken üppig und bewohnt – im gemalten Miniatur-Diorama-Stil.
+Goal: Forest, river and village feel lush and lived-in – in a painted miniature diorama style.
 
-## Was sich geändert hat
+## What has changed
 
-### Bäume (`client/three/props.ts`, komplett neu)
-- **Arten**: `tree_oak` → Eiche / Buche / Birke (deterministisch nach Position), nahe am Wasser → Weide;
-  `tree_pine` → Fichte / Kiefer. Zusätzlich **Obstbäume** (Apfel/Birne/Kirsche) in Gärten und kleinen
-  Obstwiesen bei Häusern, Höfen, Wirtshaus und Mühle, und **Weiden** am Flussufer.
-- **Kronen**: wenige klumpige Kernvolumen + viele alpha-getestete **Blattkarten** mit FLUX-gemalten
-  Blatt-Texturen (fast graustufig, Farbe kommt pro Baum und Jahreszeit über die Instanzfarbe).
-  Sphärische „Volumen“-Normalen (kein Umklappen auf Rückseiten) geben die weiche, gemalte Krone.
-  Kernvolumen sind über `uv + 100` als „solid“ markiert (Shader setzt Alpha = 1) – keine Löcher.
-- **Mip-Kette mit Coverage-Erhalt**: beim Laden wird pro Mip-Stufe Alpha so skaliert, dass die Deckung
-  gleich bleibt – Kronen dünnen beim Herauszoomen nicht aus.
-- **Stämme & Äste**: gebogene Stämme mit Wurzelanlauf, Hauptäste zu den Kronenlappen, Nebenäste, Zweige
-  (Winter-Silhouette). Eigene Rinden: Birke (weiß), Kiefer (rotbraun), sonst die gemeinsame Rinde.
-- **Jahreszeiten**: Frühling hellgrün + Obstblüte weiß/rosa, Sommer satt, Herbst Rot/Orange/Gelb je Art
-  (einige Bäume schon kahl), Obst im Spätsommer/Herbst, Winter kahle Laubbäume. Schnee per Shader auf
-  allen nach oben zeigenden Flächen (Äste, Nadeln, Steine, Büsche) – `uSnow`.
-- **Wind**: höhengewichtetes Schwanken je Instanz + leichtes Blattflattern (Vertex-Shader).
-- Fichte: Kegelkern + Quirle hängender Nadelzweig-Karten; Kiefer: hoher roter Stamm, flache Nadelbüschel oben.
+### Trees (`client/three/props.ts`, completely new)
+- **Species**: `tree_oak` → oak / beech / birch (deterministically by position), near water → willow;
+  `tree_pine` → spruce / pine. In addition **fruit trees** (apple/pear/cherry) in gardens and small
+  orchards near houses, farms, tavern and mill, and **willows** on the riverbank.
+- **Crowns**: a few lumpy core volumes + many alpha-tested **leaf cards** with FLUX-painted
+  leaf textures (almost grayscale, color comes per tree and season via the instance color).
+  Spherical “volume” normals (no flipping on back faces) give the soft, painted crown.
+  Core volumes are marked “solid” via `uv + 100` (shader sets alpha = 1) – no holes.
+- **Mip chain with coverage preservation**: on loading, alpha is scaled per mip level so that the coverage
+  stays the same – crowns do not thin out when zooming out.
+- **Trunks & branches**: curved trunks with root flare, main branches to the crown lobes, side branches, twigs
+  (winter silhouette). Own barks: birch (white), pine (reddish brown), otherwise the shared bark.
+- **Seasons**: spring light green + fruit blossom white/pink, summer rich, autumn red/orange/yellow depending on species
+  (some trees already bare), fruit in late summer/autumn, winter bare deciduous trees. Snow via shader on
+  all upward-facing surfaces (branches, needles, stones, bushes) – `uSnow`.
+- **Wind**: height-weighted sway per instance + slight leaf flutter (vertex shader).
+- Spruce: cone core + whorls of drooping needle-twig cards; pine: tall red trunk, flat needle tufts on top.
 
-### Natur am Boden (aus der Karte, `natureExtras()` in props.ts, deterministisch)
-- Waldboden: Farne, Pilzgruppen (Sommer/Herbst), umgestürzte bemooste Stämme mit Baumpilzen,
-  bemooste Findlinge; Waldrand: dichter Busch-Saum.
-- Ufer: Schilf und Rohrkolben (jahreszeitlich gefärbt/abgeknickt im Winter), Weiden.
-- Wiesen: zusätzliche Wildblumen-Tupfer, einzelne Steine; Felsen: Findlinge, Geröll.
-- Steine mit Moos-Oberseite, Baumstümpfe mit Jahresringen, Wurzeln, Moos.
+### Nature on the ground (from the map, `natureExtras()` in props.ts, deterministic)
+- Forest floor: ferns, mushroom clusters (summer/autumn), fallen mossy trunks with bracket fungi,
+  mossy boulders; forest edge: dense shrub fringe.
+- Banks: reeds and cattails (colored by season/bent over in winter), willows.
+- Meadows: additional wildflower dabs, single stones; rocks: boulders, scree.
+- Stones with moss on top, tree stumps with annual rings, roots, moss.
 
-### Dorf-Kleinkram (`client/three/village-detail.ts`, ergänzt)
-- Häuser: Blumenbeete links/rechts der Tür, Blumentöpfe, Bank an der Tür, Brennholzstapel an der
-  Seitenwand (mit Schnee im Winter), umzäunte Hintergärten (Lattenzaun oder Flechtzaun) mit
-  Gemüsebeet oder Bienenkörben; Obstbäume darin kommen aus props.ts (`blocked`-Kacheln werden respektiert).
-- Höfe: abgestellter Heuwagen, Bienenkörbe, Hackklotz, Wassertrog an der Weide, Flechtzaun ums Gemüsebeet.
-- Mühle/Holzfäller: Karren mit Säcken bzw. Stämmen; Hackklotz beim Holzfäller.
-- Felder: Vogelscheuchen (eine je Feldgebiet), Trockenmauern statt Lattenzaun an manchen Feldrändern.
-- Laternen an Wirtshaus, Kirche, Schule, Mühle, Bäckerei, Schmiede (leuchten nachts, wie die Straßenlaternen).
+### Village odds and ends (`client/three/village-detail.ts`, extended)
+- Houses: flower beds left/right of the door, flower pots, bench at the door, firewood stack on the
+  side wall (with snow in winter), fenced back gardens (picket fence or wattle fence) with
+  vegetable bed or beehives; fruit trees in them come from props.ts (`blocked` tiles are respected).
+- Farms: parked hay wagon, beehives, chopping block, water trough at the pasture, wattle fence around the vegetable bed.
+- Mill/woodcutter: cart with sacks or logs; chopping block at the woodcutter's.
+- Fields: scarecrows (one per field area), dry-stone walls instead of picket fences at some field edges.
+- Lanterns at tavern, church, school, mill, bakery, smithy (glow at night, like the street lanterns).
 
-### Freizeit & Drama
-- `freizeit3d.ts`: Kegelbahn mit Bohlenrand, gedrechselten Kegeln, Kugelablage, Spielerbank mit Krug;
-  Tanzbaum mit Kranz, Blumen, flatternden Bändern, Wimpelkette, Musikantenbank mit Trommel/Geige/Fass;
-  Kinder: Himmel-und-Hölle mit Kreide, Murmeln, Reifen mit Stock, Holzpferdchen, Springseil (animiert).
-  Statische Teile je Gruppe zu einem vertex-gefärbten Mesh zusammengefasst.
-- `drama3d.ts`: runde Wölfe (Kapseln, Halskrause, Schnauze, gelbe Augen, wedelnder Schwanz);
-  Feuer mit heißem Kern in orangen Zungen (additiv) und aufsteigender Rauchsäule.
+### Leisure & Drama
+- `freizeit3d.ts`: skittle alley with plank edge, turned pins, ball rack, players' bench with jug;
+  dance tree with wreath, flowers, fluttering ribbons, pennant chain, musicians' bench with drum/fiddle/barrel;
+  children: hopscotch with chalk, marbles, hoop with stick, wooden horse, jump rope (animated).
+  Static parts per group merged into one vertex-colored mesh.
+- `drama3d.ts`: round wolves (capsules, neck ruff, snout, yellow eyes, wagging tail);
+  fire with a hot core in orange tongues (additive) and a rising column of smoke.
 
-## Leistung & Qualitätsstufen
-- Alles instanziert (props.ts: Instanced pro 24×24-Chunk und Art/Variante), Kleinkram in wenigen
-  zusammengeführten Meshes je Chunk/Saison-Ebene (village-detail.ts).
-- Nah/Fern-LOD pro Chunk: fern nur Kernvolumen (Laubbaum ~100–180 Dreiecke) und einfacher Stamm;
-  Unterholz, Pilze, Schilf, Blumen, Stämme nur nah. In fernen Chunks werden Büsche/Findlinge ausgedünnt.
-- `quality` (quality.ts): **hoch** = volle Karten, Unterholz, 3 Eichen-Varianten, Nah-Radius 30;
-  **mittel** = 60 % Karten/Unterholz, Nah-Radius 18, kein Schatten für Büsche/Findlinge/Stämme/Kleinkram;
-  **niedrig** = keine Blattkarten (nur Kernvolumen), kein Unterholz, kleine Steine/Stümpfe fern ausgeblendet,
-  weniger Blumen.
-- Kleine Dinge (Steine, Stümpfe, Blumen, Farne, Pilze, Schilf) werfen keine Schatten; Kleinkram-Ebene
-  in village-detail nur bei „hoch“.
-- Messwerte: siehe unten.
+## Performance & quality levels
+- Everything instanced (props.ts: instanced per 24×24 chunk and species/variant), odds and ends in a few
+  merged meshes per chunk/season layer (village-detail.ts).
+- Near/far LOD per chunk: far away only core volumes (deciduous tree ~100–180 triangles) and a simple trunk;
+  undergrowth, mushrooms, reeds, flowers, trunks only near. In distant chunks, bushes/boulders are thinned out.
+- `quality` (quality.ts): **high** = full cards, undergrowth, 3 oak variants, near radius 30;
+  **medium** = 60 % cards/undergrowth, near radius 18, no shadows for bushes/boulders/trunks/odds and ends;
+  **low** = no leaf cards (core volumes only), no undergrowth, small stones/stumps faded out when far,
+  fewer flowers.
+- Small things (stones, stumps, flowers, ferns, mushrooms, reeds) cast no shadows; the odds-and-ends layer
+  in village-detail only at “high”.
+- Measurements: see below.
 
-## Neue Assets / Werkzeuge
-- `tools/gen-natur.py`: FLUX.2-klein über ComfyUI → `client/assets/tex/leaves_broad|leaves_needle|leaves_willow|leaves_birch.png`
-  (512², RGBA, Weiß-Key, fast graustufig, transparente Bereiche mit Blattfarbe aufgefüllt),
-  `bark_birch.jpg`, `bark_pine.jpg` (nahtlos). Rohbilder in `data/tex-raw-natur/`. Einträge in manifest.json.
-- `tools/shot-natur.ts`: Screenshot-Satz + Messung (Draw Calls, Dreiecke, eigener Anteil props-/detail-).
+## New assets / tools
+- `tools/gen-natur.py`: FLUX.2-klein via ComfyUI → `client/assets/tex/leaves_broad|leaves_needle|leaves_willow|leaves_birch.png`
+  (512², RGBA, white key, almost grayscale, transparent areas filled with leaf color),
+  `bark_birch.jpg`, `bark_pine.jpg` (seamless). Raw images in `data/tex-raw-natur/`. Entries in manifest.json.
+- `tools/shot-natur.ts`: screenshot set + measurement (draw calls, triangles, own share of props-/detail-).
 
-## Haken in fremden Dateien
-- `client/three/scene.ts` (1 Zeile, markiert `// [Natur]`): `createProps(map.props, this.ctx, { map, buildings })`.
+## Hooks in foreign files
+- `client/three/scene.ts` (1 line, marked `// [Nature]`): `createProps(map.props, this.ctx, { map, buildings })`.
 
-## Bekannte Lücken
-- Blattkarten-Schatten ohne Wind-Versatz (Schatten bewegen sich nicht mit).
-- Freizeit-Requisiten nur sichtbar, wenn eine Zusammenkunft läuft (Spiel pausiert → kein Screenshot davon).
-- Gefällte Bäume: nur die vorhandenen `stump`-Props der Karte; keine Live-Umwandlung Baum → Stumpf.
-- FPS-Werte aus Headless-Chromium auf geteilter GPU sind nur grob vergleichbar.
+## Known gaps
+- Leaf card shadows without wind offset (shadows do not move along).
+- Leisure props only visible while a gathering is running (game paused → no screenshot of it).
+- Felled trees: only the existing `stump` props of the map; no live conversion tree → stump.
+- FPS values from headless Chromium on a shared GPU are only roughly comparable.
 
-## Messwerte (Headless-Chromium, geteilte GPU – FPS nur grob; Dreiecke = renderer.info inkl. Schattenpass)
-Vorher (alte props.ts, Wald-Kamera `cam=14,50,10,30`): 244 Calls, 2,79 Mio. Dreiecke, 7,6 fps.
-Frühling-Ansicht vorher: 623 Calls / 3,25 Mio.; nachher (hoch, ähnliche Ansicht): 515 Calls / 3,24 Mio.
+## Measurements (headless Chromium, shared GPU – FPS only rough; triangles = renderer.info incl. shadow pass)
+Before (old props.ts, forest camera `cam=14,50,10,30`): 244 calls, 2.79 M triangles, 7.6 fps.
+Spring view before: 623 calls / 3.25 M; after (high, similar view): 515 calls / 3.24 M.
 
-| Ansicht | hoch | mittel | niedrig |
+| View | high | medium | low |
 |---|---|---|---|
-| Übersicht (`cam=28,26,30`) | 862 Calls · 3,21 Mio · 11,7 fps | 646 · 0,95 Mio · 27 fps | 271 · 0,63 Mio · 12 fps |
-| Wald (`cam=14,50,10`) | 387 · 2,57 Mio · 8,8 fps | 222 · 1,05 Mio · 13 fps | 239 · 0,63 Mio · 17 fps |
-| Dorf (`cam=30,28,14`) | 539 · 3,04 Mio · 9,5 fps | 277 · 1,23 Mio · 16 fps | 203 · 0,56 Mio · 16 fps |
+| Overview (`cam=28,26,30`) | 862 calls · 3.21 M · 11.7 fps | 646 · 0.95 M · 27 fps | 271 · 0.63 M · 12 fps |
+| Forest (`cam=14,50,10`) | 387 · 2.57 M · 8.8 fps | 222 · 1.05 M · 13 fps | 239 · 0.63 M · 17 fps |
+| Village (`cam=30,28,14`) | 539 · 3.04 M · 9.5 fps | 277 · 1.23 M · 16 fps | 203 · 0.56 M · 16 fps |
 
-„mittel“ bleibt damit unter dem 1,5-Mio-Budget. Screenshots: `/tmp/claude-1001/s/436387090875/scratchpad/natur/shots/`
-(`before_*` = vorher, `c1_*`/`c2_*`/`g*_*`/`h_mittel_*` = nachher).
+“medium” thus stays under the 1.5 M budget. Screenshots: `/tmp/claude-1001/s/436387090875/scratchpad/natur/shots/`
+(`before_*` = before, `c1_*`/`c2_*`/`g*_*`/`h_mittel_*` = after).

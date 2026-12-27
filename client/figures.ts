@@ -1,13 +1,9 @@
-// [Figuren] client side of the special figures (server/figures.ts): god-mode buttons and the
-// "Wesen" badge / camp line in the agent panel. Creates its own DOM node and styles.
+// [Figures] client side of the special figures (server/figures.ts): god-mode buttons and the
+// "Being" badge / camp line in the agent panel. Creates its own DOM node and styles.
 import type { AgentDetail, GodEvent } from "../shared/protocol.ts";
+import { T } from "./text/figures.ts";
 
-export const GOD_FIGUREN: { ev: GodEvent; label: string; tip: string }[] = [
-  { ev: "fig_chaot", label: "Gaukler", tip: "Der Chaot kommt jetzt ins Dorf (Veit Haberkorn) – falls er schon da ist, passiert nichts" },
-  { ev: "fig_philosoph", label: "Philosoph", tip: "Der Philosoph kommt jetzt ins Dorf (Severin Hagedorn)" },
-  { ev: "fig_mathematiker", label: "Rechenmeister", tip: "Der Mathematiker kommt jetzt ins Dorf (Konrad Eichler)" },
-  { ev: "fig_esoteriker", label: "Sterndeuterin", tip: "Die Esoterikerin kommt jetzt ins Dorf (Selma Wendrich)" },
-];
+export const GOD_FIGUREN: { ev: GodEvent; label: string; tip: string }[] = T.god;
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const COL: Record<string, string> = { chaot: "#e0a030", philosoph: "#9aa0c8", mathematiker: "#6aa0e0", esoteriker: "#b080e0" };
@@ -41,8 +37,8 @@ export function renderFigur(d: AgentDetail) {
   }
   const f = d.figur;
   if (f) {
-    el.innerHTML = `<span class="fb" style="background:${COL[f.kind] ?? "#c0a060"}" title="Besondere Figur">★ ${esc(f.title)}</span>` +
-      `<div class="fw">${esc(f.wesen)}</div><div class="fc">Anhänger: ${f.fans} · Gegner: ${f.foes}</div>`;
+    el.innerHTML = `<span class="fb" style="background:${COL[f.kind] ?? "#c0a060"}" title="${T.badgeTitle}">★ ${esc(f.title)}</span>` +
+      `<div class="fw">${esc(f.wesen)}</div><div class="fc">${T.camp(f.fans, f.foes)}</div>`;
   } else if (d.figurLager?.length) {
     el.innerHTML = d.figurLager.map((l) => `<span class="fl">${esc(l)}</span>`).join("");
   } else el.innerHTML = "";

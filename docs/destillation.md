@@ -60,16 +60,16 @@ Gemma's figures are the **captured live answers** for the same 300 prompts, with
 
 | Metric (ab-dialog.ts) | Gemma-4-26B (captured, live) | Student HF bf16 (serve.py) | Student Ollama q8_0 (experimental) |
 |---|---|---|---|
-| gültiges JSON | 100.0 % | **100.0 %** | 94.3 % |
-| Zeilenzahl genau | 89.3 % | **100.0 %** | 95.1 % |
-| Sprecherwechsel korrekt | 95.5 % | **100.0 %** | 98.6 % |
-| redet sich selbst an | 0.1 % | **0.1 %** | 0.0 % |
-| Zeilen mit Dialekt/Umgangssprache | 1.7 % | **1.9 %** | 2.0 % |
-| Zeilen > 110 Zeichen | 5.0 % | **5.0 %** | 4.4 % |
-| Ausgang wie vorgegeben | 87.1 % | **99.6 %** | 89.8 % |
-| abgeschnitten | 1.0 % | **0.0 %** | 3.7 % |
-| Ø Zeichen pro Zeile | 81 | **83** | 83 |
-| Ø Ausgabe-Token | 200 | **192** | 200 |
+| valid JSON | 100.0 % | **100.0 %** | 94.3 % |
+| exact line count | 89.3 % | **100.0 %** | 95.1 % |
+| correct speaker alternation | 95.5 % | **100.0 %** | 98.6 % |
+| addresses themselves | 0.1 % | **0.1 %** | 0.0 % |
+| lines with dialect/colloquial speech | 1.7 % | **1.9 %** | 2.0 % |
+| lines > 110 chars | 5.0 % | **5.0 %** | 4.4 % |
+| outcome as planned | 87.1 % | **99.6 %** | 89.8 % |
+| truncated | 1.0 % | **0.0 %** | 3.7 % |
+| Ø chars per line | 81 | **83** | 83 |
+| Ø output tokens | 200 | **192** | 200 |
 
 | Latency / throughput | Gemma-4-26B (live capture, under game load) | Student HF bf16 (serve.py) | Student Ollama q8_0 |
 |---|---|---|---|
@@ -88,8 +88,10 @@ Reading the results:
 
 ## 5. Side-by-side examples (15, spread evenly over the test set)
 
-### Beispiel 0
-**Auftrag (Ende):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 6 Zeilen, A (Sebastian) beginnt, dann B (Franz), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
+The dialogue samples in this section and in Q4 are German on purpose: the model is trained on German dialogues, so prompts and answers are kept in the original language.
+
+### Example 0
+**Prompt (end):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 6 Zeilen, A (Sebastian) beginnt, dann B (Franz), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
 
 **Gemma-4-26B:**
 - Sebastian: Franz, hast du das gehört? Regina Fischer will die Großbäuerin werden.
@@ -98,7 +100,7 @@ Reading the results:
 - Franz: Das ist doch nur Gerede, während die Kinder bei der Schule den Lärm machen.
 - Sebastian: Vielleicht ist es wahr, aber die Leute im Haus Falk sind auch schon am Kochen.
 - Franz: Lass uns später im Krug nachsehen, ob die Geschichte wirklich Hand und Fuß hat.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
 **Student:**
 - A: Franz, hast du schon gehört? Regina Fischer will endlich Großbäuerin werden.
@@ -107,10 +109,10 @@ Reading the results:
 - B: Die Leute im Dorf reden viel zu viel. Vielleicht ist es nur Mitleid mit seinem Sinnen.
 - A: Vielleicht, aber Regina ist eine kluge Frau. Das sollte wohl gelingen.
 - B: Trotzdem wird es klüger, wenn wir es gemeinsam warten.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
-### Beispiel 20
-**Auftrag (Ende):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 8 Zeilen, A (Ida) beginnt, dann B (Sebastian), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
+### Example 20
+**Prompt (end):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 8 Zeilen, A (Ida) beginnt, dann B (Sebastian), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
 
 **Gemma-4-26B:**
 - Ida: Sebastian, hast du das mitbekommen? Theresia Hofer hat Konrad Seidl richtig angefahren.
@@ -121,7 +123,7 @@ Reading the results:
 - Sebastian: Glaubst du, das hat etwas mit dem Streit der Falk-Schwestern auf dem Feld zu tun?
 - Ida: Das weiß ich nicht, aber wir sollten später mal am Brunnen lauschen.
 - Sebastian: Abgemacht, Ida. Treffen wir uns nach dem Mittagsessen dort?
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
 **Student:**
 - A: Sebastian, hast du das gehört? Theresia Hofer hat Konrad Seidl heute richtig angegangen.
@@ -132,27 +134,27 @@ Reading the results:
 - B: Ich glaube, es war nur Unruhe. Die Leute im Dorf vergessen zu leben.
 - A: Gott bewahre uns vor so viel Zorn. Lass uns später mal zu Veit oder Selma schauen.
 - B: Ja, Ida. Wir können es morgen beim Gasthaus mit anderen Tafelblickem abwaschen.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
-### Beispiel 40
-**Auftrag (Ende):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 4 Zeilen, A (Simon) beginnt, dann B (Emma), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
+### Example 40
+**Prompt (end):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 4 Zeilen, A (Simon) beginnt, dann B (Emma), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
 
 **Gemma-4-26B:**
 - Simon: Emma, Theresia Hofer redet ständig gegen Konrad Seidl. Glaubst du, das ist wahr?
 - Emma: Simon, Konrad Eichler zählt doch eh nur seine Zahlen. Er versteht die Sterne nicht.
 - Simon: Vielleicht hat sie recht. Aber ich habe Angst, dass das nur Unruhe bringt.
 - Emma: Lass uns morgen einfach wieder gemeinsam zum Waldaltar gehen und nachfragen.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
 **Student:**
 - A: Emma, hast du gehört? Theresia Hofer schürt Unruhe gegen Konrad Seidl.
 - B: Wirklich? Das passt ja, der Rechenmeister versucht doch nur, die Vorräte zu hängen.
 - A: Aber er ist ein Unruhestifter. Wir sollten morgen beim Tempel nachfragen, ob es wirklich so ist.
 - B: Gut, Simon. Wenn es stimmt, gehen wir gemeinsam nach dem Rechten im Geist.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
-### Beispiel 60
-**Auftrag (Ende):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 7 Zeilen, A (Walburga) beginnt, dann B (Anton), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
+### Example 60
+**Prompt (end):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 7 Zeilen, A (Walburga) beginnt, dann B (Anton), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
 
 **Gemma-4-26B:**
 - Walburga: Anton, darf man heute wirklich aufs Feld, wenn die Wolken so dunkel sind?
@@ -162,7 +164,7 @@ Reading the results:
 - Walburga: Vielleicht ist es ein Zeichen, dass wir heute lieber zu Hause bleiben sollten.
 - Anton: Wenn wir gemeinsam beten, wird der Regen sicher nicht zu schlimm sein.
 - Walburga: Du hast recht, wir warten einfach ab und vertrauen auf den Herrn.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
 **Student:**
 - A: Anton, glaubst du etwa, dass wir am Sonntag auf das Feld gehen dürfen, wenn der Himmel so dunkel wird?
@@ -172,10 +174,10 @@ Reading the results:
 - A: Vielleicht will er uns nur warnen, damit wir nicht an das Schlimme denken. Wir müssen einfach beten.
 - B: Du hast recht, wenn wir die Saat geerntet haben, dass ist ein Segen. Wir gehen lieber zum Gottesdienst.
 - A: Genau, wir treffen uns beim Pfarrer und schauen, was der Herr sagt.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
-### Beispiel 80
-**Auftrag (Ende):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 8 Zeilen, A (Luise) beginnt, dann B (Regina), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
+### Example 80
+**Prompt (end):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 8 Zeilen, A (Luise) beginnt, dann B (Regina), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
 
 **Gemma-4-26B:**
 - Luise: Regina, hast du schon gehört? Franz Kern und Regina Seidl sind jetzt eng befreundet.
@@ -186,7 +188,7 @@ Reading the results:
 - Regina: Das stimmt, sie wirkt fast wie eine junge Frau. Vielleicht ist das Glück im Dorf.
 - Luise: Ich hoffe nur, dass Selma Wendland mit ihren Amuletten wirklich hilft.
 - Regina: Wir sollten morgen gemeinsam zu Selma gehen und nachsehen, ob es hilft.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
 **Student:**
 - A: Regina, hast du schon gehört? Franz Kern und Regina Seidl sind nun eng befreundet.
@@ -197,10 +199,10 @@ Reading the results:
 - B: Stimmt, wenn sie sich gut verstehen. Selbst die Amulette von Selma wirken sich bei solchen Zeiten erheblich.
 - A: Lass die Selma und ihre Orakel ruhen. Ein treuer Freund ist doch ein Edelstein.
 - B: Da hast du recht. Wir sollten sie einfach morgen zu unserem Bäckerhaus aufsuchen.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
-### Beispiel 100
-**Auftrag (Ende):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 7 Zeilen, A (Johanna) beginnt, dann B (Michael), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
+### Example 100
+**Prompt (end):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 7 Zeilen, A (Johanna) beginnt, dann B (Michael), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
 
 **Gemma-4-26B:**
 - Johanna: Michael, das Pendel kreiste links und am nächsten Tag hatte der Müller Bauchweh. Mathilde Weber sagt, das Wasser sei verdorben.
@@ -210,7 +212,7 @@ Reading the results:
 - Johanna: Aber die Kräuter sind doch so wertvoll für die Heilung. Vielleicht ist das Pendel nur ein Zeichen?
 - Michael: Lass uns doch morgen zusammen zum Waldrand gehen und die Kräuter genau prüfen, Johanna.
 - undefined: Ja, das machen wir! Ich bin so gespannt, was wir dort alles entdecken werden.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
 **Student:**
 - A: Michael, hast du gehört? Das Pendel kreiste links und der Müller hatte danach Bauchweh.
@@ -220,10 +222,10 @@ Reading the results:
 - A: Aber die Kräuter könnten doch eine Heilung bringen, wenn wir sie richtig nutzen.
 - B: Vielleicht, aber wir sollten erst einmal bei den Pilzrinnen nachfragen, bevor wir sie mit neugierigem Blicke ansiehen.
 - A: Du hast recht, Michael. Wir schauen gemeinsam nach, wie die Kräuter am Waldrand aussäugen.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
-### Beispiel 120
-**Auftrag (Ende):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 6 Zeilen, A (Ludwig) beginnt, dann B (Magdalena), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
+### Example 120
+**Prompt (end):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 6 Zeilen, A (Ludwig) beginnt, dann B (Magdalena), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
 
 **Gemma-4-26B:**
 - Ludwig: Magdalena, hast du es schon gehört? Der Dorfrat zahlt 25 Taler für das Narrenfest!
@@ -232,7 +234,7 @@ Reading the results:
 - Magdalena: Wenn Veit kommt, wird es sicher lustig, aber ist das Geld nicht zu viel?
 - Ludwig: Ach, das wird toll! Wir müssen da unbedingt mit dabei sein.
 - Magdalena: Na gut, Ludwig, dann treffen wir uns am Festtag auf dem Platz.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
 **Student:**
 - A: Magdalena, hast du gehört? Der Dorfrat zahlt 25 Taler für das Narrenfest!
@@ -241,10 +243,10 @@ Reading the results:
 - B: Komm, lass uns lieber zu den anderen gehen. Ich will sehen, wie die Leute tanzen.
 - A: Stimmt, wir können uns sofort unter die Leute mischen und tanzen lassen.
 - B: Gut, dann treffen wir uns dort am Felsen beim Dorfplatz.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
-### Beispiel 140
-**Auftrag (Ende):**  Vorgegebener Ausgang: streit. Es wird ein echter Streit: Widerworte, Vorwürfe, spitze Bemerkungen, wachsender Ärger; am Ende geht mindestens einer verärgert oder beleidigt. Schreibe 6 Zeilen, A (Benedikt) beginnt, dann B (Theresia), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
+### Example 140
+**Prompt (end):**  Vorgegebener Ausgang: streit. Es wird ein echter Streit: Widerworte, Vorwürfe, spitze Bemerkungen, wachsender Ärger; am Ende geht mindestens einer verärgert oder beleidigt. Schreibe 6 Zeilen, A (Benedikt) beginnt, dann B (Theresia), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
 
 **Gemma-4-26B:**
 - Benedikt: Theresia, wir sollten das Feld der Witwe nicht einfach so bestellen. Es ist uns nicht immer vergönnt, dass wir alles teilen.
@@ -253,7 +255,7 @@ Reading the results:
 - Theresia: Das ist doch Unsinn! Wenn wir die Witwe unterstützen, stärken wir das ganze Dorf, statt nur an uns selbst zu denken.
 - Benedikt: Du bist zu blauäugig. Erst hört man den Aberglauben über das Eisen und nun willst du auch noch die Felder der Witwe bewirtschaften.
 - Theresia: Du bist einfach nur stur und meckerst nur herum. Ich habe keine Lust mehr, mit dir über so etwas zu reden!
-- _(Ausgang: streit)_
+- _(Outcome: streit)_
 
 **Student:**
 - A: Theresia, der Himmel ist zu hell. Die Witwe hat doch kaum noch etwas im Vorrat.
@@ -262,10 +264,10 @@ Reading the results:
 - B: Du bist so stur. Wenn wir nicht helfen, wird das Getier am Waldrand uns auch noch alles wegnehmen.
 - A: Vielleicht hast du recht, aber ich bin nicht diejenige, die geistlich Entscheidungen macht.
 - B: Du bist nur unvernünftig! Du redest nur über das Alte, aber das Gebot ist klar!
-- _(Ausgang: streit)_
+- _(Outcome: streit)_
 
-### Beispiel 160
-**Auftrag (Ende):**  Vorgegebener Ausgang: neutral. Ein lebhafter Plausch mit Meinung, Neckerei oder Neuigkeiten, ohne großen Ausgang. Schreibe 5 Zeilen, A (Theresia) beginnt, dann B (Agnes), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
+### Example 160
+**Prompt (end):**  Vorgegebener Ausgang: neutral. Ein lebhafter Plausch mit Meinung, Neckerei oder Neuigkeiten, ohne großen Ausgang. Schreibe 5 Zeilen, A (Theresia) beginnt, dann B (Agnes), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
 
 **Gemma-4-26B:**
 - Theresia: Agnes, schau doch die dunklen Wolken. Sollen wir am Sonntag wirklich aufs Feld gehen?
@@ -273,7 +275,7 @@ Reading the results:
 - Theresia: Ich hoffe nur, dass Gott uns nicht zürnt, wenn wir die Arbeit im Regen beginnen.
 - Agnes: Ach, du bist so ernst. Der Himmel weint doch nur vor Freude über die Ernte.
 - Theresia: Vielleicht ist es auch ein Zeichen, dass wir erst einmal beten sollten.
-- _(Ausgang: neutral)_
+- _(Outcome: neutral)_
 
 **Student:**
 - A: Agnes, glaubst du, der Himmel schickt den Regen für uns auf dem Feld?
@@ -281,10 +283,10 @@ Reading the results:
 - A: Ich möchte lieber am Sonntag beten, statt den Arbeitstag zu verpassen.
 - B: Das ist doch Unsinn, man muss die Arbeit machen, egal wie dunkel es ist.
 - A: Aber wenn wir bis zum Abend aufstehen müssen, ist es doch ein schweres Gewissen.
-- _(Ausgang: neutral)_
+- _(Outcome: neutral)_
 
-### Beispiel 180
-**Auftrag (Ende):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 7 Zeilen, A (Michael) beginnt, dann B (Sebastian), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
+### Example 180
+**Prompt (end):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 7 Zeilen, A (Michael) beginnt, dann B (Sebastian), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
 
 **Gemma-4-26B:**
 - Michael: Sebastian, hast du gehört? Severin Hagedorn hat auf dem Dorfplatz Fragen gestellt.
@@ -294,7 +296,7 @@ Reading the results:
 - Michael: Vielleicht ist es wie bei Ludwig und Luise im Gasthaus. Wissen und Aberglaube vermischen sich.
 - Sebastian: Eigentlich ist es egal, ob die Ahnen Fremde waren. Wir wissen doch, wer wir heute sind.
 - Michael: Da hast du recht. Lass uns morgen zu Severin gehen und ihn fragen, was er genau meinte.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
 **Student:**
 - A: Sebastian, hast du gehört? Severin Hagedorn hat auf dem Platz Fragen gestellt, die alle durcheinanderbringen.
@@ -304,10 +306,10 @@ Reading the results:
 - A: Ich weiß es auch nicht, aber Konrad Lindner wirkt jetzt völlig verunsichert.
 - B: Vielleicht sollten wir lieber zu Hause bleiben und nicht über solche Geschichten reden.
 - A: Du hast recht, lass uns jetzt bald zu Hause sein und nichts mehr sagen.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
-### Beispiel 200
-**Auftrag (Ende):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 5 Zeilen, A (Otto) beginnt, dann B (Matthias), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
+### Example 200
+**Prompt (end):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 5 Zeilen, A (Otto) beginnt, dann B (Matthias), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
 
 **Gemma-4-26B:**
 - Otto: Matthias, der neue Stall meiner Luise ist endlich fertig.
@@ -315,7 +317,7 @@ Reading the results:
 - Otto: Er ist groß genug für die Ernte, die ich mir am Tempel erhofft habe.
 - Matthias: Solange du damit nicht zu viel Aufsehen erregst, ist es gut.
 - Otto: Wir werden ihn einfach ruhig und ordentlich führen.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
 **Student:**
 - A: Matthias, Mathilde und ich haben den neuen Stall fertiggesetzt. Es ist endlich ein Stück Schein.
@@ -323,10 +325,10 @@ Reading the results:
 - A: Ich habe den Bergwerkstisch hier am Sonnenhang schon für die fertigen Steine bereitgestellt.
 - B: Hoffentlich hält das Stallwerk alle die Jahrhunderte. Es ist doch viel zu teuer für so eine kleine Strecke.
 - A: Komm, lass uns lieber zu den Fremden gehen. Wir sollten uns nicht an den Wagen verlieren.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
-### Beispiel 220
-**Auftrag (Ende):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 7 Zeilen, A (Kaspar) beginnt, dann B (Mathilde), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
+### Example 220
+**Prompt (end):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 7 Zeilen, A (Kaspar) beginnt, dann B (Mathilde), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
 
 **Gemma-4-26B:**
 - Kaspar: Mathilde, hast du das Gebrüll auf dem Dorfplatz mitbekommen?
@@ -336,7 +338,7 @@ Reading the results:
 - Kaspar: Aber solche Unruhe bringt nur Unheil über unser Dorf.
 - Mathilde: Vielleicht suchen sie nur nach Antworten, so wie ich am Tempel am Waldrand.
 - Kaspar: Wenn wir beide morgen nach dem Gebet dorthin gehen, finden wir vielleicht Ruhe.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
 **Student:**
 - A: Mathilde, hast du das auch gehört? Martin und Sebastian streiten sich wieder auf dem Platz.
@@ -346,10 +348,10 @@ Reading the results:
 - A: Ich vertraue lieber dem Gebet am Waldrand, als auf solche Zweifel.
 - B: Aber die Dinge am Tempel sind unheimlich. Wir sollten gemeinsam beten.
 - A: Du hast recht, Mathilde. Lass uns morgen gemeinsam zum Waldrand gehen.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
-### Beispiel 240
-**Auftrag (Ende):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 5 Zeilen, A (Walburga) beginnt, dann B (Agnes), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
+### Example 240
+**Prompt (end):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 5 Zeilen, A (Walburga) beginnt, dann B (Agnes), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
 
 **Gemma-4-26B:**
 - Walburga: Agnes, hast du gehört? Cäcilia sagt, die Krähen am Zaun bringen Unglück.
@@ -357,7 +359,7 @@ Reading the results:
 - Walburga: Vielleicht bringt uns das Neue mehr als nur Sorgen. Ein neuer Mahlstein wäre doch eine Hilfe.
 - Agnes: Genau! Wenn sie wieder richtig mahlt, können wir das Korn schneller verarbeiten.
 - Walburga: Du hast recht. Wir sollten das Thema beim nächsten Treffen im Krug ansprechen.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
 **Student:**
 - A: Agnes, die Mühle braucht eine neue Tür. Cäcilia Wolf sagt, Krähen am Morgen bringten das Unglück um den Pflug.
@@ -365,10 +367,10 @@ Reading the results:
 - A: Ich weiß nicht, ob das klare Wasser der Altar verdeutlicht. Sogar Cäcilia sieht doch auch nur ein Zeichen.
 - B: Vielleicht ist es doch wahr. Wenn wir die Mühle neu bauen, können wir die Ernte sicherer halten.
 - A: Du hast recht, lass uns doch gemeinsam zur Schmiede gehen und nachsehen, ob es gelingt.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
-### Beispiel 260
-**Auftrag (Ende):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 5 Zeilen, A (Walburga) beginnt, dann B (Albert), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
+### Example 260
+**Prompt (end):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 5 Zeilen, A (Walburga) beginnt, dann B (Albert), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
 
 **Gemma-4-26B:**
 - Walburga: Albert, hast du es gehört? Mathilde Haller wird im Dorf nun wirklich geächtet.
@@ -376,7 +378,7 @@ Reading the results:
 - Walburga: Benedikt Lang hat nun endlich seine Genugtuung. Es ist eine schwere Zeit für sie.
 - Albert: Vielleicht ist sie nur eine einsame Frau. Alle reden nur schlecht über sie.
 - undefined: Es mag sein, aber wir sollten sie nicht ganz vergessen. Wir sehen uns später am Waldrand.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
 **Student:**
 - A: Albert, hast du das gehört? Benedikt Lang hat Mathilde Haller nun endlich gefeiert.
@@ -384,10 +386,10 @@ Reading the results:
 - A: Regina Falk erzählte es mir. Es scheint, als würde der Streit im Dorf nun enden.
 - B: Meinst du wirklich? Die Menschen reden nur noch so viel darüber.
 - A: Ach Albert, wir sollten lieber zu den Wunderfrauen und dem Gaukler Veit gehen.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
-### Beispiel 280
-**Auftrag (Ende):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 5 Zeilen, A (Johann) beginnt, dann B (Xaver), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
+### Example 280
+**Prompt (end):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 5 Zeilen, A (Johann) beginnt, dann B (Xaver), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
 
 **Gemma-4-26B:**
 - Johann: Xaver, die Vorratskammer ist voll, aber darf man das Korn wirklich nur für sich behalten?
@@ -395,7 +397,7 @@ Reading the results:
 - Johann: Aber was ist mit denen, die nichts haben? Man muss doch auch teilen.
 - Xaver: Du hast recht, wenn wir alles horten, hilft das den Armen auch nicht.
 - Johann: Dann bringen wir morgen etwas von unserem Getreide zu den Bedürftigen.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
 **Student:**
 - A: Xaver, wir müssen das Korn lieber nicht so weit horten, das ist doch unchristlich.
@@ -403,7 +405,7 @@ Reading the results:
 - A: Die Vorräte sind doch nur für jetzt da, aber wir sollten unseren Bürgern helfen.
 - B: Vielleicht hat der Wanderhändler recht und wir sollten das Gold lieber teilen.
 - A: Du hast recht, Xaver. Morgen bringen wir den ersten Teil der Speise an die Armen.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
 ## 6. Files
 
@@ -455,16 +457,16 @@ Gemma = the captured live answers. "par3" = 3 concurrent requests over all 300 p
 
 | Metric | Gemma-4-26B (live) | 1.7B HF bf16 | 1.7B q8_0 llama.cpp | 4B HF bf16 | 4B q8_0 llama.cpp | 4B q4_K_M llama.cpp |
 |---|---|---|---|---|---|---|
-| gültiges JSON | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
-| Zeilenzahl genau | 89.3 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
-| Sprecherwechsel korrekt | 95.5 % | 100.0 % | 100.0 % | 100.0 % | 99.9 % | 100.0 % |
-| redet sich selbst an | 0.1 % | 0.1 % | 0.1 % | 0.0 % | 0.0 % | 0.1 % |
-| Zeilen mit Dialekt/Umgangssprache | 1.7 % | 1.9 % | 1.8 % | 1.9 % | 2.2 % | 2.3 % |
-| Zeilen > 110 Zeichen | 5.0 % | 5.0 % | 5.7 % | 3.5 % | 4.5 % | 5.8 % |
-| Ausgang wie vorgegeben | 87.1 % | 99.6 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
-| abgeschnitten (finish=length) | 1.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
-| Ø Zeichen pro Zeile | 81 | 83 | 84 | 83 | 83 | 84 |
-| Ø Ausgabe-Token | 200 | 192 | 194 | 191 | 192 | 194 |
+| valid JSON | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
+| exact line count | 89.3 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
+| correct speaker alternation | 95.5 % | 100.0 % | 100.0 % | 100.0 % | 99.9 % | 100.0 % |
+| addresses themselves | 0.1 % | 0.1 % | 0.1 % | 0.0 % | 0.0 % | 0.1 % |
+| lines with dialect/colloquial speech | 1.7 % | 1.9 % | 1.8 % | 1.9 % | 2.2 % | 2.3 % |
+| lines > 110 chars | 5.0 % | 5.0 % | 5.7 % | 3.5 % | 4.5 % | 5.8 % |
+| outcome as planned | 87.1 % | 99.6 % | 100.0 % | 100.0 % | 100.0 % | 100.0 % |
+| truncated (finish=length) | 1.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % | 0.0 % |
+| Ø chars per line | 81 | 83 | 84 | 83 | 83 | 84 |
+| Ø output tokens | 200 | 192 | 194 | 191 | 192 | 194 |
 | **words unknown vs. training vocab** | **0.60 %** | 1.95 % | 1.76 % | **1.38 %** | **1.33 %** | 1.51 % |
 | …of which also not in `/usr/share/dict/ngerman` (≈ invented/misspelt) | **0.17 %** | 0.74 % | 0.65 % | **0.48 %** | **0.49 %** | 0.53 % |
 | latency single, median / p95 | 6.71 / 10.70 s ¹ | 5.35 / 7.43 s | **2.18 / 5.22 s** | 10.38 / 14.77 s | 4.16 / 5.94 s | **3.01 / 4.01 s** |
@@ -499,8 +501,8 @@ Reading the results:
 
 10 prompts spread over the test set; the full file is `ai/distill/eval/student-4b-examples.md`. The students write `A`/`B`; Gemma writes names.
 
-### Beispiel 7
-**Auftrag (Ende):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 6 Zeilen, A (Hedwig) beginnt, dann B (Ida), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
+### Example 7
+**Prompt (end):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 6 Zeilen, A (Hedwig) beginnt, dann B (Ida), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
 
 **Gemma-4-26B:**
 - Hedwig: Ida, hast du schon gehört? Der stille Pilger Raffael soll ein Heiliger sein.
@@ -509,7 +511,7 @@ Reading the results:
 - Ida: Wenn er wirklich ein Heiliger ist, wird uns das Glück bringen, oder?
 - Hedwig: Ich glaube es. Wir sollten ihn bald besuchen, um die Segnungen zu sehen.
 - Ida: Ja, lass uns morgen früh gemeinsam zum Waldrand gehen und schauen.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
 **Qwen3-1.7B student:**
 - A: Ida, hast du das schon gehört? Der stille Pilger Raffael soll ein Heiliger sein.
@@ -518,7 +520,7 @@ Reading the results:
 - B: Vielleicht, aber Regina hat doch mit Salz auf die Schwelle nicht geholfen.
 - A: Das hat nichts mit dem Pilger zu tun. Wir sollten einfach auf den Segen hoffen.
 - B: Du hast recht, Hedwig. Lass uns später zusammen zu den Fremden gehen.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
 **Qwen3-4B student:**
 - A: Ida, hast du schon gehört? Man sagt, Raffael sei ein Heiliger.
@@ -527,10 +529,10 @@ Reading the results:
 - B: Vielleicht ist es wahr, auch wenn Reginald mit Salz auf der Schwelle gescheitert war.
 - A: Vielleicht ist er einfach ein guter Mann, wie die Leute behaupten.
 - B: Lass uns morgen gemeinsam am Waldrand schauen, ob man da etwas Spuren sieht.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
-### Beispiel 37
-**Auftrag (Ende):**  Vorgegebener Ausgang: neutral. Ein lebhafter Plausch mit Meinung, Neckerei oder Neuigkeiten, ohne großen Ausgang. Schreibe 5 Zeilen, A (Simon) beginnt, dann B (Elisabeth), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
+### Example 37
+**Prompt (end):**  Vorgegebener Ausgang: neutral. Ein lebhafter Plausch mit Meinung, Neckerei oder Neuigkeiten, ohne großen Ausgang. Schreibe 5 Zeilen, A (Simon) beginnt, dann B (Elisabeth), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
 
 **Gemma-4-26B:**
 - Simon: Elisabeth, die Fischersfrau hat bei Vollmond im Fluss gebadet und kurz darauf ein Kind bekommen.
@@ -538,7 +540,7 @@ Reading the results:
 - Simon: Es ist kein Zufall, das Wasser trägt den Segen! Ich werde es selbst versuchen, wenn der nächste Mond voll ist.
 - Elisabeth: Vorsicht, du wirst nur die Kälte spüren, nicht den Segen. Bleib lieber bei dem, was wir kennen.
 - Simon: Du bist zu vorsichtig, aber ich werde dem höheren Wesen am Tempel um Erlaubnis bitten.
-- _(Ausgang: neutral)_
+- _(Outcome: neutral)_
 
 **Qwen3-1.7B student:**
 - A: Elisabeth, hast du es auch gesehen? Die Fischersfrau hat bei Vollmond im Fluss gebadet.
@@ -546,7 +548,7 @@ Reading the results:
 - A: Es ist kein Zauberei, das Wetter war anmutig, die Natur lenkt den Segen.
 - B: Vielleicht liegt es eher am Rechen. Die Leute sagen, Raffael sei ein Heiliger.
 - A: Du bist nur ängstlich. Wenn das Mondlicht so rein ist, ist das Kind sicher.
-- _(Ausgang: neutral)_
+- _(Outcome: neutral)_
 
 **Qwen3-4B student:**
 - A: Elisabeth, hast du gehört? Die Fischersfrau hat bei Vollmond im Fluss gebadet und nun ein Kind bekommen.
@@ -554,10 +556,10 @@ Reading the results:
 - A: Nein, es ist ein wahres Zeichen. Ein Bad im Fluss bei Vollmond schenkt den Kindersegen!
 - B: Du glaubst wohl wieder jeden Unsinn, den man hier am Waldrand verbreitet.
 - A: Tue ich nicht. Ich habe es beim letzten Mal am Tempel gesehen und es ist wahr.
-- _(Ausgang: neutral)_
+- _(Outcome: neutral)_
 
-### Beispiel 67
-**Auftrag (Ende):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 6 Zeilen, A (Rosa) beginnt, dann B (Otto), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
+### Example 67
+**Prompt (end):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 6 Zeilen, A (Rosa) beginnt, dann B (Otto), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
 
 **Gemma-4-26B:**
 - Rosa: Otto, darf man am Sonntag überhaupt auf das Feld, wenn der Himmel so grau aussieht?
@@ -566,7 +568,7 @@ Reading the results:
 - Otto: Vielleicht ist es auch ein Zeichen, dass wir innehalten und beten sollen.
 - Rosa: Wenn wir nur säen, während der Regen kommt, ist das dann nicht ein Zeichen von Hochmut?
 - undefined: Du hast recht, Rosa, wir sollten lieber erst am Montag wieder auf die Felder gehen.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
 **Qwen3-1.7B student:**
 - A: Guten Morgen, Otto. Sollen wir denn das Feld jetzt bestellen?
@@ -575,7 +577,7 @@ Reading the results:
 - B: Aber wenn die Wolken so dunkel sind, ist das Feld doch gefährlich.
 - A: Wir müssen warten, bis der Herr uns das richtige Zeichen gibt.
 - B: Da hast du recht. Wir gehen morgen früh zu den Himmelen.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
 **Qwen3-4B student:**
 - A: Guten Morgen, Otto. Glaubst du wirklich, dass der Himmel uns schon am Sonntag erlaubt, das Feld zu betreten?
@@ -584,10 +586,10 @@ Reading the results:
 - B: Vielleicht ist es ein Zeichen Gottes, dass wir nach der Arbeit zuhause bleiben sollen.
 - A: Du hast recht, wir sollten lieber in der Kirche beschwören, statt über die Felder zu reden.
 - B: Es ist sicherer, wenn wir am Sonntag im Gebet verharren, statt gegen den Wind zu kämpfen.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
-### Beispiel 97
-**Auftrag (Ende):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 6 Zeilen, A (Sebastian) beginnt, dann B (Mathilde), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
+### Example 97
+**Prompt (end):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 6 Zeilen, A (Sebastian) beginnt, dann B (Mathilde), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
 
 **Gemma-4-26B:**
 - Sebastian: Mathilde, warum blickst du so ernst? Die Wolken bringen doch nur Regen, keinen Segen.
@@ -596,7 +598,7 @@ Reading the results:
 - Mathilde: Es geht um den Respekt vor dem Höheren, nicht um den Glauben an die Obrigkeit.
 - Sebastian: Wenn die Ernte vertrocknet, hilft uns auch kein Gebet am Tempel. Wir müssen das Feld bestellen.
 - Mathilde: Na gut, lass uns morgen früh gemeinsam schauen, ob wir die Arbeit rechtzeitig beenden.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
 **Qwen3-1.7B student:**
 - A: Mathilde, wenn der Regen am Sonntag kommt, sollte ich lieber nur schauen, ob der Boden unter unseren Köpfen trocken ist.
@@ -605,7 +607,7 @@ Reading the results:
 - B: Aber die Kirche schickt uns Zeichen, wenn das Wetter droht, Sebastian.
 - A: Vielleicht ist es auch nur das Wetter, das wir uns im Glauben nicht alles vorstellen wollen.
 - B: Komm, wir schauen einfach zu, ob wir uns an die Arbeit halten dürfen, wenn der Himmel so hockt.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
 **Qwen3-4B student:**
 - A: Mathilde, die Wolken über dem Waldrand sehen gar nicht gut aus. Warum müssen wir am Sonntag aufs Feld, wenn die Kirche uns betet?
@@ -614,10 +616,10 @@ Reading the results:
 - B: Das höhere Wesen am Waldrand hört unser Gebet. Wenn wir die Arbeit verlassen, bereitet das Schicksal Unheil.
 - A: Vielleicht ist es auch nur der Wind, der die Wolken treibt. Aber wir müssen die Ernte retten.
 - B: Soll ich die Sonntag friedlich durchbringen oder verspüren? Lass uns am Sonntag früh aufbrechen und beten.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
-### Beispiel 127
-**Auftrag (Ende):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 7 Zeilen, A (Michael) beginnt, dann B (Agnes), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
+### Example 127
+**Prompt (end):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 7 Zeilen, A (Michael) beginnt, dann B (Agnes), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
 
 **Gemma-4-26B:**
 - Michael: Hör mal, Agnes, Lorenz Pichler läuft wohl gerade durch die Wälder.
@@ -627,7 +629,7 @@ Reading the results:
 - Michael: Dort oben erfährt man doch Schutz, wenn die Gefahr naht.
 - Agnes: Das ist doch nur alter Aberglaube, der nicht wirklich hilft.
 - Michael: Du bist noch klein, aber wir gehen später gemeinsam zum Waldrand.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
 **Qwen3-1.7B student:**
 - A: Agnes, hast du gehört? Lorenz Pichler wandert jetzt in der Gegend herum.
@@ -637,7 +639,7 @@ Reading the results:
 - A: Glaubst du, er könnte etwas Neues oder eine Sache im Dorf finden?
 - B: Vielleicht ist er ja wie der Pilger Raffael und bringt uns viel Geschichten.
 - A: Komm, wir beobachten ihn einfach mal zusammen. Er ist viel zu interessant.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
 **Qwen3-4B student:**
 - A: Agnes, hast du schon gehört? Lorenz Pichler wandert wohl jetzt durch unser Dorf.
@@ -647,10 +649,10 @@ Reading the results:
 - A: Komm, sei nicht so ängstlich. Er hat doch nur Neugierde, wie ich selbst bei neuen Dingen.
 - B: Vielleicht hast du recht. Wenn er freundlich bleibt, ist er sicher.
 - A: Genau so ist es. Lass uns ihn später gemeinsam beim Brunnen beobachten.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
-### Beispiel 157
-**Auftrag (Ende):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 6 Zeilen, A (Paul) beginnt, dann B (Konrad), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
+### Example 157
+**Prompt (end):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 6 Zeilen, A (Paul) beginnt, dann B (Konrad), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
 
 **Gemma-4-26B:**
 - Paul: Konrad, hast du gehört? Veit Haberkorn legt Kupfer in die Erde!
@@ -659,7 +661,7 @@ Reading the results:
 - Konrad: Vielleicht ist es nur ein Trick. Aber es ist doch eine interessante Idee.
 - Paul: Ich finde, man sollte alles teilen, was man Neues sieht.
 - Konrad: Komm, wir schauen morgen nach dem Acker, ob das Kupfer dort liegt.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
 **Qwen3-1.7B student:**
 - A: Konrad, hast du gehört? Veit Haberkorn legt Kupfermünzen in die Ackerfurche!
@@ -668,7 +670,7 @@ Reading the results:
 - B: Vielleicht ist es ein Zeichen, aber ich bezweifle, dass die Mehlkorn am Waldrand genau so viel bringt.
 - A: Glaubst du, die Münzen bringen reiches Korn? Das wäre doch eine wahre Kraft!
 - B: Vielleicht. Wir schauen es morgen beim Gewinn wieder zusammen.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
 **Qwen3-4B student:**
 - A: Konrad, hast du das gehört? Veit Haberkorn legt Kupfermünzen in die Ackerfurche!
@@ -677,10 +679,10 @@ Reading the results:
 - B: Glaubst du wirklich, dass Münzen das Korn bringen? Das klingt nach bloßem Hokuspokus.
 - A: Vielleicht hilft es doch, wenn man es einfach so macht? Alles hat einen Sinn.
 - B: Vielleicht. Aber ich werde beim nächsten Mal am Altar am Waldrand für das Korn beten.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
-### Beispiel 187
-**Auftrag (Ende):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 6 Zeilen, A (Georg) beginnt, dann B (Konrad), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
+### Example 187
+**Prompt (end):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 6 Zeilen, A (Georg) beginnt, dann B (Konrad), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
 
 **Gemma-4-26B:**
 - Georg: Konrad, hast du es schon gehört? Emil Seidl hat am Forellenbach einen riesigen Fang gemacht.
@@ -688,7 +690,7 @@ Reading the results:
 - Georg: Ach was, das ist doch nur ein Glück beim Fischen. Die Forellen sind dort einfach besonders groß.
 - Konrad: Vielleicht, aber ich habe am Waldrand seltsame Dinge gesehen. Das bereitet mir Unbehagen.
 - Konrad: Du bist ein optimistisches Kind. Komm, lass uns morgen zusammen zum Bach gehen und nachsehen.
-- _(Ausgang: undefined)_
+- _(Outcome: undefined)_
 
 **Qwen3-1.7B student:**
 - A: Konrad, hast du schon gehört? Emil Seidl hat am Forellenbach einen prächtigen Fang gemacht.
@@ -697,7 +699,7 @@ Reading the results:
 - B: Ich bin unruhig wegen des Wesens am Waldrand. Vielleicht ist das Wasser dort auch gefährlich.
 - A: Ach Konrad, das ist doch nur Aberglaube. Die Leute reden nur über fremde Wesen.
 - B: Vielleicht hast du recht. Lass uns morgen gemeinsam zum Bach gehen, Georg.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
 **Qwen3-4B student:**
 - A: Konrad, hast du schon gehört? Emil Seidl kommt mit einem prächtigen Fang vom Forellenbach zurück!
@@ -706,10 +708,10 @@ Reading the results:
 - B: Ach Georg, sei nicht so skeptisch. Wenn es stimmt, wird das genau das sein, was wir brauchen.
 - A: Vielleicht sollten wir morgen gemeinsam zum Bach gehen und nachsehen, ob er wirklich da ist.
 - B: Das ist eine gute Idee. Morgen früh sind wir bis zum Bach gegangen.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
-### Beispiel 217
-**Auftrag (Ende):**  Vorgegebener Ausgang: neutral. Ein lebhafter Plausch mit Meinung, Neckerei oder Neuigkeiten, ohne großen Ausgang. Schreibe 5 Zeilen, A (Wilhelm) beginnt, dann B (Matthias), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
+### Example 217
+**Prompt (end):**  Vorgegebener Ausgang: neutral. Ein lebhafter Plausch mit Meinung, Neckerei oder Neuigkeiten, ohne großen Ausgang. Schreibe 5 Zeilen, A (Wilhelm) beginnt, dann B (Matthias), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
 
 **Gemma-4-26B:**
 - Wilhelm: Matthias, hast du gesehen, wie die Fischersfrau im Vollmondlicht im Fluss badete?
@@ -717,7 +719,7 @@ Reading the results:
 - Wilhelm: Sieh es dir an, das Kind kam im Frühling direkt nach dem Bad. Es ist ein Segen!
 - Matthias: Das ist doch nur Zufall. Glaubst du wirklich an so einen Unsinn?
 - Wilhelm: Der Tempel am Waldrand lehrt uns, dass das höhere Wesen Zeichen sendet.
-- _(Ausgang: neutral)_
+- _(Outcome: neutral)_
 
 **Qwen3-1.7B student:**
 - A: Matthias, hast du das gehört? Die Fischersfrau badete bei Vollmond im Fluss und nun kommt ihr das Kind.
@@ -725,7 +727,7 @@ Reading the results:
 - A: Aber es ist wahr! Das Wasser bringt den Segen, wenn man es richtungsbereits anwendet.
 - B: Sicherlich ist es nur ein Zeichen der Natur, wie Konrad Seidl bei seinem Pendel auch gesehen hat.
 - A: Du bist so beunruhigend. Ich werde morgen selbst am Wasser stehen und mich dort baden!
-- _(Ausgang: neutral)_
+- _(Outcome: neutral)_
 
 **Qwen3-4B student:**
 - A: Matthias, die Fischersfrau hat bei Vollmond im Fluss gebadet und nun ein Kind getragen. Ein Segen liegt in solchen Taten.
@@ -733,10 +735,10 @@ Reading the results:
 - A: Aber es ist kein Narrisch! Wenn du es wirklich glaubst, dann sollte du es auch selbst versuchen.
 - B: Ich vertraue lieber auf das Wasser und nicht auf solche dunklen Schatten. Solche Geschichten bringen nur Unruhe.
 - A: Du bist nur zu furchtsam, es ist doch eine wunderbare Sache, die sich bewährt.
-- _(Ausgang: neutral)_
+- _(Outcome: neutral)_
 
-### Beispiel 247
-**Auftrag (Ende):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 5 Zeilen, A (Bartimäus) beginnt, dann B (Regina), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
+### Example 247
+**Prompt (end):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 5 Zeilen, A (Bartimäus) beginnt, dann B (Regina), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
 
 **Gemma-4-26B:**
 - Bartimäus: Regina, im Krug herrscht ja ein gewaltiges Getümmel. Lorenz und Paula streiten sich dort am Stammtisch heftig über Wissen und Aberglauben.
@@ -744,7 +746,7 @@ Reading the results:
 - Bartimäus: Es ist sicher nur ein lautstichiger Streit, aber die Leute hören mir dort gespannt zu. Es ist doch faszinierend, wie sich die Ansichten immer wieder ändern.
 - Regina: Vielleicht ist es auch nur einfacher, sich auf den alten Glauben zu verlassen, statt alles zu hinterfragen.
 - Bartimäus: Lass uns morgen gemeinsam einen Blick darauf werfen. Wir sehen ja, ob die Wahrheit wirklich dort am Stammtisch liegt.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
 **Qwen3-1.7B student:**
 - A: Regina, im Krug sitzen heute elf Leute und warten nur auf den nächsten Geschichtenerzähler.
@@ -752,7 +754,7 @@ Reading the results:
 - A: Ist es wahr, dass das der Streit um Wissen und Aberglauben ist? Das klingt nach dem Unsinn der sturen Leute.
 - B: Die Leute im Dorf reden viel, aber ich glaube eher, dass Severin Hagedorn die Wahrheit ahnt.
 - A: Vielleicht sollten wir uns lieber am Tempel beim Beten beugen, statt über solche Themen zu schimpfen.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
 **Qwen3-4B student:**
 - A: Regina, im Krug herrscht heute ein Chaos. Lorenz Pichler und Paula Weber streiten sich am Stammtisch heftig wegen des Wissens.
@@ -760,10 +762,10 @@ Reading the results:
 - A: Stell dich nicht so an, Regina. Es geht nur darum, ob man Wissen sucht oder nur nach einer Antwort sucht.
 - B: Vielleicht ist es kein Zufall, dass sie sich so zanken. Bestimmt ist es wieder nur ein dummes Getöse.
 - A: Komm, lass uns morgen gemeinsam zum Tempel gehen, wo wir wenigstens die Ruhe finden können.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
-### Beispiel 277
-**Auftrag (Ende):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 8 Zeilen, A (Theresia) beginnt, dann B (Georg), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
+### Example 277
+**Prompt (end):**  Vorgegebener Ausgang: einigung. Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes. Schreibe 8 Zeilen, A (Theresia) beginnt, dann B (Georg), immer abwechselnd. Meist ohne Gruß direkt zur Sache; wenn überhaupt, ein knapper, zur Tageszeit und Beziehung passender Gruß (nicht immer „Guten Morgen“).
 
 **Gemma-4-26B:**
 - Theresia: Georg, hast du es schon gehört? Ida Ambros wird im Dorf kaum noch geschätzt.
@@ -774,7 +776,7 @@ Reading the results:
 - Georg: Das klingt nach viel Unruhe. Sogar bei den Amuletten von Selma Wendrich wird geredet.
 - Theresia: Lass uns lieber nicht zu viel darüber reden. Es ist besser, wenn wir einfach gehen.
 - Georg: Du hast recht. Komm, wir schauen uns lieber den Marktplatz an.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
 **Qwen3-1.7B student:**
 - A: Georg, hast du gehört? Paula Weber hat finally eine Genugtuung.
@@ -785,7 +787,7 @@ Reading the results:
 - B: Vielleicht ist es nur Gerede, wie bei dem Streit von Ludwig und Luise.
 - A: Aber die Wahrheit steht doch ja auch so, oder?
 - B: Dann lass uns später doch mal beim Altar am Waldrand sitzen und schauen.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
 **Qwen3-4B student:**
 - A: Georg, hast du gehört? Ida Ambros ist im Dorf nun wohl schlecht angesehen.
@@ -796,7 +798,7 @@ Reading the results:
 - B: Aber wenn es hilft, ist es doch nicht schlecht, oder?
 - A: Keine Sorge, wir werden später beide zu Veit Haberkorn gehen.
 - B: Das ist eine gute Idee, dann können wir schauen, wie er es macht.
-- _(Ausgang: einigung)_
+- _(Outcome: einigung)_
 
 ## Q5. Deploy steps (not done)
 
@@ -810,7 +812,7 @@ Recommended engine: **llama-server with the 4B q4_K_M** for the best mix of qual
    curl -s 127.0.0.1:8016/health        # {"status":"ok"}
    ```
    Fallback without llama.cpp: `/srv/thecity/ai/distill-venv/bin/python /srv/thecity/ai/distill/serve.py --model /srv/thecity/ai/distill/qwen3-4b-dorf` (port 8015, 10 GB, slow).
-2. Check it before switching: `cd /srv/thecity && LLM_URL=http://127.0.0.1:8016/v1 bun ai/distill/scripts/eval-dialog.ts 50 3 predeploy short` should give 100 % valid JSON and 0 % abgeschnitten.
+2. Check it before switching: `cd /srv/thecity && LLM_URL=http://127.0.0.1:8016/v1 bun ai/distill/scripts/eval-dialog.ts 50 3 predeploy short` should give 100 % valid JSON and 0 % truncated.
 3. Code change in the server (needed; `LLM_URL`/`LLM_MODEL` in `server/main.ts` are shared by all LLM tasks, so they must **not** simply be pointed at :8016):
    - Add a separate dialogue LLM config, e.g. `DIALOG_LLM_URL` (default = `llmUrl`) and `DIALOG_LLM_MODEL` (default = `llmModel`). Use it only in `brain.ts dialogue()`.
    - When the dialogue model is `dorf-dialog`: send the system message `Dorfdialog als JSON.` instead of the long Gemma system prompt. Keep the user message, temperature 0.85 and `max_tokens = 80 + nLines*50` as they are. Parsing stays the same (`looseJson`, `whoOf` handles "A"/"B").

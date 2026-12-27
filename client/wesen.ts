@@ -1,16 +1,12 @@
-// [Wesen] client side of server/wesen.ts: god-mode buttons, the "Das Wesen" box in the Übersicht and the
-// altar section in the building panel (tier, macht, construction, wishes in the pot, miracles, oracle words).
+// [Being] client side of server/wesen.ts: god-mode buttons, the "The Being" box in the overview and the
+// altar section in the building panel (tier, might, construction, wishes in the pot, miracles, oracle words).
 import type { Building, GodEvent, WesenView } from "../shared/protocol.ts";
+import { T } from "./text/wesen.ts";
 
-export const GOD_WESEN: { ev: GodEvent; label: string; tip: string }[] = [
-  { ev: "wesen_erwecken", label: "Wesen erwecken", tip: "Jemand spürt das Wesen am Waldrand – oder es kehrt aus der Ruine zurück" },
-  { ev: "wesen_staerken", label: "Wesen stärken", tip: "Die Macht des Wesens wächst sofort (+0,4)" },
-  { ev: "wesen_schwaechen", label: "Wesen schwächen", tip: "Die Macht des Wesens schwindet (−60 %)" },
-];
+export const GOD_WESEN: { ev: GodEvent; label: string; tip: string }[] = (["wesen_erwecken", "wesen_staerken", "wesen_schwaechen"] as const).map((ev) => ({ ev, ...T.god[ev] }));
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const GOLD = "#f2dc8a", RED = "#d0605a";
-const PHASE: Record<WesenView["phase"], string> = { unbekannt: "unbekannt", geahnt: "geahnt – noch kein Altar", verehrt: "verehrt", verschwunden: "verschwunden" };
 
 let styled = false;
 function style() {
@@ -42,9 +38,9 @@ function style() {
 }
 
 const pct = (v: number) => Math.round(Math.max(0, Math.min(1, v / 2)) * 100);
-const machtWord = (m: number) => (m > 1.4 ? "gewaltig" : m > 0.9 ? "stark" : m > 0.5 ? "wachsend" : m > 0.2 ? "schwach" : "kaum spürbar");
+const machtWord = (m: number) => T.machtWords[m > 1.4 ? 0 : m > 0.9 ? 1 : m > 0.5 ? 2 : m > 0.2 ? 3 : 4]!;
 
-/** box in the Übersicht (tab "Das Wesen") */
+/** box in the overview (tab "The Being") */
 export function drawWesen(dash: HTMLElement, v: WesenView | undefined) {
   let box = dash.querySelector<HTMLElement>("#dashWesen");
   if (!v) { if (box) box.style.display = "none"; return; }
@@ -56,17 +52,17 @@ export function drawWesen(dash: HTMLElement, v: WesenView | undefined) {
   }
   box.style.display = "";
   const last = v.miracles[0];
-  box.innerHTML = `<div class="dd">Das Wesen <span class="dim">(ohne Körper – sichtbar nur an seinen Wirkungen)</span></div>` +
-    `<div class="wmacht" title="Macht ${v.macht.toFixed(2)} von 2"><span style="width:${pct(v.macht)}%"></span></div>` +
+  box.innerHTML = `<div class="dd">${T.dashHead} <span class="dim">${T.dashHeadNote}</span></div>` +
+    `<div class="wmacht" title="${T.mightTitle(v.macht.toFixed(2))}"><span style="width:${pct(v.macht)}%"></span></div>` +
     `<div class="dgrid">` +
-    `<span class="k">Zustand</span><span>${PHASE[v.phase]}${v.stufeName ? ` · ${v.ruine ? "Ruine" : esc(v.stufeName)}` : ""}</span>` +
-    `<span class="k">Macht</span><span>${v.macht.toFixed(2)} – ${machtWord(v.macht)}</span>` +
-    `<span class="k">Gläubige</span><span>${v.believers} am Altar · ${v.churchgoers} treue Kirchgänger</span>` +
-    `<span class="k">Wunder</span><span>${v.wonders} (davon ${v.greatWonders} große)</span>` +
-    (last ? `<span class="k">Zuletzt</span><span>${esc(last.when)}: ${esc(last.text)}</span>` : "") +
-    (v.wishes[0] ? `<span class="k">Stärkster Wunsch</span><span>${esc(v.wishes[0].text)} <span class="dim">(${v.wishes[0].by.map(esc).join(", ")})</span></span>` : "") +
+    `<span class="k">${T.state}</span><span>${(T.phase[v.phase] ?? v.phase)}${v.stufeName ? ` · ${v.ruine ? T.ruin : esc(v.stufeName)}` : ""}</span>` +
+    `<span class="k">${T.might}</span><span>${v.macht.toFixed(2)} – ${machtWord(v.macht)}</span>` +
+    `<span class="k">${T.believers}</span><span>${T.believersDash(v.believers, v.churchgoers)}</span>` +
+    `<span class="k">${T.wonders}</span><span>${T.wondersLine(v.wonders, v.greatWonders)}</span>` +
+    (last ? `<span class="k">${T.last}</span><span>${esc(last.when)}: ${esc(last.text)}</span>` : "") +
+    (v.wishes[0] ? `<span class="k">${T.topWish}</span><span>${esc(v.wishes[0].text)} <span class="dim">(${v.wishes[0].by.map(esc).join(", ")})</span></span>` : "") +
     `</div>` +
-    (v.oracle ? `<div class="wwords">„${esc(v.oracle.words)}“ <span class="dim">– zu ${esc(v.oracle.who)}, ${esc(v.oracle.when)}</span></div>` : "");
+    (v.oracle ? `<div class="wwords">${T.oracleDash(esc(v.oracle.words), esc(v.oracle.who), esc(v.oracle.when))}</div>` : "");
 }
 
 /** section in the building panel of the altar */
@@ -81,19 +77,19 @@ export function updateWesenPanel(b: Building, v: WesenView | undefined) {
     el.id = "bWesen";
     anchor.parentElement.insertBefore(el, anchor);
   }
-  if (!v) { el.innerHTML = `<div class="dim">Hier ist es still.</div>`; return; }
+  if (!v) { el.innerHTML = `<div class="dim">${T.quiet}</div>`; return; }
   const bau = v.bau;
-  el.innerHTML = `<div class="dd">${v.ruine ? "Ruine – das Wesen ist fort" : `${esc(v.stufeName ?? "Baustelle")} des Wesens`}</div>` +
-    `<div class="wmacht" title="Macht ${v.macht.toFixed(2)} von 2"><span style="width:${pct(v.macht)}%"></span></div>` +
-    `<div class="dgrid"><span class="k">Stufe</span><span>${v.stufe ? `${v.stufe} von 4` : "im Bau"}</span>` +
-    `<span class="k">Macht</span><span>${v.macht.toFixed(2)} – ${machtWord(v.macht)}</span>` +
-    `<span class="k">Gläubige</span><span>${v.believers} · Kirchgänger ${v.churchgoers}</span></div>` +
-    (bau ? `<h4>Bau: ${esc(bau.ziel)} (${Math.round(bau.progress * 100)} %)</h4><div class="bar"><span style="width:${Math.round(bau.progress * 100)}%"></span></div>` +
+  el.innerHTML = `<div class="dd">${v.ruine ? T.ruinHead : T.siteOf(v.stufeName ? esc(v.stufeName) : undefined)}</div>` +
+    `<div class="wmacht" title="${T.mightTitle(v.macht.toFixed(2))}"><span style="width:${pct(v.macht)}%"></span></div>` +
+    `<div class="dgrid"><span class="k">${T.tier}</span><span>${v.stufe ? T.tierOf(v.stufe) : T.underConstruction}</span>` +
+    `<span class="k">${T.might}</span><span>${v.macht.toFixed(2)} – ${machtWord(v.macht)}</span>` +
+    `<span class="k">${T.believers}</span><span>${T.believersPanel(v.believers, v.churchgoers)}</span></div>` +
+    (bau ? `<h4>${T.buildHead(esc(bau.ziel), Math.round(bau.progress * 100))}</h4><div class="bar"><span style="width:${Math.round(bau.progress * 100)}%"></span></div>` +
       `<div class="dim">${bau.mat.map((m) => `${esc(m.good)} ${m.got}/${m.need}`).join(" · ")}${bau.wait ? ` – ${esc(bau.wait)}` : ""}</div>` : "") +
-    `<h4>Wunschtopf</h4>` +
-    (v.wishes.length ? `<ul class="wlist">${v.wishes.map((w) => `<li class="${w.dark ? "dark" : ""}">${esc(w.text)} <span class="dim">· ${w.weight.toFixed(1)} · ${w.by.map(esc).join(", ")}</span></li>`).join("")}</ul>` : `<div class="dim">Noch keine Wünsche.</div>`) +
-    `<h4>Wunder</h4>` +
-    (v.miracles.length ? `<ul class="wlist">${v.miracles.map((m) => `<li class="${m.good ? "" : "dark"}${m.great ? " great" : ""}"><span class="dim">${esc(m.when)}${m.great ? " · groß" : ""}</span> ${esc(m.text)}</li>`).join("")}</ul>` : `<div class="dim">Noch keine.</div>`) +
-    `<h4>Letzte Worte</h4>` +
-    (v.oracle ? `<div class="wwords">„${esc(v.oracle.words)}“<br><span class="dim">zu ${esc(v.oracle.who)}${v.oracle.wish ? ` (Wunsch: ${esc(v.oracle.wish)})` : ""}, ${esc(v.oracle.when)}</span></div>` : `<div class="dim">Das Wesen hat noch nicht gesprochen. Es spricht nur um Mitternacht zu Beginn einer Jahreszeit.</div>`);
+    `<h4>${T.wishPot}</h4>` +
+    (v.wishes.length ? `<ul class="wlist">${v.wishes.map((w) => `<li class="${w.dark ? "dark" : ""}">${esc(w.text)} <span class="dim">· ${w.weight.toFixed(1)} · ${w.by.map(esc).join(", ")}</span></li>`).join("")}</ul>` : `<div class="dim">${T.noWishes}</div>`) +
+    `<h4>${T.wondersHead}</h4>` +
+    (v.miracles.length ? `<ul class="wlist">${v.miracles.map((m) => `<li class="${m.good ? "" : "dark"}${m.great ? " great" : ""}"><span class="dim">${esc(m.when)}${m.great ? T.great : ""}</span> ${esc(m.text)}</li>`).join("")}</ul>` : `<div class="dim">${T.noWonders}</div>`) +
+    `<h4>${T.lastWords}</h4>` +
+    (v.oracle ? `<div class="wwords">${T.oraclePanel(esc(v.oracle.words), esc(v.oracle.who), v.oracle.wish ? esc(v.oracle.wish) : undefined, esc(v.oracle.when))}</div>` : `<div class="dim">${T.notSpoken}</div>`);
 }

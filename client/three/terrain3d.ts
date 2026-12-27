@@ -45,9 +45,9 @@ export interface TerrainData {
   setKnown(known?: string): void;
   /** [Land] is tile (x, y) explored? */
   isKnown(x: number, y: number): boolean;
-  /** [Welt] textures shared with the GPU grass */
+  /** [World] textures shared with the GPU grass */
   grassInputs: GrassInputs;
-  /** [Welt] per-tile field state char (EconomyView.fields) for the ground under the crops; null = by season */
+  /** [World] per-tile field state char (EconomyView.fields) for the ground under the crops; null = by season */
   setFields(state: ((x: number, y: number) => string | undefined) | null): void;
   dispose(): void;
 }
@@ -67,7 +67,7 @@ export interface TerrainUniforms {
   uTime: { value: number };
 }
 
-/** [Welt] field state char → shader code (b brach, p gepflügt, s gesät, g grün, h hoch, r reif, v Gemüse, f faulend, x Stoppeln, w ruhend) */
+/** [World] field state char → shader code (b fallow, p ploughed, s sown, g green, h tall, r ripe, v vegetables, f rotting, x stubble, w resting) */
 const FIELD_CODE: Record<string, number> = { b: 1, p: 2, s: 3, g: 4, h: 5, r: 6, v: 7, f: 8, x: 9, w: 10 };
 
 const sstep = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -245,7 +245,7 @@ export function buildTerrain(map: WorldMap, buildings: Building[], maxAniso: num
   geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.computeVertexNormals();
-  { // [Welt] per vertex: height above the nearest water level, distance to water (tiles) for banks/wetness
+  { // [World] per vertex: height above the nearest water level, distance to water (tiles) for banks/wetness
     const sh = new Float32Array(VW * VH * 2);
     for (let j = 0; j < VH; j++) for (let i = 0; i < VW; i++) { const k = vi(i, j); sh[k * 2] = hv[k]! - lv[k]!; sh[k * 2 + 1] = sampleT(dist, i / R, j / R); }
     geo.setAttribute("aShore", new THREE.BufferAttribute(sh, 2));
@@ -290,7 +290,7 @@ export function buildTerrain(map: WorldMap, buildings: Building[], maxAniso: num
     uVegTint: { value: new THREE.Color(1, 1, 1) },
     uTime: { value: 0 },
   };
-  // [Welt] field states per tile (0 = by season; see FIELD_CODE)
+  // [World] field states per tile (0 = by season; see FIELD_CODE)
   const fieldData = new Uint8Array(W * H);
   const fieldTex = new THREE.DataTexture(fieldData, W, H, THREE.RedFormat, THREE.UnsignedByteType);
   fieldTex.magFilter = fieldTex.minFilter = THREE.NearestFilter;
@@ -306,7 +306,7 @@ export function buildTerrain(map: WorldMap, buildings: Building[], maxAniso: num
       uMapSize: { value: new THREE.Vector2(W, H) },
       uRoadMask: { value: roads.tex },
       uKnown: { value: knownTex }, // [Land]
-      uField: { value: fieldTex }, // [Welt]
+      uField: { value: fieldTex }, // [World]
     });
     sh.defines = { ...(sh.defines ?? {}), WELT_HQ: HQ };
     sh.vertexShader = sh.vertexShader
@@ -368,23 +368,23 @@ void layerCol(float l0, vec2 wp, float macro, vec2 tile, out vec3 c, out vec3 nh
     vec3 c2, n2;
     if (fc < 0.5) {
       if (uWheat > 0.01) { sampleLayer(${L.field_wheat}.0, wp, macro, c2, n2); c = mix(c, c2, uWheat); nh = mix(nh, n2, uWheat); }
-    } else if (fc < 1.5 || fc > 9.5) {          // b brach / w ruhend: grassy fallow
+    } else if (fc < 1.5 || fc > 9.5) {          // b fallow / w resting: grassy fallow
       sampleLayer(${L.grass}.0, wp, macro, c2, n2);
       float g = smoothstep(0.35, 0.65, texture(uNoise, wp * 0.6).g + 0.15);
       c = mix(c, c2 * vec3(1.0, 0.98, 0.82), g * 0.75); nh = mix(nh, n2, g * 0.75);
-    } else if (fc < 2.5) {                       // p gepflügt: fresh, dark, moist
+    } else if (fc < 2.5) {                       // p ploughed: fresh, dark, moist
       c *= vec3(0.82, 0.8, 0.78);
-    } else if (fc < 3.5) {                       // s gesät: a hint of green
+    } else if (fc < 3.5) {                       // s sown: a hint of green
       float rows = smoothstep(0.6, 0.95, sin(wp.y * 9.4) * 0.5 + 0.5) * smoothstep(0.4, 0.7, texture(uNoise, wp * 2.1).g);
       c = mix(c, vec3(0.42, 0.56, 0.22), rows * 0.45);
-    } else if (fc < 5.5) {                       // g grün / h hoch: green rows closing up
+    } else if (fc < 5.5) {                       // g green / h tall: green rows closing up
       float k = fc < 4.5 ? 0.55 : 0.85;
       sampleLayer(${L.grass}.0, wp * 1.3, macro, c2, n2);
       float rows = smoothstep(0.35 - k * 0.3, 0.9 - k * 0.3, sin(wp.y * 9.4) * 0.5 + 0.5);
       c = mix(c, c2 * vec3(0.95, 1.05, 0.75), rows * k); nh = mix(nh, n2, rows * k);
-    } else if (fc < 6.5) {                       // r reifes Korn
+    } else if (fc < 6.5) {                       // r ripe grain
       sampleLayer(${L.field_wheat}.0, wp, macro, c2, n2); c = c2; nh = n2;
-    } else if (fc < 7.5) {                       // v reifes Gemüse: dark green rows
+    } else if (fc < 7.5) {                       // v ripe vegetables: dark green rows
       float rows = smoothstep(0.3, 0.7, sin(wp.y * 9.4) * 0.5 + 0.5);
       sampleLayer(${L.grass}.0, wp * 1.6, macro, c2, n2);
       c = mix(c, c2 * vec3(0.7, 0.85, 0.6), rows * 0.8);

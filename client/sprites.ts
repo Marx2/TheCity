@@ -508,7 +508,7 @@ export function drawEmotion(ctx: CanvasRenderingContext2D, e: Emotion, cx: numbe
 const CARRY_COL: Record<NonNullable<AgentState["carrying"]>, [string, string]> = {
   wheat: ["#e0c050", "#b89a30"], flour: ["#f4efe4", "#c8c0b0"], bread: ["#b8783a", "#8a5428"],
   wood: ["#8a5e34", "#d0aa70"], tools: ["#9aa0a8", "#5a5a62"], herbs: ["#5ab04a", "#2f7a2a"], coins: ["#f0c838", "#b08a20"],
-  ore: ["#8a5a3a", "#5a3a28"], charcoal: ["#2a2828", "#111"], // [Schmiede]
+  ore: ["#8a5a3a", "#5a3a28"], charcoal: ["#2a2828", "#111"], // [Smithy]
 };
 
 /**

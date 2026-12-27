@@ -3,6 +3,7 @@ import json, random, statistics, sys, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 URL = "http://127.0.0.1:8013/v1/systemone"
+# The "de" persona/question texts are German on purpose: they are test prompts for a German world; "en" is the English counterpart.
 WORDS = lambda v: ["sehr gering", "gering", "mittel", "hoch", "sehr hoch"][min(4, int(v * 5))]
 WORDS_EN = lambda v: ["very low", "low", "medium", "high", "very high"][min(4, int(v * 5))]
 
@@ -62,7 +63,7 @@ if __name__ == "__main__":
     for _ in range(3): call(persona(rng, 0)[0], questions("de"))
     one_q = {"zurueck": questions("de")["zurueck"]}
     lat = {}
-    for name, qs in [("1 Frage (noul)", one_q), ("3 Fragen", questions("de"))]:
+    for name, qs in [("1 question (noul)", one_q), ("3 questions", questions("de"))]:
         xs = [call(persona(rng, i)[0], qs)[0] for i in range(20)]
         lat[name] = (pct(xs, .5), pct(xs, .95))
     for conc in (8, 32):
@@ -71,7 +72,7 @@ if __name__ == "__main__":
         with ThreadPoolExecutor(conc) as ex:
             xs = list(ex.map(lambda s: call(s, one_q)[0], states))
         wall = time.perf_counter() - t0
-        lat[f"parallel {conc} (1 Frage)"] = (pct(xs, .5), pct(xs, .95), len(states) / wall)
+        lat[f"parallel {conc} (1 question)"] = (pct(xs, .5), pct(xs, .95), len(states) / wall)
     print("LATENCY", json.dumps({k: [round(x, 3) for x in v] for k, v in lat.items()}))
     # persona spread
     for lang in ("de", "en"):
@@ -91,6 +92,6 @@ if __name__ == "__main__":
         mc, mr = statistics.mean(con), statistics.mean(ret)
         cov = sum((c - mc) * (x - mr) for c, x in zip(con, ret))
         corr = cov / ((sum((c - mc) ** 2 for c in con) * sum((x - mr) ** 2 for x in ret)) ** .5 or 1)
-        print(f"SPREAD[{lang}] P(zurück): min {min(ret):.2f} max {max(ret):.2f} mean {mr:.2f} sd {statistics.pstdev(ret):.2f}; corr(Gewissen) {corr:+.2f}")
-        print(f"SPREAD[{lang}] Handlungen: {dict((c, choices.count(c)) for c in set(choices))}; Vertrauen-Scores: {sorted(trust)}")
-        print(f"SPREAD[{lang}] Beispiel:", json.dumps(rows[0][1], ensure_ascii=False)[:300])
+        print(f"SPREAD[{lang}] P(return): min {min(ret):.2f} max {max(ret):.2f} mean {mr:.2f} sd {statistics.pstdev(ret):.2f}; corr(conscience) {corr:+.2f}")
+        print(f"SPREAD[{lang}] actions: {dict((c, choices.count(c)) for c in set(choices))}; trust scores: {sorted(trust)}")
+        print(f"SPREAD[{lang}] example:", json.dumps(rows[0][1], ensure_ascii=False)[:300])

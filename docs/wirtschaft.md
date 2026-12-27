@@ -1,161 +1,161 @@
-# Wirtschaft – echte Güter statt pauschaler Nahrung
+# Economy – real goods instead of flat food
 
-Auftrag des Besitzers: „Die Erzeugung von Nahrung soll wirklich geschehen und nicht pauschal pro Einwohner. Werkzeug muss hergestellt werden und so weiter.“
+The owner's brief: "Food production should really happen and not as a flat amount per inhabitant. Tools have to be made, and so on."
 
-Modul: `server/economy.ts` (class `Economy`, im Spielstand als `economy`). Es ist das einzige Warenlager des Dorfes und die Produktionsmaschine. Die Waren der Schmiede liegen im selben Objekt.
+Module: `server/economy.ts` (class `Economy`, saved as `economy` in the save state). It is the village's only warehouse and the production engine. The smithy's goods live in the same object.
 
-## Güter
+## Goods
 
-korn, mehl, brot, fleisch, fisch, gemuese, kaese · holz, bretter, stein, lehm, sand · ziegel, kalk, glas · wolle, flachs, tuch · holzkohle (Alias `kohle`), erz, eisen, werkzeug, naegel (Stück), spiesse.
-Aliase: `kohle`→holzkohle, `milch`→kaese.
+korn, mehl, brot, fleisch, fisch, gemuese, kaese · holz, bretter, stein, lehm, sand · ziegel, kalk, glas · wolle, flachs, tuch · holzkohle (alias `kohle`), erz, eisen, werkzeug, naegel (pieces), spiesse.
+Aliases: `kohle`→holzkohle, `milch`→kaese.
 
-### API für andere Module
+### API for other modules
 
 ```ts
 s.economy.stock(): Record<Good, number>
 s.economy.has(good, n): boolean
-s.economy.take(good, n): boolean   // alles oder nichts; ein Fehlschlag merkt sich den Bedarf (want)
-s.economy.add(good, n, src)        // Produktion von außen (Jagd, Land, …)
-s.economy.demand(good): number     // offener Bedarf, erscheint im Dashboard als Mangel
-s.economy.need(good, n)            // Bedarf anmelden, ohne zu nehmen (Haus-Stufen, Haushalte)
+s.economy.take(good, n): boolean   // all or nothing; a failure records the need (want)
+s.economy.add(good, n, src)        // production from outside (hunting, land, …)
+s.economy.demand(good): number     // open demand, shows up in the dashboard as a shortage
+s.economy.need(good, n)            // register a need without taking (house upgrades, households)
 ```
 
-Wohnen (housing) nutzt holz, bretter, stein, naegel, werkzeug, ziegel, kalk, glas, tuch, brot, genau mit diesen Namen.
+Housing uses holz, bretter, stein, naegel, werkzeug, ziegel, kalk, glas, tuch, brot, with exactly these names.
 
-## Nahrung
+## Food
 
-- `s.food` bleibt die Summe der essbaren Güter in Rationen (korn 0.75, mehl 0.9, brot 1, fleisch 1.2, fisch 1, gemuese 0.7, kaese 1.1). Ändert fremder Code `s.food`, verrechnet `economy.step()` die Differenz anteilig mit den essbaren Gütern (`sync()`). Damit funktionieren alle alten Leser und Schreiber von `s.food` weiter.
-- Jedes Gut verdirbt mit eigener Rate pro Tag (brot 3 %, fisch 2.5 %, fleisch 1.2 %, gemuese 0.6 %, kaese 0.2 %, mehl 0.15 %, korn 0.08 %). Der Kornspeicher halbiert den Verderb von Korn und Mehl. Der pauschale Zuwachs von +0.15 %/Tag in drama.ts gilt nur noch ohne Economy.
-- Gegessen wird eine Mahlzeit nach Vorliebe und Abwechslung (brot > fleisch > kaese > fisch > gemuese > mehl > korn), das Saatkorn bleibt liegen. Wer abwechslungsreich isst, ist etwas besser gelaunt (+0.03). Wer immer dasselbe isst, ist schlechter gelaunt (−0.04) und hat die Erinnerung „Schon wieder nur Brei“.
+- `s.food` remains the sum of the edible goods in rations (korn 0.75, mehl 0.9, brot 1, fleisch 1.2, fisch 1, gemuese 0.7, kaese 1.1). If foreign code changes `s.food`, `economy.step()` distributes the difference proportionally over the edible goods (`sync()`). This way all old readers and writers of `s.food` keep working.
+- Every good spoils at its own rate per day (brot 3%, fisch 2.5%, fleisch 1.2%, gemuese 0.6%, kaese 0.2%, mehl 0.15%, korn 0.08%). The granary halves the spoilage of grain and flour. The flat growth of +0.15%/day in drama.ts now applies only without Economy.
+- One meal is eaten according to preference and variety (brot > fleisch > kaese > fisch > gemuese > mehl > korn); the seed grain is left alone. Whoever eats a varied diet is in a slightly better mood (+0.03). Whoever always eats the same is in a worse mood (−0.04) and has the memory "Just porridge again".
 
-## Felder im Jahreslauf
+## Fields through the year
 
-Die Feldkacheln werden in Äcker mit höchstens 10 Kacheln aufgeteilt. Zustände: brach → pflügen (ab Tag 6) → säen (bis Tag 100, ab Tag 72 mit Abzug) → wachsen (Korn 135 Tage, Gemüse 100, Flachs 110), dabei jäten → reif → ernten. 24 Tage nach der Reife beginnt die Frucht zu faulen, nach 60 Tagen ist sie verloren. Im Winter liegen die Felder als Stoppeln brach.
+The field tiles are divided into plots of at most 10 tiles. States: fallow → plowing (from day 6) → sowing (until day 100, with a penalty from day 72) → growing (grain 135 days, vegetables 100, flax 110), with weeding along the way → ripe → harvesting. 24 days after ripeness the crop starts to rot, after 60 days it is lost. In winter the fields lie fallow as stubble.
 
-Arbeit gibt es nur, wenn ein Bauer auf dem Acker steht. Arbeit pro Kachel: Pflügen 260 min, Säen 110, Jäten 130, Ernten 360. Ohne Werkzeug läuft die Arbeit mit 35 %.
+There is work only when a farmer stands on the plot. Work per tile: plowing 260 min, sowing 110, weeding 130, harvesting 360. Without tools the work runs at 35%.
 
-Ertrag pro Kachel: Korn 115, Gemüse 180, Flachs 26, jeweils mal Qualität. Die Qualität hängt vom Jäten, vom Wetter des Jahres (0.82–1.12), von Ackergesetzen, von der Brache (Gesetz „brache“: ein Siebtel ruht, im Jahr darauf ×1.45), von der Mondsaat und von verspätetem Säen ab. Eine Seuche (harvest_fail) setzt die stehende Frucht auf ×0.45–0.7, sonst verlieren die Vorräte 12 % (30 %, wenn nichts auf dem Feld steht).
+Yield per tile: grain 115, vegetables 180, flax 26, each times quality. Quality depends on weeding, on the year's weather (0.82–1.12), on field laws, on fallowing (law "brache": one seventh rests, ×1.45 the year after), on the moon sowing, and on late sowing. A plague (harvest_fail) sets the standing crop to ×0.45–0.7, otherwise the stores lose 12% (30% if nothing is standing in the field).
 
-Korn geht zur Mühle (Müller: Korn → Mehl), dann zum Bäcker (Mehl → Brot, ×1.15). Jäger liefern Fleisch, Fischer, Beeren und Wald (land.ts) liefern Fisch und Gemüse. Kühe im Stall geben Käse, Schafe Wolle, der Weber macht daraus Tuch.
+Grain goes to the mill (miller: grain → flour), then to the baker (flour → bread, ×1.15). Hunters supply meat; fishers, berries and forest (land.ts) supply fish and vegetables. Cows in the barn give cheese, sheep wool, from which the weaver makes cloth.
 
-## Werkzeug und Baustoffe
+## Tools and building materials
 
-- Jeder werktätige Beruf braucht ein Werkzeug (`smithy.usesTool`). Es nutzt sich ab, und ohne Werkzeug ist die Arbeit 35 % so schnell. Die Schmiede macht Werkzeug nur aus Eisen und Holzkohle (Kette aus smithy.ts).
-- Holzfäller schlagen Holz. Wenn Stein knapp ist, lesen sie auch Steine. Der Zimmermann (neuer Beruf `carpenter`) macht aus Holz Bretter, der Steinbruch aus land.ts liefert Stein und Lehm.
-- Werkstätten (neue Gebäudearten mit 3D-Modell und Kartenzeichen) beschließt der Dorfrat, sobald das Dorf groß genug ist:
-  - Ziegelei `brickworks`: ab 55 Einwohnern, Ziegler, Lehm + Brennstoff → Ziegel
-  - Kalkbrennerei `limekiln`: ab 70, Kalkbrenner, Stein + Brennstoff → Kalk
-  - Glashütte `glassworks`: ab 90, Glasmacher, Sand + Holzkohle → Glas
+- Every working profession needs a tool (`smithy.usesTool`). It wears out, and without a tool work is 35% as fast. The smithy makes tools only from iron and charcoal (chain from smithy.ts).
+- Woodcutters fell wood. When stone is scarce, they also pick up stones. The carpenter (new profession `carpenter`) makes boards from wood; the quarry from land.ts supplies stone and clay.
+- Workshops (new building kinds with a 3D model and map symbol) are decided by the village council as soon as the village is large enough:
+  - Brickworks `brickworks`: from 55 inhabitants, brickmaker, clay + fuel → bricks
+  - Lime kiln `limekiln`: from 70, lime burner, stone + fuel → lime
+  - Glassworks `glassworks`: from 90, glassmaker, sand + charcoal → glass
 
-  Die Schwelle sinkt auf ×0.75, wenn schon Bedarf da ist. Gebaut wird, sobald das Material da ist.
+  The threshold drops to ×0.75 when there is already demand. Construction starts as soon as the material is there.
 
-## Arbeitsmarkt
+## Labor market
 
-`economy.demandTable()` rechnet aus, wie viele Leute jeder Beruf braucht:
-- Bauern nach Feldfläche
-- Müller ab 25 Einwohnern
-- Bäcker je 70 Einwohner
-- Schmiede je 32 Werkzeugnutzer
-- Holzfäller
-- Zimmermann ab 30 Einwohnern
-- Jäger, Heiler je 40 Einwohner, Weber, Händler, Gelehrte, Wache
-- Werkstattberufe, sobald die Werkstatt steht
+`economy.demandTable()` calculates how many people each profession needs:
+- Farmers by field area
+- Millers from 25 inhabitants
+- Bakers one per 70 inhabitants
+- Smiths one per 32 tool users
+- Woodcutters
+- Carpenter from 30 inhabitants
+- Hunters, healers one per 40 inhabitants, weavers, merchants, scholars, guards
+- Workshop professions as soon as the workshop stands
 
-Mangelberufe werden bevorzugt. Wer volljährig wird, wählt seinen Beruf nach `pickJob` (life.ts/sim.ts comeOfAge, Zuzug). In überbesetzte Berufe kommen keine Lehrlinge (`jobDemand` −2).
+Shortage professions are preferred. When someone comes of age, they choose their profession by `pickJob` (life.ts/sim.ts comeOfAge, immigration). Oversubscribed professions get no apprentices (`jobDemand` −2).
 
-Umschulung: Täglich (bei großem Überhang) oder alle 3 Tage wird ein Arbeiter aus einem überbesetzten Beruf gefragt (Jeff `chooseLater`, mit Regel als Rückfall). Die Chronik meldet das höchstens alle 12 Tage. Bauern werden nie abgezogen.
+Retraining: Daily (with a large surplus) or every 3 days a worker from an oversubscribed profession is asked (Jeff `chooseLater`, with a rule as fallback). The chronicle reports this at most every 12 days. Farmers are never pulled away.
 
-## Sichtbar
+## Visible
 
-- Übersicht: Box „Lager & Wirtschaft“ (`client/economy.ts`, `#dashEcon`) mit Rationen je Kopf, Reichweite in Tagen, Ernte, Lager nach Gruppen mit ± gegenüber gestern, einem Balken der Feldzustände, Berufen (vorhanden/benötigt) und Mangel.
-- Felder: Das Protokoll hat neu `Stats.economy.fields` (ein Zeichen je Feldkachel, zeilenweise). Der Client färbt die Kacheln danach: gepflügt braun → grüne Keime → hoch/grün → golden → überreif/faulig → Stoppeln.
-- Karte: Werkstätten als Zeichen, Gebäude-Labels Ziegelei/Kalkbrennerei/Glashütte.
-- Chronik (mit Abklingzeiten): erste Saat, erstes Mehl/Brot/Bretter, Ernte eingebracht (reich/schlecht), Brotmangel (30 Tage), Werkzeugmangel (30 Tage), Umschulung (12 Tage), Ratsbeschlüsse und Bau der Werkstätten.
+- Overview: box "Stores & Economy" (`client/economy.ts`, `#dashEcon`) with rations per head, range in days, harvest, stores by group with ± compared to yesterday, a bar of the field states, professions (present/needed) and shortages.
+- Fields: The protocol newly has `Stats.economy.fields` (one character per field tile, row by row). The client colors the tiles accordingly: plowed brown → green sprouts → tall/green → golden → overripe/rotting → stubble.
+- Map: Workshops as symbols, building labels Brickworks/Lime Kiln/Glassworks.
+- Chronicle (with cooldowns): first sowing, first flour/bread/boards, harvest brought in (rich/poor), bread shortage (30 days), tool shortage (30 days), retraining (12 days), council decisions and construction of the workshops.
 
-## Geänderte Dateien
+## Changed files
 
-Neu:
+New:
 - `server/economy.ts`
 - `client/economy.ts`
 - `client/three/models/workshops.ts`
 
-Eingriffe (alle mit `[Wirtschaft]` markiert):
+Changes (all marked `[Economy]`):
 - `server/sim.ts`:
-  - import, SaveState, Feld
+  - import, SaveState, field
   - indexWorld → onWorldChanged
-  - Hemden/Hüte der neuen Berufe
+  - Shirts/hats of the new professions
   - workplaceFor, workTask
   - eat → economy.eat
-  - step → economy.step (alter pauschaler Verderb entfernt)
-  - updateNeeds: pauschales Essen von Bauer und Bäcker ersetzt durch economy.work
+  - step → economy.step (old flat spoilage removed)
+  - updateNeeds: flat eating by farmer and baker replaced by economy.work
   - daily → economy.daily
   - comeOfAge → pickJob
   - harvest_fail → blight
   - stats, save, load
-  - populate: 2. Bäcker → Jäger, 2. Händler → Zimmermann
-- `server/smithy.ts`: Waren über economy, Werkzeug für alle Berufe, toolMult 0.35 ohne Werkzeug, Migration
-- `server/life.ts`: jobDemand → economy, Zuzug pickJob, Jagdbeute als Fleisch (×0.6)
-- `server/land.ts`: Nahrungsquellen als echte Güter, Steinbruch liefert stein/lehm
-- `server/drama.ts`: Kornspeicher-Zuwachs nur ohne Economy
-- `server/speech.ts`, `client/labels.ts`: Berufsnamen
-- `shared/protocol.ts` (nur ergänzt): BuildingKind brickworks/limekiln/glassworks, Job carpenter/brickmaker/limeburner/glassmaker, `Stats.economy?: EconomyView`
+  - populate: 2nd baker → hunter, 2nd merchant → carpenter
+- `server/smithy.ts`: goods via economy, tools for all professions, toolMult 0.35 without a tool, migration
+- `server/life.ts`: jobDemand → economy, immigration pickJob, hunting loot as meat (×0.6)
+- `server/land.ts`: food sources as real goods, quarry supplies stein/lehm
+- `server/drama.ts`: granary growth only without Economy
+- `server/speech.ts`, `client/labels.ts`: profession names
+- `shared/protocol.ts` (additions only): BuildingKind brickworks/limekiln/glassworks, Job carpenter/brickmaker/limeburner/glassmaker, `Stats.economy?: EconomyView`
 - Client:
-  - `client/ui3d.ts`: Dashboard, Kartenzeichen, KIND-Labels
+  - `client/ui3d.ts`: dashboard, map symbols, KIND labels
   - `client/main3d.ts`: setFields
-  - `client/three/scene.ts`, `client/three/props.ts`, `client/three/api.ts`: Feldzustände
-  - `client/three/buildings.ts`: Werkstattmodelle
-  - `client/three/people.ts`, `client/three/people-look.ts`: Werkzeug und Hut der neuen Berufe
+  - `client/three/scene.ts`, `client/three/props.ts`, `client/three/api.ts`: field states
+  - `client/three/buildings.ts`: workshop models
+  - `client/three/people.ts`, `client/three/people-look.ts`: tool and hat of the new professions
   - `client/style3d.css`
 
-## Tests (offline, KI aus)
+## Tests (offline, AI off)
 
-Siehe Abschnitt „Ergebnisse“ unten. Ausgeführt mit dem Testläufer `scratchpad/wirtschaft/off.ts` (frische Welt bzw. Kopien von Spielständen). Die echte `data/world.json` wurde nicht verändert.
+See the section "Results" below. Run with the test runner `scratchpad/wirtschaft/off.ts` (fresh world or copies of saves). The real `data/world.json` was not changed.
 
-## Bekannte Lücken
+## Known gaps
 
-- Wagen (transport.ts) fahren kein Korn und kein Brot; der Warenfluss ist abstrakt (ein Lager).
-- Werkstätten werden über private Helfer von transport.ts platziert (Cast). Ändert sich dort etwas, muss `placeWorkshop` nachgezogen werden.
-- Die alte Welt (Jahr 42, 401 Einwohner) ist nicht auf die neue Wirtschaft abgestimmt. Sie läuft ohne Absturz und schult Schmiede um, hungert im Frühjahr aber knapp (Kornkäufe).
-- Fisch verdirbt schnell, deshalb liegt im Lager meist kaum Fisch.
-- Tuch entsteht nur in kleinen Mengen (Wolle von 6 Schafen, Flachs nur mit Webern).
+- Wagons (transport.ts) do not carry grain or bread; the flow of goods is abstract (one warehouse).
+- Workshops are placed through private helpers of transport.ts (cast). If anything changes there, `placeWorkshop` must be updated.
+- The old world (year 42, 401 inhabitants) is not tuned for the new economy. It runs without crashing and retrains smiths, but goes hungry briefly in spring (grain purchases).
+- Fish spoils quickly, so there is rarely much fish in the warehouse.
+- Cloth is produced only in small amounts (wool from 6 sheep, flax only with weavers).
 
-## Ergebnisse (offline, KI aus, frische Welt mit 50 Einwohnern, 450 Tage, Seeds 1337/4242/99)
+## Results (offline, AI off, fresh world with 50 inhabitants, 450 days, seeds 1337/4242/99)
 
-Rationen je Kopf (Mittel über 5 Läufe):
+Rations per head (mean over 5 runs):
 
-| Zeitpunkt | Rationen je Kopf | Bemerkung |
+| Point in time | Rations per head | Remark |
 |---|---|---|
-| Frühling J1 (Tag 30) | 130–155 | |
-| Sommer J1 (Tag 90–150) | 20–100 | Tiefpunkt vor der Ernte, Kornkäufe des Rats überbrücken |
-| Herbst J1 (Tag 180–210) | 200–390 | Ernte ab ca. Tag 150–180 |
-| Winter J1 (Tag 270–330) | 100–290 | |
-| Frühling J2 (Tag 360–420) | 23–160 | |
+| Spring Y1 (day 30) | 130–155 | |
+| Summer Y1 (day 90–150) | 20–100 | Low before the harvest, the council's grain purchases bridge it |
+| Autumn Y1 (day 180–210) | 200–390 | Harvest from about day 150–180 |
+| Winter Y1 (day 270–330) | 100–290 | |
+| Spring Y2 (day 360–420) | 23–160 | |
 
-- Ernte im ersten Jahr: 10–21 Tausend Korn und 6–11 Tausend Gemüse, verloren 0.
-- Hungertote: 0 in 4 Läufen, 1 Einzelfall in 2 Läufen (bei vollem Lager, kein Hungerspiral). Rationierung höchstens an wenigen Tagen.
-- Bevölkerung: 50 → 59–86 nach 450 Tagen. Die Bevölkerungsregelung macht das Wohnen-Modul.
-- Berufe am Ende (Beispiel mit 86 Einwohnern):
+- Harvest in the first year: 10–21 thousand grain and 6–11 thousand vegetables, lost 0.
+- Deaths from hunger: 0 in 4 runs, 1 isolated case in 2 runs (with a full warehouse, no hunger spiral). Rationing on a few days at most.
+- Population: 50 → 59–86 after 450 days. The population control is done by the housing module.
+- Professions at the end (example with 86 inhabitants):
 
-  | Beruf | Anzahl |
+  | Profession | Count |
   |---|---|
-  | Bauern | 13 |
-  | Holzfäller | 4 |
-  | Händler | 3 |
-  | Schmiede | 2 |
-  | Gelehrte | 2 |
-  | Müller | 1 |
-  | Bäcker | 1 |
-  | Jäger | 1 |
-  | Zimmermann | 1 |
-  | Ziegler | 1 |
-  | Weber | 1 |
-  | Heiler | 1 |
+  | Farmers | 13 |
+  | Woodcutters | 4 |
+  | Merchants | 3 |
+  | Smiths | 2 |
+  | Scholars | 2 |
+  | Miller | 1 |
+  | Baker | 1 |
+  | Hunter | 1 |
+  | Carpenter | 1 |
+  | Brickmaker | 1 |
+  | Weaver | 1 |
+  | Healer | 1 |
 
-- Ziegelei steht etwa ab Tag 250–330, die Kalkbrennerei danach. Die Glashütte kam in 2 von 5 Läufen (ab 90 Einwohnern bzw. bei Bedarf).
-- Lager bleibt begrenzt (Verkauf über Obergrenzen): holz ~550, bretter ~70, stein ≤400, ziegel ~80, naegel ~400, werkzeug 1–5. Das mittlere Werkzeug ist zu 70–95 % erhalten.
-- Notfall-Umschulung: Ist Bäcker, Müller, Schmied oder Holzfäller unbesetzt, gibt der am wenigsten gebrauchte Beruf eine Person ab. Vorher konnte der Bäcker wegsterben, danach fehlte das Brot.
+- The brickworks stands from about day 250–330, the lime kiln after that. The glassworks came in 2 of 5 runs (from 90 inhabitants or on demand).
+- The warehouse stays limited (sale above caps): holz ~550, bretter ~70, stein ≤400, ziegel ~80, naegel ~400, werkzeug 1–5. The average tool retains 70–95% of its condition.
+- Emergency retraining: If baker, miller, smith or woodcutter is unfilled, the least-needed profession gives up a person. Before, the baker could die off, and then the bread was missing.
 
-Alte Spielstände:
-- `backup-pre-haeuser` (Jahr 5, 79 Einwohner), 120 Tage: kein Absturz, 0 Hungertote, Ernte läuft weiter (Felder aus dem Spielstand gelten als gesät).
-- Live-Kopie (Jahr 42, 401 Einwohner), 90 Tage: kein Absturz, 0 Hungertote. Aus Schmieden werden Zimmerleute, Bäcker, Jäger, Wache usw. (41 → 23 Schmiede in 90 Tagen). Kornkäufe sind nötig.
-- Testserver auf Port 8461 mit KI (Jeff): keine Laufzeitfehler, Umschulung über Jeff, Dashboard und Felder im Browser geprüft.
+Old saves:
+- `backup-pre-haeuser` (year 5, 79 inhabitants), 120 days: no crash, 0 deaths from hunger, harvest continues (fields from the save count as sown).
+- Live copy (year 42, 401 inhabitants), 90 days: no crash, 0 deaths from hunger. Smiths become carpenters, bakers, hunters, guards etc. (41 → 23 smiths in 90 days). Grain purchases are necessary.
+- Test server on port 8461 with AI (Jeff): no runtime errors, retraining via Jeff, dashboard and fields checked in the browser.

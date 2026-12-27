@@ -1,6 +1,6 @@
 // Sky, sun/moon lighting, fog, background gradient with stars, drifting cloud shadows, season grading,
 // rain and snow. Everything is driven by the village clock (WorldTime) — sun arc, golden hour, blue hour,
-// moonlit nights. [Welt] quality-scaled shadow map, shadow frustum fitted to the view.
+// moonlit nights. [World] quality-scaled shadow map, shadow frustum fitted to the view.
 import * as THREE from "three";
 import type { Season } from "../../shared/protocol.ts";
 import { quality } from "./quality.ts";

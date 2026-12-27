@@ -5,7 +5,7 @@
 #
 # Decision model (JEV): Ollaya runs in-stack (Rust + ONNX Runtime, CPU) and serves
 # the wire-identical POST /v1/systemone endpoint. The app talks to it as
-# JEV_URL=http://ollaya:11435, JEV_MODEL=laya:multilingual (German village;
+# JEV_URL=http://ollaya:11435, JEV_MODEL=laya:multilingual (German and English villages;
 # laya:en = English only, laya = router pulling both). `ollaya-init` pre-pulls
 # the model once before the app starts, so the first decision never waits on a
 # download. Set JEV_URL explicitly (e.g. an external jeff-serve) or to "" to
@@ -66,6 +66,9 @@ services:
       - "${PORT:-8420}:${PORT:-8420}"
     environment:
       PORT: "${PORT:-8420}"
+      # Language of a NEW world (en | de). It is fixed when the world is created;
+      # a saved world in the data volume keeps its own language.
+      THECITY_LANG: ${THECITY_LANG:-en}
       # Master switch: 0 disables all AI even if URLs are set. Empty = URLs decide.
       THECITY_AI: "${THECITY_AI:-}"
       # Writing model: OpenRouter (OpenAI-compatible, /v1). Needs a Bearer key

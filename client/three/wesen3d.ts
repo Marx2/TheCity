@@ -1,5 +1,5 @@
-// [Wesen] 3D effects of the higher being (server/wesen.ts) – it has no body, only effects at its altar:
-//   saeule — a soft golden pillar of light above the altar (a miracle, a new tier, the oracle speaking)
+// [Being] 3D effects of the higher being (server/wesen.ts) – it has no body, only effects at its altar:
+//   saeule (pillar) — a soft golden pillar of light above the altar (a miracle, a new tier, the oracle speaking)
 //   orakel — a pale floating glow and a cool light over the altar during the midnight vigil
 //   segen  — golden sparks rising slowly around the altar (a blessing)
 //   fluch  — a dark, low storm cloud with a red glow flickering underneath (a curse)

@@ -1,54 +1,54 @@
-# Das Wesen – ein höheres Wesen und sein Altar
+# The Being – a higher being and its altar
 
-Modul: `server/wesen.ts` (Logik), `client/wesen.ts` (UI), `client/three/wesen3d.ts` (Effekte), `client/three/models/altar.ts` (Modelle).
+Modules: `server/wesen.ts` (logic), `client/wesen.ts` (UI), `client/three/wesen3d.ts` (effects), `client/three/models/altar.ts` (models).
 
-## Idee
-Das Wesen hat keinen Körper und keine eigene Moral. Man sieht es nur an seinen Wirkungen. Es spiegelt und verstärkt, was das Dorf sich wünscht. Seine `macht` (0..2) wächst durch Besuche, Gebete und echte Opfergaben und nimmt ohne Verehrung langsam ab.
+## Idea
+The Being has no body and no morality of its own. It can only be seen in its effects. It mirrors and amplifies what the village wishes for. Its `macht` (power, 0..2) grows through visits, prayers and real offerings and slowly declines without worship.
 
-## Ablauf
-1. **Ahnung** (`unbekannt` -> `geahnt`): Neugierige, Trauernde oder Fromme spüren nachts oder beim Herumstreifen „etwas am Waldrand“. Gerede (`onHear`) macht andere nur *aufmerksam* (Glaube bis 0.3). Ob jemand wirklich gläubig wird (ab 0.4), entscheidet `convert()` täglich: Die Rate wächst mit der Zahl der Gläubigen, wird nach Wundern und Orakelworten schneller und bremst bei etwa 30 % der Dorfbewohner ab. Es gibt Zweifel, Abfall (wer nicht mehr zum Altar geht) und Gegenrede von Frommen und Skeptikern. Der Glaube pro Person (`glaube`) wird gespeichert.
-2. **Altar**: Ab max(5, 7 % der Erwachsenen) Gläubigen stimmt der Dorfrat über einen Ext-Antrag `wesen_altar` ab (Jeff-Stimmen wie bei anderen Anträgen, der Pfarrer ist dagegen). Lässt der Dorfrat den Antrag fallen, wird er bald erneut gestellt. Nach 2 Ablehnungen bauen die Gläubigen trotzdem. Der Platz liegt 11–26 Felder vom Dorfplatz entfernt am Waldrand oder auf einer Anhöhe (2x2). Der Bau verbraucht echte Waren aus der Wirtschaft und Arbeitszeit der Gläubigen.
-   Stufen: 1 Steinhaufen (25 Stein), 2 Schrein (25 Holz, 10 Bretter, 20 Stein), 3 Altar (70 Stein, 15 Bretter, 10 Holz), 4 Tempel (160 Stein, 50 Holz, 30 Bretter; braucht einen zweiten Dorfratsbeschluss `wesen_tempel`).
-3. **Verehrung**: Gläubige gehen in ihrer Freizeit zum Altar, beten, zünden Kerzen an und opfern Essen aus dem Vorrat oder Taler. Jeff entscheidet per `chooseLater`, *was* sie sich wünschen. Die Optionen ergeben sich aus Lage, Bedürfnissen, Fehden, Trauer und Neid. Fällt Jeff aus, greifen gewichtete Regeln. Bartimäus flüstert dunkle Wünsche ein. Raffael warnt (askNoul, Regel: Gewissen). Der Pfarrer predigt gegen den Götzendienst, und es kommt zu Streit zwischen Gläubigen und Kirchgängern (Ruf, Beziehungen, Konflikteinträge). Die Wünsche landen gewichtet im Wunschtopf.
-4. **Wunder** (`maybeMiracle`, täglich): Erfüllt wird der stärkste Wunsch. Gleichartige Wunder innerhalb von 60 Tagen werden seltener. Kleine Wunder gibt es frühestens alle 8 Tage, große nur bei Macht ≥ 0.7 und frühestens 30 Tage nach dem letzten. Wunder sind zweischneidig:
-   Regen (kann als großes Wunder zur Flut werden), Ernte, Heilung (ein anderer wird dafür krank), Ende der Seuche, Kind (Geburt nach 20–45 Tagen, Zwillinge), Reichtum (Neid), Liebe (Eifersucht, Heirat), Frieden, Schutz vor Wölfen, Segen, Rache/Unglück/Strafe (Verletzung, Brand über `drama.fireEvent(haus)`, Tod über `sim.die`. Ein Fluch kann auf den Wünschenden zurückfallen).
-   Bremsen: höchstens 1 Toter pro Wunder, kein tödliches Wunder unter 40 Einwohnern, höchstens 1 großes Wunder pro 30 Tage. Segen und Fluch verändern über `hazardMult` das Sterberisiko.
-5. **Orakel**: Am letzten Tag jeder Jahreszeit ziehen um 22 Uhr Gläubige zur Mitternachtswache. Um Mitternacht des ersten Tages der neuen Jahreszeit spricht das Wesen zu 1–2 Anwesenden, sofern es nicht schweigt. Bevorzugt werden häufige Besucher, große Opfer und Verzweifelte. Die Worte erzeugt Nemotron über `s.ai.llm.chat` (1–3 rätselhafte Sätze). Ist es nicht verfügbar, kommen handgeschriebene Vorlagen. Die Zuhörer deuten die Worte als gutes oder böses Zeichen (Erinnerung, Glaube). Manchmal entsteht daraus eine Prophezeiung. Ein Chronikeintrag „Mitternacht am …“ entsteht nur, wenn jemand anwesend war.
-6. **Verschwinden**: Die Macht nimmt täglich ab (×0.988 − 0.001). Ist 360 Tage lang kein Gläubiger zum Altar gekommen, verschwindet das Wesen mit einer täglich steigenden Wahrscheinlichkeit, und der Altar wird zur Ruine (das Gebäude bleibt). Gebete an der Ruine holen es mit kleiner Wahrscheinlichkeit zurück.
+## Course of events
+1. **Inkling** (`unbekannt` -> `geahnt`): The curious, the grieving or the pious sense “something at the forest edge” at night or while roaming about. Gossip (`onHear`) only makes others *aware* (faith up to 0.3). Whether someone really becomes a believer (from 0.4) is decided daily by `convert()`: The rate grows with the number of believers, speeds up after miracles and oracle words, and slows down at about 30 % of the villagers. There are doubts, apostasy (whoever no longer goes to the altar) and counter-speech from the pious and from skeptics. Each person's faith (`glaube`) is saved.
+2. **Altar**: From max(5, 7 % of the adults) believers, the village council votes on an Ext motion `wesen_altar` (Jeff votes as with other motions; the priest is against). If the council drops the motion, it is brought up again soon. After 2 rejections the believers build anyway. The site lies 11–26 tiles from the village square at the forest edge or on a rise (2x2). Construction consumes real goods from the economy and the believers' working time.
+   Stages: 1 pile of stones (25 stone), 2 shrine (25 wood, 10 boards, 20 stone), 3 altar (70 stone, 15 boards, 10 wood), 4 temple (160 stone, 50 wood, 30 boards; needs a second village council resolution `wesen_tempel`).
+3. **Worship**: Believers go to the altar in their free time, pray, light candles and sacrifice food from their stores or coins. Jeff decides via `chooseLater` *what* they wish for. The options arise from circumstances, needs, feuds, grief and envy. If Jeff is unavailable, weighted rules apply. Bartimäus whispers dark wishes. Raffael warns (askNoul, rule: conscience). The priest preaches against idolatry, and quarrels arise between believers and churchgoers (reputation, relationships, conflict entries). The wishes end up weighted in the wish pot.
+4. **Miracles** (`maybeMiracle`, daily): The strongest wish is granted. Miracles of the same kind within 60 days become rarer. Small miracles occur at the earliest every 8 days, big ones only at power ≥ 0.7 and at the earliest 30 days after the last. Miracles are double-edged:
+   Rain (can become a flood as a big miracle), harvest, healing (someone else falls ill for it), end of the plague, child (birth after 20–45 days, twins), wealth (envy), love (jealousy, marriage), peace, protection from wolves, blessing, revenge/misfortune/punishment (injury, fire via `drama.fireEvent(haus)`, death via `sim.die`. A curse can fall back on the one who wished it).
+   Brakes: at most 1 dead per miracle, no deadly miracle below 40 inhabitants, at most 1 big miracle per 30 days. Blessing and curse change the mortality risk via `hazardMult`.
+5. **Oracle**: On the last day of each season, believers gather for the midnight vigil at 22 h. At midnight of the first day of the new season the Being speaks to 1–2 of those present, unless it is silent. Frequent visitors, big offerings and the desperate are preferred. Nemotron generates the words via `s.ai.llm.chat` (1–3 cryptic sentences). If it is not available, hand-written templates are used. The listeners interpret the words as a good or bad sign (memory, faith). Sometimes a prophecy arises from them. A chronicle entry “Midnight at …” is only created if someone was present.
+6. **Vanishing**: Power declines daily (×0.988 − 0.001). If no believer has come to the altar for 360 days, the Being vanishes with a daily rising probability, and the altar becomes a ruin (the building remains). Prayers at the ruin bring it back with a small probability.
 
-## Chronik und Berichte
-Alles läuft über `addChron("wesen")` oder ein eigenes Story-Budget: höchstens eine Geschichte pro 10 Tage, Wichtiges alle 6 Tage. Einflüsterungen und Warnungen kommen nur in 30 % der Fälle in die Chronik. Im Jahresbericht (`monatsbericht.ts`) liefert `berichtItems()` Status, erste Ahnung, Altarbau, Wunder und Orakelworte. Die Zeitung hat die Rubrik „Seltsames vom Waldrand“.
+## Chronicle and reports
+Everything goes through `addChron("wesen")` or a story budget of its own: at most one story per 10 days, important ones every 6 days. Whisperings and warnings make it into the chronicle only in 30 % of cases. In the annual report (`monatsbericht.ts`), `berichtItems()` supplies status, first inkling, altar construction, miracles and oracle words. The newspaper has the section “Strange Happenings at the Forest Edge”.
 
 ## UI
-- Gebäudepanel „Altar des Wesens“: Stufe, Macht, Gläubige und Kirchgänger, Baufortschritt mit Material, Wunschtopf (Top 5 mit Namen), letzte Wunder, letzte Worte.
-- Übersicht, Reiter „Das Wesen“: Zustand, Macht, Gläubige gegen Kirchgänger, Wunder, letztes Wunder, stärkster Wunsch, letzte Worte.
-- Gottmodus, Gruppe „Das Wesen“: Wesen erwecken / Wesen stärken / Wesen schwächen (`wesen_erwecken|wesen_staerken|wesen_schwaechen`).
-- 3D: Modelle je Stufe sowie Ruine. Effekte: Lichtsäule bei Wundern, Leuchten zur Orakelstunde, goldene Funken bei Segen, rotes Licht und dunkle Wolken bei Flüchen.
-- Jeff-Persona: Zeile zum Glauben an das Wesen (auch in der Kurzform).
+- Building panel “Altar of the Being”: stage, power, believers and churchgoers, construction progress with material, wish pot (top 5 with names), latest miracles, latest words.
+- Overview, tab “The Being”: state, power, believers versus churchgoers, miracles, latest miracle, strongest wish, latest words.
+- God mode, group “The Being”: Awaken the Being / Strengthen the Being / Weaken the Being (`wesen_erwecken|wesen_staerken|wesen_schwaechen`).
+- 3D: models per stage plus ruin. Effects: pillar of light at miracles, glow at the oracle hour, golden sparks at blessings, red light and dark clouds at curses.
+- Jeff persona: line about faith in the Being (also in the short form).
 
-## Hook-Zeilen in gemeinsamen Dateien (alle mit `[Wesen]` markiert; Backups in `data/backup-pre-wesen/`)
-- `shared/protocol.ts`: BuildingKind `"altar"`, `Building.altar?`, ChronicleEntry-Art `"wesen"`, `Stats.wesen?: WesenView`, Interface `WesenView`, GodEvent `wesen_*` (alles additiv).
-- `server/sim.ts`: Import, `SaveState.wesen?`, Feld `wesen`, `decide` (freeTime vor wohnen), `hear` (onHear), `step`, `daily`, Gefahrenfaktor (`hazardMult`), `god`, `stats`, `save`, `load`.
-- `server/drama.ts`: `fireEvent(targetHouse?)` ist public und hat ein optionales Zielhaus.
-- `server/ai/persona.ts`: Glaubenszeile.
-- `server/main.ts`: `...WESEN_GODS` in der Gott-Liste.
-- `server/monatsbericht.ts`: Wesen-Einträge im Jahresbericht, Regex für Highlights, Gewicht `wesen: 3`.
-- `server/newspaper.ts`: Gewicht und Überschrift für `wesen`.
-- `client/ui3d.ts`, `client/labels.ts`, `client/icons.ts`, `client/index3d.html`, `client/main3d.ts`, `client/three/buildings.ts`: Panel, Übersicht, Gottmodus, Farben und Bezeichnungen, Icon, Reiter-Button, Effekte, Neubau des Gebäudes bei Stufenwechsel, Modellaufruf.
+## Hook lines in shared files (all marked `[Being]`; backups in `data/backup-pre-wesen/`)
+- `shared/protocol.ts`: BuildingKind `"altar"`, `Building.altar?`, ChronicleEntry kind `"wesen"`, `Stats.wesen?: WesenView`, interface `WesenView`, GodEvent `wesen_*` (all additive).
+- `server/sim.ts`: import, `SaveState.wesen?`, field `wesen`, `decide` (freeTime before wohnen), `hear` (onHear), `step`, `daily`, hazard factor (`hazardMult`), `god`, `stats`, `save`, `load`.
+- `server/drama.ts`: `fireEvent(targetHouse?)` is public and has an optional target house.
+- `server/ai/persona.ts`: faith line.
+- `server/main.ts`: `...WESEN_GODS` in the god list.
+- `server/monatsbericht.ts`: Being entries in the annual report, regex for highlights, weight `wesen: 3`.
+- `server/newspaper.ts`: weight and headline for `wesen`.
+- `client/ui3d.ts`, `client/labels.ts`, `client/icons.ts`, `client/index3d.html`, `client/main3d.ts`, `client/three/buildings.ts`: panel, overview, God mode, colors and labels, icon, tab button, effects, rebuilding the building on stage change, model call.
 
-## Tests (offline, KI aus, Kopie von data/world.json, ca. 128 Einwohner)
-| Seed | erste Ahnung | Altar steht | Stufe am Ende | Gläubige / Kirchgänger (Ende) | kleine / große Wunder | Tote durch Wunder | Orakel (Stunden / gesprochen) | Wesen-Chronik pro 30 Tage | Bevölkerung |
+## Tests (offline, AI off, copy of data/world.json, approx. 128 inhabitants)
+| Seed | first inkling | altar stands | stage at the end | believers / churchgoers (end) | small / big miracles | dead from miracles | oracle (hours / spoken) | Being chronicle per 30 days | population |
 |---|---|---|---|---|---|---|---|---|---|
-| 0 (400 T) | Tag 16 | Tag 56 | 3 | 51 / 8 | 5 / 0 | 0 | 4 / 3 | max 4 (Ø 2.8) | 127–139 |
-| 1 (400 T) | Tag 40 | Tag 76 | 3 | 59 / 7 | 9 / 1 | 0 | 4 / 2 | max 4 (Ø 2.8) | 127–138 |
-| 2 (400 T, nach letzten Feinjustierungen) | Tag 23 | Tag 124 | 3 | 52 / 10 | 4 / 1 | 1 (Strafwunder, „vom Blitz erschlagen“) | 3 / 2 | max 5 (Ø 2.4) | 127–134 |
+| 0 (400 d) | day 16 | day 56 | 3 | 51 / 8 | 5 / 0 | 0 | 4 / 3 | max 4 (avg 2.8) | 127–139 |
+| 1 (400 d) | day 40 | day 76 | 3 | 59 / 7 | 9 / 1 | 0 | 4 / 2 | max 4 (avg 2.8) | 127–138 |
+| 2 (400 d, after the last fine-tuning) | day 23 | day 124 | 3 | 52 / 10 | 4 / 1 | 1 (punishment miracle, “struck by lightning”) | 3 / 2 | max 5 (avg 2.4) | 127–134 |
 
-Verschwinden (Spielstand mit Altar, Glaube gelöscht, Macht 0.05): Das Wesen verschwand an Tag 467, der Altar wurde zur Ruine. Danach beteten 30 eingesetzte Gläubige an der Ruine, und an Tag 497 kehrte das Wesen zurück (Macht 0.38). Die Bevölkerung blieb stabil (138–152).
+Vanishing (save with altar, faith deleted, power 0.05): The Being vanished on day 467, the altar became a ruin. Afterwards 30 inserted believers prayed at the ruin, and on day 497 the Being returned (power 0.38). The population stayed stable (138–152).
 
-Kurzer Lauf mit KI auf einem eigenen Testserver (Port 8491, Kopie des Spielstands, etwa 4 Minuten): Jeff 210 Anfragen ohne Fehler, keine Konsolenfehler. Der Orakelpfad mit Nemotron wurde direkt erzwungen und lieferte zwei Sprüche aus der KI (z. B. „Wächter stehen still. Blut vergisst den Wald. Jagd endet nie.“).
+Short run with AI on a dedicated test server (port 8491, copy of the save, about 4 minutes): Jeff 210 requests without errors, no console errors. The oracle path with Nemotron was forced directly and delivered two sayings from the AI (e.g. “Watchers stand still. Blood forgets the forest. The hunt never ends.”).
 
-## Bekannte Lücken
-- Es gibt keinen Mondzyklus, deshalb spricht das Wesen nur zu Beginn der Jahreszeiten.
-- `lastVisitOf` (letzter Besuch pro Person) wird nicht gespeichert. Nach einem Neustart zählt der Stufenwechsel als letzter Besuch.
-- Nach etwa einem Jahr glaubt rund die Hälfte des Dorfes und die Kirchgänger werden deutlich weniger. Die Obergrenze bremst nur die Bekehrungen. Orakelworte und Wunder schieben weitere Leute über die Schwelle. Bei Bedarf `CEILING` senken.
-- Die Zweifel-Rate ist bewusst einfach gehalten. Kirchgänger-Effekte gehen nur über die Predigt und den Streit.
+## Known gaps
+- There is no moon cycle, so the Being only speaks at the start of the seasons.
+- `lastVisitOf` (last visit per person) is not saved. After a restart the stage change counts as the last visit.
+- After about a year roughly half of the village believes and the churchgoers become noticeably fewer. The ceiling only slows conversions. Oracle words and miracles push further people over the threshold. If needed, lower `CEILING`.
+- The doubt rate is deliberately kept simple. Churchgoer effects only work through the sermon and the quarrel.

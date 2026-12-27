@@ -1,16 +1,13 @@
-// [Geld] client side of server/geld.ts: tab "Kasse" of the Übersicht (Einnahmen/Ausgaben, Unterhalt & Zustand der Bauten,
-// Lehnsherr & Zins, Feste & Stiftungen, Verbrauchsgüter), the goods line in the agent panel and in the house panel, god buttons.
+// [Money] client side of server/geld.ts: tab "Kasse" of the overview (income/expenses, upkeep & condition of buildings,
+// liege lord & interest, festivals & endowments, household goods), the goods line in the agent panel and in the house panel, god buttons.
 import type { AgentDetail, Building, GeldView, GodEvent } from "../shared/protocol.ts";
+import { LANG, LOCALE } from "../shared/i18n.ts";
+import { T } from "./text/geld.ts";
 
-export const GOD_GELD: { ev: GodEvent; label: string; tip: string }[] = [
-  { ev: "geld_zins", label: "Vogt des Lehnsherrn", tip: "Der Vogt fordert sofort den Zins – oder die nächste Stufe (Einquartierung, Pfändung) tritt ein" },
-  { ev: "geld_fest", label: "Fest aus der Kasse", tip: "Ein Fest der Jahreszeit beginnt sofort (Kosten nach Kasse; fehlt Geld, legt der Himmel es dazu)" },
-  { ev: "geld_schaden", label: "Sturmschaden", tip: "Ein Sturm beschädigt einen Bau des Rats schwer" },
-];
+export const GOD_GELD: { ev: GodEvent; label: string; tip: string }[] = (["geld_zins", "geld_fest", "geld_schaden"] as const).map((ev) => ({ ev, ...T.god[ev] }));
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-const fmt = (n: number) => Math.round(n).toLocaleString("de-DE");
-const HOW: Record<string, string> = { puenktlich: "pünktlich", aufschub: "nach Aufschub", strafe: "Strafzins", nachlass: "mit Nachlass", gefeilscht: "nach Feilschen", pfaendung: "gepfändet" };
+const fmt = (n: number) => Math.round(n).toLocaleString(LOCALE[LANG]);
 
 let styled = false;
 function style() {
@@ -42,13 +39,13 @@ function style() {
 
 function book(rows: { k: string; v: number }[], sign: string) {
   const sum = rows.reduce((n, r) => n + r.v, 0);
-  return `<table>${rows.map((r) => `<tr><td>${esc(r.k)}</td><td class="n">${sign}${fmt(r.v)}</td></tr>`).join("")}<tr class="sum"><td>Summe</td><td class="n">${sign}${fmt(sum)}</td></tr></table>`;
+  return `<table>${rows.map((r) => `<tr><td>${esc(r.k)}</td><td class="n">${sign}${fmt(r.v)}</td></tr>`).join("")}<tr class="sum"><td>${T.sum}</td><td class="n">${sign}${fmt(sum)}</td></tr></table>`;
 }
 const condCol = (c: number) => (c >= 0.7 ? "#8fd08a" : c >= 0.4 ? "#e8c860" : "#e07a6a");
-const dayTxt = (d: number) => `Jahr ${Math.floor(d / 360) + 1}, Tag ${(d % 360) + 1}`;
+const dayTxt = (d: number) => T.dayTxt(Math.floor(d / 360) + 1, (d % 360) + 1);
 let lastHtml = "", lastDash = 0;
 
-/** tab "Kasse" in the Übersicht */
+/** tab "Kasse" in the overview */
 export function drawGeld(dash: HTMLElement, v: GeldView | undefined, onAgent?: (id: string) => void) {
   let box = dash.querySelector<HTMLElement>("#dashGeld");
   if (!v) { if (box) box.style.display = "none"; return; }
@@ -63,30 +60,33 @@ export function drawGeld(dash: HTMLElement, v: GeldView | undefined, onAgent?: (
   if (box.matches(":hover") && performance.now() - lastDash < 4000) return;
   const L = v.lord;
   const rich = v.kasse / Math.max(1, v.ruecklage);
+  const richIdx = rich >= 2.2 ? 0 : rich >= 1.3 ? 1 : rich >= 0.6 ? 2 : 3;
+  const favIdx = L.favour >= 0.4 ? 0 : L.favour >= 0 ? 1 : L.favour > -0.4 ? 2 : 3;
+  const c = T.coin;
   const html =
-    `<div class="ghead"><span class="big">Gemeinschaftskasse: ${fmt(v.kasse)} Taler</span><span class="dim">Rücklage ${fmt(v.ruecklage)} Taler · ${rich >= 2.2 ? "reich – Feste und Stiftungen möglich" : rich >= 1.3 ? "gut gefüllt – Feste möglich" : rich >= 0.6 ? "ausreichend" : "knapp"} · Unterhalt ${fmt(v.unterhaltJahr)} Taler im Jahr</span></div>` +
+    `<div class="ghead"><span class="big">${T.treasury(fmt(v.kasse))}</span><span class="dim">${T.head(fmt(v.ruecklage), T.richWords[richIdx]!, fmt(v.unterhaltJahr))}</span></div>` +
     `<div class="gcols">` +
-    `<div class="gcard"><h5>Einnahmen dieses Jahr</h5>${book(v.year.ein, "+")}<div class="dim" style="margin-top:3px">letztes Jahr: +${fmt(v.lastYear.ein.reduce((n, r) => n + r.v, 0))}</div></div>` +
-    `<div class="gcard"><h5>Ausgaben dieses Jahr</h5>${book(v.year.aus, "−")}<div class="dim" style="margin-top:3px">letztes Jahr: −${fmt(v.lastYear.aus.reduce((n, r) => n + r.v, 0))}</div></div>` +
-    `<div class="gcard"><h5>Lehnsherr: ${esc(L.name)}</h5>` +
-    `<div>Gunst <b class="${L.favour >= 0 ? "ok" : "warn"}">${L.favour >= 0.4 ? "wohlgesonnen" : L.favour >= 0 ? "neutral" : L.favour > -0.4 ? "verstimmt" : "zornig"}</b> (${L.favour.toFixed(2)}) · ${L.streak} Jahr${L.streak === 1 ? "" : "e"} pünktlich · ${L.refusals}× verweigert</div>` +
-    (L.due ? `<div class="warn">Offen: <b>${fmt(L.due.amount)} Taler</b> (${esc(L.due.reason)}) – ${L.due.stage >= 2 ? "Strafzins" : L.due.stage === 1 ? "Aufschub" : "Frist"} bis ${dayTxt(L.due.deadline)}</div>` : `<div>Nächster Zins: ${dayTxt(L.nextDay)}</div>`) +
-    (L.soldiers ? `<div class="warn">${L.soldiers} Knechte einquartiert – sie essen mit</div>` : "") +
-    (L.envoy ? `<div>Der Vogt ist im Dorf: <a data-agent="${L.envoy}">●</a></div>` : "") +
-    (L.privileges.length ? `<div class="ok">Privilegien: ${esc(L.privileges.join(", "))}</div>` : "") +
-    (L.history.length ? `<table style="margin-top:3px">${L.history.map((h) => `<tr><td class="dim">Jahr ${h.y}</td><td class="n">${fmt(h.paid)} T</td><td class="dim">&nbsp;${esc(HOW[h.how] ?? h.how)}</td></tr>`).join("")}</table>` : "") + `</div>` +
-    `<div class="gcard"><h5>Unterhalt & Zustand der Bauten</h5>` +
-    (v.anlagen.length ? v.anlagen.slice(0, 9).map((a) => `<div>${esc(a.name)} <span class="dim">${fmt(a.jahr)} T/Jahr${a.rep ? ` · Reparatur ${fmt(a.rep)} T` : ""}</span></div><div class="bar"><span style="width:${Math.round(a.cond * 100)}%;background:${condCol(a.cond)}"></span></div>`).join("") + (v.anlagen.length > 9 ? `<div class="dim">… und ${v.anlagen.length - 9} weitere in gutem Zustand</div>` : "") : `<div class="dim">noch keine Bauten des Rats</div>`) + `</div>` +
-    `<div class="gcard"><h5>Feste & Stiftungen</h5>` +
-    (v.plan ? `<div><b>Geplant:</b> ${esc(v.plan.name)} (${dayTxt(v.plan.day)})</div>` : "") +
-    (v.feste.length ? `<table>${v.feste.map((f) => `<tr><td>${esc(f.name)}</td><td class="dim">${dayTxt(f.day)}</td><td class="n">${fmt(f.cost)} T</td></tr>`).join("")}</table>` : `<div class="dim">noch keine Feste aus der Kasse</div>`) +
-    (v.stiftungen.length ? `<div style="margin-top:4px">Gestiftet: ${v.stiftungen.map((s) => esc(s.name)).join(" · ")}</div>` : "") +
-    (v.armenFonds > 0 ? `<div class="dim">Armenstiftung: noch ${fmt(v.armenFonds)} Taler</div>` : "") + `</div>` +
-    `<div class="gcard"><h5>Verbrauchsgüter der Haushalte</h5>` +
-    `<div>Dieses Jahr gekauft: <b>${fmt(v.konsumJahr)} Taler</b> · an Fremde abgeflossen: ${fmt(v.abfluss)} Taler · knapp: ${Math.round(v.knapp * 100)} % der Vorräte</div>` +
-    `<table style="margin-top:3px">${v.konsum.map((k) => `<tr><td>${esc(k.name)}</td><td class="n">${fmt(k.year)} T</td><td class="n dim">letztes J. ${fmt(k.last)}</td><td class="n dim">${k.preis.toFixed(2)} T</td></tr>`).join("")}</table>` +
-    (v.kraemer ? `<div style="margin-top:3px">Krämer: <a data-agent="${v.kraemer.id}">${esc(v.kraemer.name)}</a> <span class="dim">(${fmt(v.kraemer.stock)} Stück im Laden)</span></div>` : `<div class="dim">kein Krämer im Dorf – Waren gibt es nur, wenn Händler kommen</div>`) +
-    (v.gewohnheiten.length ? `<div class="dim">Starke Gewohnheiten: ${v.gewohnheiten.map((g) => `${esc(g.name)} ${g.n}`).join(", ")}</div>` : "") + `</div>` +
+    `<div class="gcard"><h5>${T.incomeHead}</h5>${book(v.year.ein, "+")}<div class="dim" style="margin-top:3px">${T.lastYear} +${fmt(v.lastYear.ein.reduce((n, r) => n + r.v, 0))}</div></div>` +
+    `<div class="gcard"><h5>${T.expenseHead}</h5>${book(v.year.aus, "−")}<div class="dim" style="margin-top:3px">${T.lastYear} −${fmt(v.lastYear.aus.reduce((n, r) => n + r.v, 0))}</div></div>` +
+    `<div class="gcard"><h5>${T.lordHead(esc(L.name))}</h5>` +
+    `<div>${T.favour(`<b class="${L.favour >= 0 ? "ok" : "warn"}">${T.favourWords[favIdx]}</b>`, L.favour.toFixed(2), L.streak, L.refusals)}</div>` +
+    (L.due ? `<div class="warn">${T.due(fmt(L.due.amount), esc(L.due.reason), T.dueStages[Math.min(2, L.due.stage)]!, dayTxt(L.due.deadline))}</div>` : `<div>${T.nextInterest(dayTxt(L.nextDay))}</div>`) +
+    (L.soldiers ? `<div class="warn">${T.soldiers(L.soldiers)}</div>` : "") +
+    (L.envoy ? `<div>${T.envoy(`<a data-agent="${L.envoy}">●</a>`)}</div>` : "") +
+    (L.privileges.length ? `<div class="ok">${T.privileges}${esc(L.privileges.join(", "))}</div>` : "") +
+    (L.history.length ? `<table style="margin-top:3px">${L.history.map((h) => `<tr><td class="dim">${T.histYear(h.y)}</td><td class="n">${fmt(h.paid)} ${c}</td><td class="dim">&nbsp;${esc(T.how[h.how] ?? h.how)}</td></tr>`).join("")}</table>` : "") + `</div>` +
+    `<div class="gcard"><h5>${T.upkeepHead}</h5>` +
+    (v.anlagen.length ? v.anlagen.slice(0, 9).map((a) => `<div>${esc(a.name)} <span class="dim">${T.perYear(fmt(a.jahr))}${a.rep ? T.repair(fmt(a.rep)) : ""}</span></div><div class="bar"><span style="width:${Math.round(a.cond * 100)}%;background:${condCol(a.cond)}"></span></div>`).join("") + (v.anlagen.length > 9 ? `<div class="dim">${T.moreGood(v.anlagen.length - 9)}</div>` : "") : `<div class="dim">${T.noBuildings}</div>`) + `</div>` +
+    `<div class="gcard"><h5>${T.festHead}</h5>` +
+    (v.plan ? `<div><b>${T.planned}</b> ${esc(v.plan.name)} (${dayTxt(v.plan.day)})</div>` : "") +
+    (v.feste.length ? `<table>${v.feste.map((f) => `<tr><td>${esc(f.name)}</td><td class="dim">${dayTxt(f.day)}</td><td class="n">${fmt(f.cost)} ${c}</td></tr>`).join("")}</table>` : `<div class="dim">${T.noFeste}</div>`) +
+    (v.stiftungen.length ? `<div style="margin-top:4px">${T.endowed}${v.stiftungen.map((s) => esc(s.name)).join(" · ")}</div>` : "") +
+    (v.armenFonds > 0 ? `<div class="dim">${T.poorFund(fmt(v.armenFonds))}</div>` : "") + `</div>` +
+    `<div class="gcard"><h5>${T.goodsHead}</h5>` +
+    `<div>${T.consumed(fmt(v.konsumJahr), fmt(v.abfluss), Math.round(v.knapp * 100))}</div>` +
+    `<table style="margin-top:3px">${v.konsum.map((k) => `<tr><td>${esc(k.name)}</td><td class="n">${fmt(k.year)} ${c}</td><td class="n dim">${T.lastShort(fmt(k.last))}</td><td class="n dim">${k.preis.toFixed(2)} ${c}</td></tr>`).join("")}</table>` +
+    (v.kraemer ? `<div style="margin-top:3px">${T.shopkeeper(`<a data-agent="${v.kraemer.id}">${esc(v.kraemer.name)}</a>`, fmt(v.kraemer.stock))}</div>` : `<div class="dim">${T.noShopkeeper}</div>`) +
+    (v.gewohnheiten.length ? `<div class="dim">${T.habits}${v.gewohnheiten.map((g) => `${esc(g.name)} ${g.n}`).join(", ")}</div>` : "") + `</div>` +
     `</div>`;
   if (html === lastHtml) return;
   lastHtml = html; lastDash = performance.now();
@@ -107,10 +107,10 @@ export function renderGeld(d: AgentDetail) {
   const g = d.geld;
   el.innerHTML = g ? [
     g.gast ? `<span class="gb">⚜ ${esc(g.gast)}</span>` : "",
-    g.haus ? `<div><span class="dim">Im Haus:</span> ${esc(g.haus)}</div>` : "",
-    g.vorlieben ? `<div><span class="dim">Mag:</span> ${esc(g.vorlieben)}</div>` : "",
-    g.gewohnheit ? `<div><span class="dim">Gewohnheit:</span> ${esc(g.gewohnheit)}</div>` : "",
-    g.besitz ? `<div><span class="dim">Besitzt:</span> ${esc(g.besitz)}</div>` : "",
+    g.haus ? `<div><span class="dim">${T.inHouse}</span> ${esc(g.haus)}</div>` : "",
+    g.vorlieben ? `<div><span class="dim">${T.likes}</span> ${esc(g.vorlieben)}</div>` : "",
+    g.gewohnheit ? `<div><span class="dim">${T.habit}</span> ${esc(g.gewohnheit)}</div>` : "",
+    g.besitz ? `<div><span class="dim">${T.owns}</span> ${esc(g.besitz)}</div>` : "",
   ].join("") : "";
 }
 
@@ -127,5 +127,5 @@ export function updateGeldPanel(b: Building, v: GeldView | undefined) {
   }
   const t = v?.haus[b.id];
   const an = v?.anlagen.find((a) => b.id === `bEntw_${a.id}`);
-  el.innerHTML = t ? `<span class="dim">Vorräte im Haushalt:</span> ${esc(t)}` : an ? `<span class="dim">Zustand:</span> <b style="color:${condCol(an.cond)}">${Math.round(an.cond * 100)} %</b> <span class="dim">· Unterhalt ${fmt(an.jahr)} Taler im Jahr${an.rep ? ` · Reparatur ${fmt(an.rep)} Taler` : ""}</span>` : "";
+  el.innerHTML = t ? `<span class="dim">${T.householdStores}</span> ${esc(t)}` : an ? `<span class="dim">${T.condition}</span> <b style="color:${condCol(an.cond)}">${Math.round(an.cond * 100)} %</b> <span class="dim">${T.upkeepLine(fmt(an.jahr), an.rep ? fmt(an.rep) : undefined)}</span>` : "";
 }

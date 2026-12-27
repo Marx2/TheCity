@@ -1,4 +1,4 @@
-// [Oberfläche] Small original line icons (24×24, stroke = currentColor) for the HUD: top bar, panels, building kinds.
+// [UI] Small original line icons (24×24, stroke = currentColor) for the HUD: top bar, panels, building kinds.
 // ico("name") returns an inline <svg>; extra classes / size via the optional arguments.
 
 const P: Record<string, string> = {
@@ -19,7 +19,7 @@ const P: Record<string, string> = {
   chart: `<path d="M4 4.5v15h16"/><path d="M7 15l3.5-4 3 2.5L19 7"/><circle cx="19" cy="7" r="1.2" fill="currentColor"/>`,
   god: `<circle cx="12" cy="12" r="3.8"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/>`,
   follow: `<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>`,
-  suche: `<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/>`, // [Suche]
+  suche: `<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/>`, // [Search]
   close: `<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>`,
   chronik: `<path d="M6 3.8h11.5v16.4H6a1.5 1.5 0 0 1-1.5-1.5V5.3A1.5 1.5 0 0 1 6 3.8z"/><path d="M4.5 17.2A1.5 1.5 0 0 1 6 15.7h11.5"/><path d="M8.5 7.5h6M8.5 10.5h4"/>`,
   back: `<path d="M14.5 6l-6 6 6 6"/>`,
@@ -42,8 +42,8 @@ const P: Record<string, string> = {
   mine: `<path d="M4.5 10c3-4.5 12-4.5 15 0"/><path d="M12 7v13.5"/><path d="M3.5 20.5h17"/>`,
   kiln: `<path d="M3.5 19.5c0-5.5 3.8-9 8.5-9s8.5 3.5 8.5 9z"/><path d="M12 10.5c-1-1.5.5-2.5 0-4.5 1.8 1 2.3 2.7 1.2 4.5M10.5 4c.6-.8.4-1.6 0-2.5"/>`,
   smelter: `<path d="M12 21c-3.6 0-6-2.4-6-5.6 0-3.4 3-5.4 3.4-9.4 1.8 1.2 2.6 3 2.6 4.6 1-1 1.4-2.2 1.3-3.6 2.4 1.6 4.7 4.6 4.7 8.4 0 3.2-2.4 5.6-6 5.6z"/><path d="M12 21c-1.5 0-2.5-1-2.5-2.4 0-1.6 1.5-2.4 2.5-4 1 1.6 2.5 2.4 2.5 4 0 1.4-1 2.4-2.5 2.4z"/>`,
-  altar: `<path d="M4 20.5h16M6 20.5v-3h12v3M8 17.5V12h8v5.5"/><path d="M12 9.5c-1-1-1-2.2 0-3.5 1 1.3 1 2.5 0 3.5z"/><path d="M12 9.5v2.5"/>`, // [Wesen]
-  kollegium: `<path d="M8.5 20.5V9.5h7v11"/><path d="M7.5 9.5L12 3.5l4.5 6"/><path d="M11 20.5v-3h2v3M11.2 12.5h1.6"/><path d="M4 16c1.5-.8 3-.8 4.5 0M15.5 17.5c1.5-.8 3-.8 4.5 0"/>`, // [Gilden] tower in the mist
+  altar: `<path d="M4 20.5h16M6 20.5v-3h12v3M8 17.5V12h8v5.5"/><path d="M12 9.5c-1-1-1-2.2 0-3.5 1 1.3 1 2.5 0 3.5z"/><path d="M12 9.5v2.5"/>`, // [Being]
+  kollegium: `<path d="M8.5 20.5V9.5h7v11"/><path d="M7.5 9.5L12 3.5l4.5 6"/><path d="M11 20.5v-3h2v3M11.2 12.5h1.6"/><path d="M4 16c1.5-.8 3-.8 4.5 0M15.5 17.5c1.5-.8 3-.8 4.5 0"/>`, // [Guilds] tower in the mist
   baustelle: `<path d="M6 20.5V3.5l13 3"/><path d="M6 6.5l13 0M6 10l4-3.5M6 13.5l4-7M6 17l4-10.5"/><path d="M17 6.5v4.5M15.5 11h3v2.5h-3z"/><path d="M3.5 20.5h17"/>`,
   brickworks: `<path d="M3.5 7.5h8v4h-8zM12.5 7.5h8v4h-8zM8 12.5h8v4H8zM3.5 12.5H7v4H3.5zM17 12.5h3.5v4H17zM3.5 17.5h8v3h-8zM12.5 17.5h8v3h-8z"/>`,
   limekiln: `<path d="M7 20.5l1-11h8l1 11z"/><path d="M6 9.5h12"/><path d="M10.5 20.5v-3a1.5 1.5 0 0 1 3 0v3"/><path d="M10 7c-.8-1.2.4-2-.2-3.5M14 7c-.8-1.2.4-2-.2-3.5"/>`,

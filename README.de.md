@@ -8,7 +8,7 @@
 
 Alles läuft lokal, eine Cloud-API ist nicht nötig.
 
-> Oberfläche und Texte im Spiel sind deutsch. Die Kommentare im Code sind überwiegend englisch, die Entwurfsnotizen in `docs/` deutsch.
+> Oberfläche und Texte im Spiel gibt es auf **Englisch** (Standard) und **Deutsch**. Die Sprache wird einmal beim Anlegen einer Welt gewählt und lässt sich danach nicht mehr ändern (siehe [Sprache](#sprache)). Code-Kommentare, Logs und die Entwurfsnotizen in `docs/` sind englisch.
 
 ---
 
@@ -22,12 +22,13 @@ Alles läuft lokal, eine Cloud-API ist nicht nötig.
 6. [Installation](#installation)
 7. [Betrieb mit KI-Modellen](#betrieb-mit-ki-modellen)
 8. [Einstellungen](#einstellungen)
-9. [Daten, Spielstände und Sicherungen](#daten-spielstände-und-sicherungen)
-10. [Aufbau des Codes](#aufbau-des-codes)
-11. [Entwicklung und Tests](#entwicklung-und-tests)
-12. [Destillation des Dialogmodells](#destillation-des-dialogmodells)
-13. [Sicherheit](#sicherheit)
-14. [Lizenz und Danksagungen](#lizenz-und-danksagungen)
+9. [Sprache](#sprache)
+10. [Daten, Spielstände und Sicherungen](#daten-spielstände-und-sicherungen)
+11. [Aufbau des Codes](#aufbau-des-codes)
+12. [Entwicklung und Tests](#entwicklung-und-tests)
+13. [Destillation des Dialogmodells](#destillation-des-dialogmodells)
+14. [Sicherheit](#sicherheit)
+15. [Lizenz und Danksagungen](#lizenz-und-danksagungen)
 
 ---
 
@@ -208,6 +209,7 @@ Hardware: Wir entwickeln auf einer NVIDIA DGX Spark (GB10, 128 GB gemeinsamer Sp
 |---|---|---|
 | `--port N` | `8420` | Port für HTTP und WebSocket |
 | `--data VERZ` | `data/` im Repository | Datenverzeichnis: Spielstand, Berichte, Passwort |
+| `--lang en\|de`, `THECITY_LANG` | `en` | Sprache einer **neuen** Welt; bei einem vorhandenen Spielstand wirkungslos, er behält seine Sprache (siehe [Sprache](#sprache)) |
 | `--no-ai`, `THECITY_AI=0` | KI an | nur Regeln und Vorlagen |
 | `LLM_URL` | `http://localhost:8000/v1` | Textmodell (OpenAI-API) |
 | `LLM_MODEL` | `gemma-4-26b` | Modellname für `LLM_URL` |
@@ -220,6 +222,17 @@ Hardware: Wir entwickeln auf einer NVIDIA DGX Spark (GB10, 128 GB gemeinsamer Sp
 | `data/discord.json` | – | `{"channel": "…", "mention": "…"}` für die Discord-Skripte |
 
 Die meisten Stellschrauben für das Spielgleichgewicht stehen als benannte Konstanten am Anfang der Module, etwa `GELD` und `KONSUM` in `server/geld.ts`, der Wissensbaum in `server/wissensbaum.ts` und `HOF` in `server/entwicklung.ts`. Erklärt werden sie in `docs/`.
+
+---
+
+## Sprache
+
+TheCity spricht Englisch und Deutsch. Alles, was Bewohner sagen, Chronik, Zeitung, Berichte, Namen, KI-Prompts und die ganze Oberfläche gibt es in beiden Sprachen.
+
+- Die Sprache wird **einmal beim Anlegen einer Welt** gewählt: `--lang de` oder `THECITY_LANG=de` (Standard `en`). Sie steht in `data/world.json` und lässt sich nicht mehr ändern; ein abweichendes `--lang` bei vorhandenem Spielstand wird mit einer Warnung ignoriert. Spielstände aus der Zeit vor der Mehrsprachigkeit sind deutsch.
+- Für eine Welt in einer anderen Sprache: `--fresh` (oder ein neues `--data`-Verzeichnis). Bei Docker Compose `THECITY_LANG` vor dem ersten Start in `.env` setzen oder das Datenvolume löschen.
+- `GET /health` nennt die Sprache der laufenden Welt; der Server gibt sie an die Seite weiter, im Browser ist nichts einzustellen.
+- Code-Kommentare und Log-Zeilen sind nur englisch und werden nie übersetzt.
 
 ---
 

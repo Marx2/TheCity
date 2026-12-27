@@ -1,11 +1,11 @@
-// [Optik2] Civic style of the Dorfrat's buildings (Großprojekte) and their marks:
+// [Visuals2] Civic style of the village council's buildings (major projects) and their marks:
 //   • a recognisable look shared by all council buildings: light dressed stone, red painted corner quoins and cornice
 //     bands, ochre window surrounds with keystones, red shutters and doors, dark blue-grey slate hip roofs with red
 //     eaves boards and gilded finials – clearly different from the half-timbered houses with red tile roofs;
-//   • marks: a painted name board over the door, the coat of arms of the village (Dorfwappen), waving flags and long
+//   • marks: a painted name board over the door, the coat of arms of the village, waving flags and long
 //     facade banners, bells in a bell-cote.
-// Dorfwappen (own invention): in Rot ein silberner Wellenbalken (der Bach), darüber eine goldene Ähre, darunter ein
-// goldenes Mühlrad. Village colours: red and gold.
+// Village coat of arms (own invention): on a red field a silver wavy bar (the stream), above it a golden ear of grain, below it a
+// golden mill wheel. Village colours: red and gold.
 // Text, coat of arms and flags come from ONE canvas atlas; per building they are merged into at most two extra meshes
 // (signs; waving flags with a tiny vertex shader), so a council building costs ~2 more draw calls.
 import * as THREE from "three";
@@ -13,6 +13,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { ConvexGeometry } from "three/examples/jsm/geometries/ConvexGeometry.js";
 import { Kit, box, cyl, lathe, sphere, uvScale, type MatKey } from "./kit.ts";
 import { boxFaces, doorway, windowAt, type Faces, type WallStyle } from "./parts.ts";
+import { T } from "../../text/three.ts";
 
 export const CIV = {
   stone: 0xf0e8d6, wall: 0xf4eee0, stone2: 0xdcd0b8, plinth: 0xa89c88, red: 0xa83a2c, redDark: 0x7e2a20, ochre: 0xd29a32,
@@ -25,7 +26,7 @@ const A = 1024;
 export const SIGN_SLOT: Record<string, number> = {
   schulhaus: 0, kornhaus: 1, gerberei: 2, wassermuehle: 3, badehaus: 4, buecherei: 5, spital: 6, rathaus: 7, marktplatz: 8, steinbruecke: 9,
 };
-const SIGN_TEXT = ["Schulhaus", "Kornspeicher", "Gerberei", "Wassermühle", "Badehaus", "Bücherei", "Spital", "Rathaus", "Marktplatz", "Steinbrücke"];
+const SIGN_TEXT = T.signs;
 type Rect = [number, number, number, number]; // u0 v0 u1 v1
 const rect = (px: number, py: number, pw: number, ph: number): Rect => [px / A, 1 - (py + ph) / A, (px + pw) / A, 1 - py / A];
 export const R_SIGN = (slot: number) => rect((slot % 2) * 512 + 4, Math.floor(slot / 2) * 128 + 4, 504, 120);
@@ -313,7 +314,7 @@ export function civicDoor(kit: Kit, F: THREE.Matrix4, x = 0, w = 0.3, h = 0.5) {
   doorway(kit, F, x, { w, h, col: CIV.door, frame: CIV.stone2, frameKey: "ashlar", arch: true, steps: 2, lantern: false });
 }
 
-/** hip roof (Walmdach) as one solid; slate by default with red eaves boards and gilded finials. Returns ridge height. */
+/** hip roof (hip roof) as one solid; slate by default with red eaves boards and gilded finials. Returns ridge height. */
 export function hipRoof(kit: Kit, snow: Kit, o: { w: number; d: number; eaveY: number; pitch?: number; ov?: number; th?: number; cx?: number; cz?: number; key?: MatKey; color?: number; trim?: number | null; finials?: boolean; pyramid?: boolean }) {
   const ov = o.ov ?? 0.11, th = o.th ?? 0.06, cx = o.cx ?? 0, cz = o.cz ?? 0;
   const along = o.w >= o.d;
@@ -374,7 +375,7 @@ export function bell(kit: Kit, x: number, y: number, z: number, s = 1) {
   kit.add("metal", sphere(0.015 * s, 6, 5), { pos: [x, y - 0.13 * s, z], color: CIV.iron });
 }
 
-/** open bell-cote (Dachreiter) standing on a roof point: four posts, bell, small pyramid slate roof with finial */
+/** open bell-cote standing on a roof point: four posts, bell, small pyramid slate roof with finial */
 export function bellCote(kit: Kit, snow: Kit, x: number, y: number, z: number, s = 1) {
   const a = 0.13 * s, h = 0.26 * s;
   kit.add("ashlar", box(a * 2 + 0.04, 0.08 * s, a * 2 + 0.04, 0.01), { pos: [x, y + 0.04 * s, z], color: CIV.stone });

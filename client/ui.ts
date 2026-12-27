@@ -5,6 +5,7 @@ import { cam, clampCam } from "./renderer.ts";
 import { EMO_COLOR } from "./sprites.ts";
 import { S } from "./state.ts";
 import { T, pad2 } from "./util.ts";
+import { T as TX } from "./text/ui.ts";
 
 const $ = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -20,7 +21,7 @@ export function initUI() {
   for (const [v, l] of SPEEDS) {
     const b = document.createElement("button");
     b.textContent = l; b.dataset.speed = String(v);
-    b.title = v === 0 ? "Pause" : `Geschwindigkeit ${l}`;
+    b.title = v === 0 ? TX.legacy.speedPause : TX.legacy.speedTitle(l);
     b.onclick = () => send({ type: "setSpeed", speed: v });
     sp.appendChild(b);
   }
@@ -92,23 +93,22 @@ export function select(id: string | null, center = false) {
 export function updateTopbar() {
   const t = S.time, s = S.stats;
   if (t) {
-    $("date").textContent = `Jahr ${t.year}, Tag ${t.day} · ${SEASON[t.season]} · ${pad2(Math.floor(t.minute / 60))}:${pad2(Math.floor(t.minute % 60))}`;
+    $("date").textContent = TX.legacy.date(t.year, t.day, SEASON[t.season], `${pad2(Math.floor(t.minute / 60))}:${pad2(Math.floor(t.minute % 60))}`);
     for (const b of $("speed").querySelectorAll("button")) b.classList.toggle("on", Number((b as HTMLElement).dataset.speed) === t.speed);
   }
   if (s) {
     $("stats").innerHTML = [
-      chip("Einwohner", String(s.population), "👥"),
-      chip("Stimmung", moodWord(s.avgMood), "", moodColor(s.avgMood)),
-      chip("Vorräte", String(Math.round(s.food)), ""),
-      chip("Münzen", String(Math.round(s.wealth)), ""),
-      chip("Vielfalt", `${Math.round(s.diversity * 100)}%`, ""),
-      chip("Wissen", String(s.knowledge), ""),
+      chip(TX.legacy.chip.population, String(s.population), "👥"),
+      chip(TX.legacy.chip.mood, TX.mood(s.avgMood), "", moodColor(s.avgMood)),
+      chip(TX.legacy.chip.stores, String(Math.round(s.food)), ""),
+      chip(TX.legacy.chip.coins, String(Math.round(s.wealth)), ""),
+      chip(TX.legacy.chip.diversity, `${Math.round(s.diversity * 100)}%`, ""),
+      chip(TX.legacy.chip.knowledge, String(s.knowledge), ""),
     ].join("");
   }
 }
 const chip = (k: string, v: string, _i: string, col?: string) =>
   `<span class="chip"><span class="k">${k}</span><span class="v"${col ? ` style="color:${col}"` : ""}>${esc(v)}</span></span>`;
-const moodWord = (m: number) => (m > 0.4 ? "heiter" : m > 0.1 ? "zufrieden" : m > -0.15 ? "gemischt" : m > -0.45 ? "gedrückt" : "verzweifelt");
 const moodColor = (m: number) => (m > 0.1 ? "#a8e08a" : m > -0.15 ? "#f0e0a0" : "#f09080");
 
 // ---------------------------------------------------------------- agent panel
@@ -135,45 +135,45 @@ export function updatePanel(force = false) {
   const { info, st } = a;
   const age = S.detail?.id === id ? S.detail.age : (S.time?.year ?? 0) - info.birthYear;
   $("pName").textContent = info.name;
-  $("pSub").textContent = `${job(info.job, info.sex)} · ${age} Jahre${st.inside ? ` · in ${S.buildingById.get(st.inside)?.name ?? "einem Gebäude"}` : ""}`;
+  $("pSub").textContent = TX.sub(job(info.job, info.sex), age, !!st.inside, st.inside ? S.buildingById.get(st.inside)?.name : undefined);
   $("pSwatch").style.background = info.look.shirt;
   const pretend = st.emotion !== st.shown;
   $("pNow").innerHTML = `
-    <div class="intent">„${esc(st.intent)}“</div>
-    <div class="row"><span class="tag">${ACTIVITY[st.activity]}</span>${st.carrying ? `<span class="tag">trägt ${CARRY[st.carrying]}</span>` : ""}</div>
+    <div class="intent">${TX.quote(esc(st.intent))}</div>
+    <div class="row"><span class="tag">${ACTIVITY[st.activity]}</span>${st.carrying ? `<span class="tag">${TX.carrying(CARRY[st.carrying])}</span>` : ""}</div>
     <div class="emo">
-      <span class="emoDot" style="background:${EMO_COLOR[st.emotion]}"></span>fühlt <b>${EMOTION[st.emotion]}</b>
-      <span class="emoDot" style="background:${EMO_COLOR[st.shown]};margin-left:10px"></span>zeigt <b>${EMOTION[st.shown]}</b>
-      ${pretend ? `<span class="pretend">verstellt sich</span>` : ""}
+      <span class="emoDot" style="background:${EMO_COLOR[st.emotion]}"></span>${TX.legacy.feels} <b>${EMOTION[st.emotion]}</b>
+      <span class="emoDot" style="background:${EMO_COLOR[st.shown]};margin-left:10px"></span>${TX.legacy.shows} <b>${EMOTION[st.shown]}</b>
+      ${pretend ? `<span class="pretend">${TX.pretend}</span>` : ""}
     </div>
-    ${bar("Intensität", st.intensity, EMO_COLOR[st.emotion])}
-    ${biBar("Stimmung", st.mood, st.mood.toFixed(2))}
-    ${st.say ? `<div class="say">„${esc(st.say.text)}“${st.say.to && S.infos.get(st.say.to) ? ` <span class="to">→ <a data-agent="${st.say.to}">${esc(S.infos.get(st.say.to)!.name)}</a></span>` : ""}</div>` : ""}
+    ${bar(TX.need.intensity, st.intensity, EMO_COLOR[st.emotion])}
+    ${biBar(TX.need.mood, st.mood, st.mood.toFixed(2))}
+    ${st.say ? `<div class="say">${TX.quote(esc(st.say.text))}${st.say.to && S.infos.get(st.say.to) ? ` <span class="to">→ <a data-agent="${st.say.to}">${esc(S.infos.get(st.say.to)!.name)}</a></span>` : ""}</div>` : ""}
   `;
   $("pNeeds").innerHTML =
-    bar("Hunger", st.needs.hunger, "#e0a050") +
-    bar("Energie", st.needs.energy, "#7ac0e0") +
-    bar("Einsamkeit", st.needs.social, "#d090d0") +
-    bar("Langeweile", st.needs.curiosity, "#60d0c8") +
-    bar("Gewissen", st.needs.faith, "#c0b0f0", "moralische Unruhe");
+    bar(TX.need.hunger, st.needs.hunger, "#e0a050") +
+    bar(TX.need.energy, st.needs.energy, "#7ac0e0") +
+    bar(TX.need.loneliness, st.needs.social, "#d090d0") +
+    bar(TX.legacy.bored, st.needs.curiosity, "#60d0c8") +
+    bar(TX.need.conscience, st.needs.faith, "#c0b0f0", TX.need.conscienceTip);
   if (force || !$("pTemp").innerHTML) {
     const t = info.temperament;
     $("pTemp").innerHTML =
-      bar("Neugier", t.curiosity, "#60d0c8") +
-      bar("Ängstlichkeit", t.anxiety, "#a080d0") +
-      bar("Geselligkeit", t.sociability, "#f0a0c0") +
-      bar("Sturheit", t.stubbornness, "#c09060") +
-      bar("Gewissen", info.conscience, "#e8e0b0", "Stärke des Gewissens");
+      bar(TX.temp.curiosity, t.curiosity, "#60d0c8") +
+      bar(TX.temp.anxiety, t.anxiety, "#a080d0") +
+      bar(TX.temp.sociability, t.sociability, "#f0a0c0") +
+      bar(TX.temp.stubbornness, t.stubbornness, "#c09060") +
+      bar(TX.temp.conscience, info.conscience, "#e8e0b0", TX.temp.conscienceTip);
   }
 }
 
 export function updateDetail() {
   const d = S.detail;
   if (!d || d.id !== S.selected) return;
-  $("pMem").innerHTML = d.memories.length ? d.memories.slice(0, 12).map((m) => `<li>${esc(m)}</li>`).join("") : `<li class="dim">keine Erinnerungen</li>`;
+  $("pMem").innerHTML = d.memories.length ? d.memories.slice(0, 12).map((m) => `<li>${esc(m)}</li>`).join("") : `<li class="dim">${TX.noMemories}</li>`;
   $("pRel").innerHTML = d.relationships.length
     ? d.relationships.slice(0, 10).map((r) => `<li><a data-agent="${r.id}">${esc(r.name)}</a> <span class="dim">${esc(r.label)}</span>${biBar("", r.affinity, r.affinity.toFixed(2))}</li>`).join("")
-    : `<li class="dim">niemand</li>`;
+    : `<li class="dim">${TX.nobody}</li>`;
   $("pBel").innerHTML = d.beliefs.length ? d.beliefs.map((b) => biBar(esc(b.topic), b.value, b.value.toFixed(2))).join("") : `<div class="dim">—</div>`;
 }
 
@@ -190,23 +190,23 @@ export function addChronicle(e: ChronicleEntry) {
   first?.classList.add("new");
   while (ul.children.length > 200) ul.lastElementChild!.remove();
   $("chronCount").textContent = String(S.chronicle.length);
-  if (/unwetter|sturm|gewitter|regen/i.test(e.text)) S.rainUntil = performance.now() + 60000;
+  if (TX.storm2d.test(e.text)) S.rainUntil = performance.now() + 60000;
 }
 function chronItem(e: ChronicleEntry) {
   const first = e.agentIds.find((id) => S.infos.has(id));
-  return `<li${first ? ` data-agent="${first}"` : ""}><span class="ck" style="background:${KIND_COLOR[e.kind]}" title="${KIND_LABEL[e.kind]}"></span><span class="cd">J${e.year} T${e.day}</span> ${esc(e.text)}</li>`;
+  return `<li${first ? ` data-agent="${first}"` : ""}><span class="ck" style="background:${KIND_COLOR[e.kind]}" title="${KIND_LABEL[e.kind]}"></span><span class="cd">${TX.chronDate2d(e.year, e.day)}</span> ${esc(e.text)}</li>`;
 }
 
 // ---------------------------------------------------------------- dashboard
 const SERIES: { key: keyof Stats; label: string; col: string; fmt: (v: number) => string; range?: [number, number] }[] = [
-  { key: "population", label: "Einwohner", col: "#f0e0a0", fmt: (v) => String(Math.round(v)) },
-  { key: "avgMood", label: "Stimmung", col: "#a8e08a", fmt: (v) => v.toFixed(2), range: [-1, 1] },
-  { key: "avgFaith", label: "Gewissensunruhe", col: "#c0b0f0", fmt: (v) => `${Math.round(v * 100)}%`, range: [0, 1] },
-  { key: "food", label: "Vorräte", col: "#e0a050", fmt: (v) => String(Math.round(v)) },
-  { key: "wealth", label: "Münzen", col: "#f0c838", fmt: (v) => String(Math.round(v)) },
-  { key: "diversity", label: "Vielfalt der Meinungen", col: "#60d0c8", fmt: (v) => `${Math.round(v * 100)}%`, range: [0, 1] },
-  { key: "knowledge", label: "Entdeckte Naturgesetze", col: "#80c0ff", fmt: (v) => String(Math.round(v)) },
-  { key: "deaths", label: "Todesfälle (gesamt)", col: "#a0a0b8", fmt: (v) => String(Math.round(v)) },
+  { key: "population", label: TX.series.population, col: "#f0e0a0", fmt: (v) => String(Math.round(v)) },
+  { key: "avgMood", label: TX.series.avgMood, col: "#a8e08a", fmt: (v) => v.toFixed(2), range: [-1, 1] },
+  { key: "avgFaith", label: TX.series.avgFaith, col: "#c0b0f0", fmt: (v) => `${Math.round(v * 100)}%`, range: [0, 1] },
+  { key: "food", label: TX.series.food, col: "#e0a050", fmt: (v) => String(Math.round(v)) },
+  { key: "wealth", label: TX.series.wealth, col: "#f0c838", fmt: (v) => String(Math.round(v)) },
+  { key: "diversity", label: TX.series.diversity, col: "#60d0c8", fmt: (v) => `${Math.round(v * 100)}%`, range: [0, 1] },
+  { key: "knowledge", label: TX.legacy.series.knowledge, col: "#80c0ff", fmt: (v) => String(Math.round(v)) },
+  { key: "deaths", label: TX.series.deaths, col: "#a0a0b8", fmt: (v) => String(Math.round(v)) },
 ];
 
 export function initDashboard() {
@@ -238,7 +238,7 @@ export function drawDashboard() {
     x.fillStyle = s.col + "22"; x.fill();
   }
   const s = S.stats;
-  if (s) $("dashFoot").textContent = `Geburten: ${s.births} · Todesfälle: ${s.deaths} · Verlauf: ${h.length} Messpunkte`;
+  if (s) $("dashFoot").textContent = TX.legacy.dashFoot(s.births, s.deaths, h.length);
 }
 
 // ---------------------------------------------------------------- minimap

@@ -1,18 +1,19 @@
-// [Wirtschaft] client side of server/economy.ts: "Lager & Wirtschaft" box in the Übersicht
+// [Economy] client side of server/economy.ts: "Stores & economy" box in the overview
 // (stock per good, production / consumption yesterday, shortages, fields, labour market).
 import type { EconomyView } from "../shared/protocol.ts";
 import { job as jobName } from "./labels.ts";
+import { T } from "./text/economy.ts";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-const GROUPS: [string, [string, string][]][] = [
-  ["Nahrung", [["korn", "Korn"], ["mehl", "Mehl"], ["brot", "Brot"], ["fleisch", "Fleisch"], ["fisch", "Fisch"], ["gemuese", "Gemüse"], ["kaese", "Käse"]]],
-  ["Baustoffe", [["holz", "Holz"], ["bretter", "Bretter"], ["stein", "Stein"], ["lehm", "Lehm"], ["sand", "Sand"], ["ziegel", "Ziegel"], ["kalk", "Kalk"], ["glas", "Glas"]]],
-  ["Tuch", [["wolle", "Wolle"], ["flachs", "Flachs"], ["tuch", "Tuch"]]],
-  ["Schmiede", [["holzkohle", "Holzkohle"], ["erz", "Erz"], ["eisen", "Eisen"], ["werkzeug", "Werkzeug"], ["naegel", "Nägel"], ["spiesse", "Spieße"]]],
+const GROUPS: [string, string[]][] = [
+  ["food", ["korn", "mehl", "brot", "fleisch", "fisch", "gemuese", "kaese"]],
+  ["building", ["holz", "bretter", "stein", "lehm", "sand", "ziegel", "kalk", "glas"]],
+  ["cloth", ["wolle", "flachs", "tuch"]],
+  ["smithy", ["holzkohle", "erz", "eisen", "werkzeug", "naegel", "spiesse"]],
 ];
-const FIELD: [string, string, string][] = [
-  ["b", "brach", "#9a9468"], ["p", "gepflügt", "#6a4a2e"], ["s", "gesät", "#a6d870"], ["g", "grün", "#7cb848"], ["h", "hoch", "#b4c456"],
-  ["r", "reif", "#f0cf6a"], ["v", "Gemüse reif", "#4f8a3a"], ["f", "fault", "#8a7448"], ["x", "Stoppeln", "#d8c890"], ["w", "Brache", "#8aaa5a"],
+const FIELD: [string, string][] = [
+  ["b", "#9a9468"], ["p", "#6a4a2e"], ["s", "#a6d870"], ["g", "#7cb848"], ["h", "#b4c456"],
+  ["r", "#f0cf6a"], ["v", "#4f8a3a"], ["f", "#8a7448"], ["x", "#d8c890"], ["w", "#8aaa5a"],
 ];
 
 export function drawEconomy(dash: HTMLElement, v: EconomyView | undefined) {
@@ -28,32 +29,33 @@ export function drawEconomy(dash: HTMLElement, v: EconomyView | undefined) {
     const p = v.prod[k] ?? 0, c = v.cons[k] ?? 0;
     if (!p && !c) return "";
     const d = p - c;
-    return ` <span class="${d >= 0 ? "ep" : "em"}" title="gestern: +${p} erzeugt, −${c} verbraucht">${d >= 0 ? "+" : "−"}${Math.abs(d)}</span>`;
+    return ` <span class="${d >= 0 ? "ep" : "em"}" title="${T.deltaTip(p, c)}">${d >= 0 ? "+" : "−"}${Math.abs(d)}</span>`;
   };
-  const groups = GROUPS.map(([title, gs]) => {
-    const items = gs.filter(([k]) => (v.stock[k] ?? 0) > 0 || v.prod[k] || v.cons[k]);
+  const groups = GROUPS.map(([gk, gs]) => {
+    const title = T.groups[gk];
+    const items = gs.filter((k) => (v.stock[k] ?? 0) > 0 || v.prod[k] || v.cons[k]);
     if (!items.length) return "";
-    return `<div class="erow"><span class="k">${title}</span><span class="dproj">${items.map(([k, n]) => `<span class="tag"><b>${v.stock[k] ?? 0}</b> ${n}${delta(k)}</span>`).join(" ")}</span></div>`;
+    return `<div class="erow"><span class="k">${title}</span><span class="dproj">${items.map((k) => `<span class="tag"><b>${v.stock[k] ?? 0}</b> ${T.goods[k]}${delta(k)}</span>`).join(" ")}</span></div>`;
   }).join("");
   const total = Object.values(v.fieldSum).reduce((a, b) => a + b, 0) || 1;
-  const bar = FIELD.filter(([c]) => v.fieldSum[c]).map(([c, n, col]) => `<span style="width:${(v.fieldSum[c]! / total) * 100}%;background:${col}" title="${n}: ${v.fieldSum[c]} Felder"></span>`).join("");
-  const legend = FIELD.filter(([c]) => v.fieldSum[c]).map(([c, n, col]) => `<span class="eleg"><i style="background:${col}"></i>${n} ${v.fieldSum[c]}</span>`).join(" ");
+  const bar = FIELD.filter(([c]) => v.fieldSum[c]).map(([c, col]) => `<span style="width:${(v.fieldSum[c]! / total) * 100}%;background:${col}" title="${T.fieldTip(T.field[c]!, v.fieldSum[c]!)}"></span>`).join("");
+  const legend = FIELD.filter(([c]) => v.fieldSum[c]).map(([c, col]) => `<span class="eleg"><i style="background:${col}"></i>${T.fieldLeg(T.field[c]!, v.fieldSum[c]!)}</span>`).join(" ");
   const jobs = v.jobs.filter((j) => j.have || j.want).map((j) => {
     const cls = j.have < j.want ? "em" : j.have > j.want * 1.25 + 1 && j.job !== "farmer" ? "eo" : "";
-    return `<span class="tag ${cls}" title="${j.have} arbeiten, gebraucht etwa ${j.want}">${esc(jobName(j.job, "m"))} <b>${j.have}</b>/${j.want}</span>`;
+    return `<span class="tag ${cls}" title="${T.jobTip(j.have, j.want)}">${esc(jobName(j.job, "m"))} <b>${j.have}</b>/${j.want}</span>`;
   }).join(" ");
   const h = v.harvest;
-  box.innerHTML = `<div class="dd">Lager &amp; Wirtschaft <span class="dim">(Vorrat · gestern ± · Bedarf)</span></div>` +
-    `<div class="dgrid"><span class="k">Nahrung</span><span>${v.foodPerHead} Rationen je Kopf · reicht ≈ ${v.reserveDays} Tage</span>` +
-    (h ? `<span class="k">Ernte ${h.year}</span><span>${h.korn} Korn · ${h.gemuese} Gemüse${h.lost ? ` · ${h.lost} verdorben` : ""}${v.weather ? ` · Wetter ${Math.round(v.weather * 100)} %` : ""}</span>` : "") +
+  box.innerHTML = `<div class="dd">${T.head} <span class="dim">${T.headNote}</span></div>` +
+    `<div class="dgrid"><span class="k">${T.food}</span><span>${T.foodLine(v.foodPerHead, v.reserveDays)}</span>` +
+    (h ? `<span class="k">${T.harvest(h.year)}</span><span>${T.harvestLine(h.korn, h.gemuese, h.lost, v.weather ? Math.round(v.weather * 100) : undefined)}</span>` : "") +
     `</div>` + groups +
-    `<div class="erow"><span class="k">Äcker</span><span><span class="ebar">${bar}</span><span class="elegs">${legend}</span></span></div>` +
-    `<div class="erow"><span class="k">Arbeit</span><span class="dproj">${jobs}</span></div>` +
-    (v.workshops?.some((w) => w.state !== "–") ? `<div class="erow"><span class="k">Werkstätten</span><span>${v.workshops.filter((w) => w.state !== "–").map((w) => `${esc(w.name)}: ${esc(w.state)}`).join(" · ")}</span></div>` : "") +
-    (v.short.length ? `<div class="erow"><span class="k">Mangel</span><span class="em">${v.short.map(esc).join(" · ")}</span></div>` : "");
+    `<div class="erow"><span class="k">${T.fields}</span><span><span class="ebar">${bar}</span><span class="elegs">${legend}</span></span></div>` +
+    `<div class="erow"><span class="k">${T.labour}</span><span class="dproj">${jobs}</span></div>` +
+    (v.workshops?.some((w) => w.state !== "–") ? `<div class="erow"><span class="k">${T.workshops}</span><span>${v.workshops.filter((w) => w.state !== "–").map((w) => `${esc(w.name)}: ${esc(w.state)}`).join(" · ")}</span></div>` : "") +
+    (v.short.length ? `<div class="erow"><span class="k">${T.shortage}</span><span class="em">${v.short.map(esc).join(" · ")}</span></div>` : "");
 }
 
-/** minimap: round marks for the workshops (Ziegelei red with a brick, Kalkbrennerei white, Glashütte blue-green) */
+/** minimap: round marks for the workshops (brickworks red with a brick, lime kiln white, glassworks blue-green) */
 export function drawWorkshopMarks(x: CanvasRenderingContext2D, sx: number, sy: number, buildings: { kind: string; x: number; y: number; w: number; h: number }[]) {
   for (const b of buildings) {
     const col = b.kind === "brickworks" ? "#a4553a" : b.kind === "limekiln" ? "#d8d4c8" : b.kind === "glassworks" ? "#3a7a8a" : "";

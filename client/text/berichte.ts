@@ -1,0 +1,55 @@
+import { tx } from "../../shared/i18n.ts";
+import type { Bericht } from "../../shared/protocol.ts";
+
+const en = {
+  btnTitle: "Annual reports: what is new in the village",
+  btnLabel: "Reports",
+  barTitle: "Annual reports · What is new in the village",
+  mdTitle: "Open the report as Markdown (for Discord)", md: "Markdown",
+  closeTitle: "Close (Esc)",
+  retrospective: "Retrospective",
+  stocktaking: " · Stocktaking",
+  /** tag word shown on an item (wire values neu | weg | plus | minus) */
+  tag: { neu: "new", weg: "gone", plus: "▲", minus: "▼" } as Record<string, string>,
+  empty: "There is no report yet. One appears at the end of every village year.",
+  gStatus: {
+    ausstehend: "The conversations are still being evaluated …",
+    aus: "Without AI there is no evaluation of the conversations – only the keyword count.",
+    keine: "No or too few conversation logs from this period.",
+    fehler: "The AI evaluation failed.",
+    ki: "Nothing new in the talk.",
+  } as Record<Bericht["gerede"]["status"], string>,
+  inConv: (n: number) => `in ${n} conversation${n === 1 ? "" : "s"}`,
+  keywords: (dialogues: number) => `<b>Keywords</b> <i>(conversations mentioning them, out of ${dialogues})</i>:`,
+  liveFoot: `Live report, regenerated from the simulation every time it is opened · <a href="/reports/wesen.md" target="_blank">as text</a>`,
+  talkTitle: "What the village is talking about",
+  talkSub: "Only talk – these things do not (yet) exist in the simulation. They come from the conversations written by the AI.",
+  foot: (introAi: boolean, kiTalk: boolean, id: string) =>
+    `Generated from the simulation${introAi ? " · Introduction and evaluation of the talk with Nemotron" : kiTalk ? " · Evaluation of the talk with Nemotron" : ""} · File: data/reports/${id}.md`,
+};
+const de: typeof en = {
+  btnTitle: "Jahresberichte: was es im Dorf Neues gibt",
+  btnLabel: "Berichte",
+  barTitle: "Jahresberichte · Neuerungen im Dorf",
+  mdTitle: "Bericht als Markdown öffnen (für Discord)", md: "Markdown",
+  closeTitle: "Schließen (Esc)",
+  retrospective: "Rückblick",
+  stocktaking: " · Bestandsaufnahme",
+  tag: { neu: "neu", weg: "weg", plus: "▲", minus: "▼" },
+  empty: "Noch gibt es keinen Bericht. Am Ende jedes Dorfjahres erscheint einer.",
+  gStatus: {
+    ausstehend: "Die Auswertung der Gespräche läuft noch …",
+    aus: "Ohne KI keine Auswertung der Gespräche – nur die Stichwortzählung.",
+    keine: "Keine oder zu wenige Gesprächsprotokolle aus diesem Zeitraum.",
+    fehler: "Die KI-Auswertung ist fehlgeschlagen.",
+    ki: "Nichts Neues im Gerede.",
+  },
+  inConv: (n) => `in ${n} Gespräch${n === 1 ? "" : "en"}`,
+  keywords: (dialogues) => `<b>Stichworte</b> <i>(Gespräche mit Erwähnung, von ${dialogues})</i>:`,
+  liveFoot: `Laufender Bericht, bei jedem Öffnen neu aus der Simulation erstellt · <a href="/reports/wesen.md" target="_blank">als Text</a>`,
+  talkTitle: "Worüber das Dorf spricht",
+  talkSub: "Nur im Gerede – diese Dinge gibt es in der Simulation (noch) nicht. Sie stammen aus den von der KI geschriebenen Gesprächen.",
+  foot: (introAi, kiTalk, id) =>
+    `Aus der Simulation erstellt${introAi ? " · Einleitung und Gerede-Auswertung mit Nemotron" : kiTalk ? " · Gerede-Auswertung mit Nemotron" : ""} · Datei: data/reports/${id}.md`,
+};
+export const T = tx({ en, de });

@@ -8,7 +8,7 @@ export interface LlmOpts { url: string; model: string; apiKey?: string }
 
 const MAX_CONCURRENT = 3;
 
-// [LLM-Erfassung] every request + answer is appended to data/llm-capture.jsonl (purpose, prompts, params,
+// [LLM capture] every request + answer is appended to data/llm-capture.jsonl (purpose, prompts, params,
 // answer, tokens, latency): usage analysis and a possible distillation dataset. Off when the file grows past 1 GB.
 import { appendFile, stat } from "node:fs/promises";
 export const CAPTURE = { file: "", maxBytes: 1024 ** 3, off: false };
@@ -24,7 +24,7 @@ let capChecked = 0;
 async function capture(rec: object) {
   if (!CAPTURE.file || CAPTURE.off) return;
   try {
-    if (Date.now() - capChecked > 600_000) { capChecked = Date.now(); const z = await stat(CAPTURE.file).catch(() => null); if (z && z.size > CAPTURE.maxBytes) { CAPTURE.off = true; console.log("[ai] LLM-Erfassung gestoppt (Datei > 1 GB)"); return; } }
+    if (Date.now() - capChecked > 600_000) { capChecked = Date.now(); const z = await stat(CAPTURE.file).catch(() => null); if (z && z.size > CAPTURE.maxBytes) { CAPTURE.off = true; console.log("[ai] LLM capture stopped (file > 1 GB)"); return; } }
     await appendFile(CAPTURE.file, JSON.stringify(rec) + "\n");
   } catch { /* never break the sim for logging */ }
 }
@@ -52,7 +52,7 @@ export class Llm {
 
   private lastErrLog = 0;
   private async post(body: object, timeoutMs: number): Promise<any> {
-    const tag = callerTag(), tq = performance.now(); // [LLM-Erfassung]
+    const tag = callerTag(), tq = performance.now(); // [LLM capture]
     if (!this.available) { void capture({ ts: Date.now(), tag, status: "backoff" }); throw new Error("llm backoff"); }
     return this.slot(async () => {
       const t0 = performance.now();
@@ -72,13 +72,13 @@ export class Llm {
         const j = await res.json();
         this.fails = 0;
         this.stats.ms += performance.now() - t0;
-        void capture({ ts: Date.now(), tag, model: this.o.model, status: "ok", req: body, out: j.choices?.[0]?.message?.content ?? null, top: j.choices?.[0]?.logprobs?.content?.[0]?.top_logprobs?.slice(0, 8), usage: j.usage, finish: j.choices?.[0]?.finish_reason, ms: Math.round(performance.now() - t0), waitMs: Math.round(t0 - tq), timeoutMs }); // [LLM-Erfassung]
+        void capture({ ts: Date.now(), tag, model: this.o.model, status: "ok", req: body, out: j.choices?.[0]?.message?.content ?? null, top: j.choices?.[0]?.logprobs?.content?.[0]?.top_logprobs?.slice(0, 8), usage: j.usage, finish: j.choices?.[0]?.finish_reason, ms: Math.round(performance.now() - t0), waitMs: Math.round(t0 - tq), timeoutMs }); // [LLM capture]
         return j;
       } catch (e) {
         this.stats.errors++;
         this.fails++;
-        void capture({ ts: Date.now(), tag, status: String(e).includes("TimeoutError") || String(e).includes("timed out") ? "timeout" : "error", err: String(e).slice(0, 200), req: body, ms: Math.round(performance.now() - t0), waitMs: Math.round(t0 - tq), timeoutMs }); // [LLM-Erfassung]
-        if (Date.now() - this.lastErrLog > 60_000) { this.lastErrLog = Date.now(); console.error(`[ai] LLM-Fehler nach ${Math.round(performance.now() - t0)} ms: ${String(e).slice(0, 200)}`); }
+        void capture({ ts: Date.now(), tag, status: String(e).includes("TimeoutError") || String(e).includes("timed out") ? "timeout" : "error", err: String(e).slice(0, 200), req: body, ms: Math.round(performance.now() - t0), waitMs: Math.round(t0 - tq), timeoutMs }); // [LLM capture]
+        if (Date.now() - this.lastErrLog > 60_000) { this.lastErrLog = Date.now(); console.error(`[ai] LLM error after ${Math.round(performance.now() - t0)} ms: ${String(e).slice(0, 200)}`); }
         // back off: 5 s, 10 s, 20 s … max 5 min
         this.downUntil = Date.now() + Math.min(300_000, 5000 * 2 ** Math.min(6, this.fails - 1));
         throw e;

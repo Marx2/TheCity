@@ -2,6 +2,8 @@
 import type { Building, BuildingKind, Prop, Terrain, WorldMap } from "../shared/protocol.ts";
 import { Rng, clamp } from "./rng.ts";
 import { astar } from "./astar.ts";
+import { HOUSE_SURNAMES } from "./speech.ts";
+import { T } from "./text/world.ts";
 
 export const MAP_W = 64;
 export const MAP_H = 48;
@@ -11,7 +13,16 @@ export interface GeneratedWorld {
   map: WorldMap;
   buildings: Building[];
   bridgeRow: number;
+  /** family name per house building id, so nobody has to parse the localized building name */
+  families: Map<string, string>;
 }
+
+/** name of a house for a family ("Haus Berger" / "Berger House") */
+export const houseName = (family: string) => T.house(family);
+/** name of a newly built house for a family ("Neues Haus Berger" / "New Berger House") */
+export const newHouseName = (family: string) => T.newHouse(family);
+/** family name from a house building name, for old buildings that carry no family field */
+export const houseFamily = (name: string) => T.familyOf(name);
 
 /** smooth value noise, returns f(x,y) in 0..1 */
 function valueNoise(rng: Rng, w: number, h: number, scale: number) {
@@ -34,12 +45,9 @@ export function riverX(y: number) {
   return 45 + 3 * Math.sin(y / 6.5) + 1.5 * Math.sin(y / 2.9 + 1);
 }
 
-const HOUSE_NAMES = [
-  "Berger", "Huber", "Maier", "Schmid", "Wagner", "Bauer", "Fischer", "Weber", "Brandl", "Lechner",
-  "Moser", "Hofer", "Gruber", "Steiner", "Winkler", "Kofler", "Egger", "Pichler", "Riedl", "Holzer",
-  "Kern", "Lang",
-];
-export const SURNAMES = HOUSE_NAMES;
+export const SURNAMES = HOUSE_SURNAMES;
+// positions in HOUSE_SURNAMES of the families that give their name to a workplace
+const SUR = { bakery: 8, farmA: 12, farmB: 10, farmC: 16, smithy: 20 };
 
 export function generateWorld(seed = 1337): GeneratedWorld {
   const rng = new Rng(seed);
@@ -142,30 +150,33 @@ export function generateWorld(seed = 1337): GeneratedWorld {
     return null;
   }
 
-  place("well", "Dorfbrunnen", 1, 1, 26, 21, true);
-  place("market", "Marktstand", 3, 1, 23, 20, true);
-  const church = place("church", "Kirche St. Wendel", 4, 5, 25, 12);
-  place("graveyard", "Friedhof", 4, 3, church ? church.x + 6 : 32, church ? church.y + 1 : 12);
-  place("tavern", "Gasthaus Zum Krug", 4, 3, 33, 20);
-  place("school", "Dorfschule", 4, 3, 17, 15);
-  place("bakery", "Bäckerei Brandl", 3, 2, 20, 27);
-  place("smithy", "Schmiede Kern", 3, 2, 32, 27);
-  place("mill", "Mühle am Bach", 3, 3, Math.round(riverX(16)) - 5, 15);
-  place("woodcutter", "Holzfällerhütte", 3, 2, 12, 22);
+  place("well", T.well, 1, 1, 26, 21, true);
+  place("market", T.market, 3, 1, 23, 20, true);
+  const church = place("church", T.church, 4, 5, 25, 12);
+  place("graveyard", T.graveyard, 4, 3, church ? church.x + 6 : 32, church ? church.y + 1 : 12);
+  place("tavern", T.tavern, 4, 3, 33, 20);
+  place("school", T.school, 4, 3, 17, 15);
+  place("bakery", T.bakery(HOUSE_SURNAMES[SUR.bakery]!), 3, 2, 20, 27);
+  place("smithy", T.smithy(HOUSE_SURNAMES[SUR.smithy]!), 3, 2, 32, 27);
+  place("mill", T.mill, 3, 3, Math.round(riverX(16)) - 5, 15);
+  place("woodcutter", T.woodcutter, 3, 2, 12, 22);
   const farms = [
-    place("farm", "Hof Gruber", 3, 3, 14, 33),
-    place("farm", "Hof Moser", 3, 3, 33, 36),
-    place("farm", "Hof Egger", 3, 3, 54, 27),
+    place("farm", T.farm(HOUSE_SURNAMES[SUR.farmA]!), 3, 3, 14, 33),
+    place("farm", T.farm(HOUSE_SURNAMES[SUR.farmB]!), 3, 3, 33, 36),
+    place("farm", T.farm(HOUSE_SURNAMES[SUR.farmC]!), 3, 3, 54, 27),
   ].filter(Boolean) as Building[];
 
   // houses in rings around the plaza
-  const names = rng.shuffle([...HOUSE_NAMES]);
+  const names = rng.shuffle([...HOUSE_SURNAMES]);
+  const families = new Map<string, string>();
   for (let i = 0; i < 20; i++) {
     const ang = (i / 20) * Math.PI * 2 + 0.3;
     const rad = 9 + (i % 3) * 2.5;
     const hx = Math.round(26 + Math.cos(ang) * rad * 1.25);
     const hy = Math.round(22 + Math.sin(ang) * rad);
-    place("house", `Haus ${names[i % names.length]}`, 2, 2, hx, hy);
+    const family = names[i % names.length]!;
+    const b = place("house", T.house(family), 2, 2, hx, hy);
+    if (b) families.set(b.id, family);
   }
 
   // ---- fields around farms ----
@@ -243,5 +254,5 @@ export function generateWorld(seed = 1337): GeneratedWorld {
   // sort by y so the client can draw back-to-front without sorting
   props.sort((a, b) => a.y - b.y);
 
-  return { map: { width: W, height: H, terrain, elevation: elevation.map((e) => Math.round(e * 1000) / 1000), props }, buildings, bridgeRow };
+  return { map: { width: W, height: H, terrain, elevation: elevation.map((e) => Math.round(e * 1000) / 1000), props }, buildings, bridgeRow, families };
 }

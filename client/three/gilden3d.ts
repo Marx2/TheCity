@@ -1,5 +1,5 @@
-// [Gilden] 3D effects of server/gilden.ts:
-//   • Nachtwache: every watchman who is outdoors at night carries a real light – a warm point light plus a soft
+// [Guilds] 3D effects of server/gilden.ts:
+//   • Night watch: every watchman who is outdoors at night carries a real light – a warm point light plus a soft
 //     glow halo that move with the lantern in the hand. A fixed pool of lights (no shader recompiles).
 //   • Kollegium im Nebel: "irrlicht" – a pale blue will-o'-the-wisp circling the tower top after a successful
 //     spell; "nebel" – a thick mist bank around the tower; "fehlschlag" – a short violet flash after a backfire.

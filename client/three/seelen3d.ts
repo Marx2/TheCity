@@ -1,4 +1,4 @@
-// [Engel/Dämon] subtle supernatural hints on the two disguised figures (server/seelen.ts):
+// [Angel/Demon] subtle supernatural hints on the two disguised figures (server/seelen.ts):
 //   Raffael (pilgrim)  – a faint ring of light above the head and a soft warm glow around him,
 //   Bartimäus (peddler) – a few embers rising from his coat hem and a thin wisp of dark smoke.
 // Both are only visible up close or at night (tasteful, not cartoonish). The scene core writes

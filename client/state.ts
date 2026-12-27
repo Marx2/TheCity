@@ -25,7 +25,7 @@ export const S = {
   buildings: [] as Building[],
   bSprites: new Map<string, BuildingSprite>(),
   buildingById: new Map<string, Building>(),
-  dead: new Map<string, DeadInfo>(),     // [Suche] the departed (from init + agentDied)
+  dead: new Map<string, DeadInfo>(),     // [Search] the departed (from init + agentDied)
   infos: new Map<string, AgentInfo>(),   // includes dead (for names in chronicle)
   agents: new Map<string, AgentView>(),  // living
   ghosts: [] as Ghost[],

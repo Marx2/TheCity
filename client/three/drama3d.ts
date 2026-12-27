@@ -49,7 +49,7 @@ export class DramaFx {
         const light = new THREE.PointLight(0xff7a20, 6, 9, 1.6);
         light.position.set(0, 2.2, 0);
         fire.add(light);
-        // [Natur] layered flames (hot yellow core inside orange tongues, additive) and a dark smoke column
+        // [Nature] layered flames (hot yellow core inside orange tongues, additive) and a dark smoke column
         const outer = new THREE.MeshBasicMaterial({ color: 0xff7a20, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending });
         const inner = new THREE.MeshBasicMaterial({ color: 0xffd060, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending });
         const smoke = new THREE.MeshStandardMaterial({ color: 0x3a3632, transparent: true, opacity: 0.55, depthWrite: false, roughness: 1 });
@@ -100,7 +100,7 @@ export class DramaFx {
 
   // ------------------------------------------------------------ wolves
   private makeWolf(): THREE.Group {
-    // [Natur] soft rounded wolf: capsule body, chest ruff, wedge head with snout and ears, bushy tail
+    // [Nature] soft rounded wolf: capsule body, chest ruff, wedge head with snout and ears, bushy tail
     const g = new THREE.Group();
     const fur = new THREE.MeshStandardMaterial({ color: 0x77716a, roughness: 0.95 });
     const light = new THREE.MeshStandardMaterial({ color: 0xb8b0a4, roughness: 0.95 });

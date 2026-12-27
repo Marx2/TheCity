@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""TheCity [Natur] – leaf-cluster cards (alpha) and bark textures with FLUX.2 klein via local ComfyUI.
+"""TheCity [Nature] – leaf-cluster cards (alpha) and bark textures with FLUX.2 klein via local ComfyUI.
 
 Usage:  python3 -I tools/gen-natur.py [name ...] [--post-only] [--seed name=123]
 Raw images: data/tex-raw-natur/<name>.png; final: client/assets/tex/<name>.png|jpg (+ manifest.json entry).

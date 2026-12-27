@@ -1,31 +1,33 @@
-// TheCity — "Geld": wiederkehrende Ausgaben, damit Kasse und Vermögen nicht ohne Ende wachsen (server/geld.ts, class Geld, sim.geld).
+// TheCity — "Money": recurring expenses so that the treasury and wealth do not grow without end (server/geld.ts, class Geld, sim.geld).
 //
-//  1. Unterhalt: Jeder fertige Bau des Rats (Großprojekte aus entwicklung.ts, alte Ratsbauten aus drama.ts, Stiftungen) kostet
-//     jeden Monat ein Zwölftel seines Jahresunterhalts (Anteil am Bauwert, GELD.unterhalt). Fehlt das Geld, verfällt der Bau
-//     (Zustand 0..1): die Wirkung lässt nach (entw.recalc fragt eff()), Stürme richten Schäden an, der Rat stimmt über Reparaturen ab.
-//  2. Lehnsherr: Ein Graf von außen verlangt jedes Jahr den Martinszins (nach Kopfzahl, Kasse, Vermögen; als Stadt mehr). Der Rat
-//     zahlt, feilscht um Nachlass oder Aufschub – oder verweigert. Dann: Strafzins, Einquartierung von Knechten (essen mit), Pfändung.
-//     Wer pünktlich zahlt, bekommt Gunst und manchmal Privilegien (Hebel für entw.recalc).
-//  3. Feste & Stiftungen: Ist die Kasse voll, schlägt der Rat Feste vor (Jahrmarkt, Kirmes, Erntefest, Schützenfest, Lichtermarkt),
-//     je reicher, desto prächtiger. Stiftungen (Kirchenfenster, Glocke, Denkmal, Brunnenfigur, Ratsuhr, Armenstiftung) bleiben
-//     und sind in 3D zu sehen.
-//  4. Verbrauchsgüter: Händlerkarawanen (und der Krämer des Dorfes) verkaufen Salz, Gewürze, Honig, Rauchkraut, Wein, Kräutertee,
-//     Kerzen & Lampenöl, Seife, Bänder und Schmuck. Haushalte haben Vorräte, die verbraucht werden; Gewohnheiten erzeugen
-//     Verlangen. Das Geld verlässt mit den Händlern das Dorf.
-// Ohne KI entscheiden Regeln; mit KI fragt das Modul Jeff (askNoul) für wenige Schmuckkäufe am Tag.
-// Haken in gemeinsamen Dateien sind mit [Geld] markiert.
+//  1. Upkeep: every finished council work (major projects from entwicklung.ts, old council works from drama.ts, endowments) costs
+//     one twelfth of its yearly upkeep every month (share of the build value, GELD.unterhalt). If the money is missing, the work
+//     decays (condition 0..1): its effect fades (entw.recalc asks eff()), storms cause damage, the council votes on repairs.
+//  2. Liege lord: a count from outside demands the Martinmas rent every year (by head count, treasury, wealth; more as a town). The council
+//     pays, haggles for a remission or a delay – or refuses. Then: penalty rent, billeting of men-at-arms (who eat along), seizure.
+//     Whoever pays on time earns favour and sometimes privileges (levers for entw.recalc).
+//  3. Festivals & endowments: when the treasury is full, the council proposes festivals (fair, kermis, harvest festival, archers' festival,
+//     lantern market), the richer, the grander. Endowments (church window, bell, monument, well statue, town hall clock, poor fund) stay
+//     and can be seen in 3D.
+//  4. Consumer goods: merchant caravans (and the village grocer) sell salt, spices, honey, smoking herb, wine, herbal tea,
+//     candles & lamp oil, soap, ribbons and jewellery. Households keep stocks that are used up; habits create
+//     cravings. The money leaves the village with the merchants.
+// Without AI, rules decide; with AI the module asks Jeff (askNoul) about a few jewellery purchases a day.
+// Hooks in shared files are marked [Money].
 import { DAYS_PER_YEAR, MINUTES_PER_DAY, type Building, type ChronicleEntry, type GeldView, type GodEvent, type Job } from "../shared/protocol.ts";
 import type { Agent, Sim } from "./sim.ts";
 import { clamp, r2 } from "./rng.ts";
 import { PROJECT, type Lever } from "./wissensbaum.ts";
 import { STRANGER_SURNAMES } from "./speech.ts";
 import { persona } from "./ai/persona.ts";
+import { T } from "./text/geld.ts";
+import { T as ST } from "./text/sim.ts";
 
 export const GELD_GODS: GodEvent[] = ["geld_zins", "geld_fest", "geld_schaden"];
 
-// ====================================================================== Stellschrauben
+// ====================================================================== tuning knobs
 export const GELD = {
-  /** Jahresunterhalt als Anteil am Bauwert (Taler + Material + Arbeitslohn) */
+  /** yearly upkeep as a share of the build value (coins + material + wages) */
   unterhalt: {
     schulhaus: 0.05, kornhaus: 0.03, gerberei: 0.03, wassermuehle: 0.05, steinwege: 0.03, badehaus: 0.07, laternen: 0.12,
     wasserleitung: 0.04, steinbruecke: 0.02, buecherei: 0.04, spital: 0.08, rathaus: 0.04, marktplatz: 0.03, stadtmauer: 0.03,
@@ -33,91 +35,87 @@ export const GELD = {
   } as Record<string, number>,
   unterhaltStiftung: 0.015,
   unterhaltMult: 1,
-  /** Verfall je Monat ohne Unterhalt; Erholung je bezahltem Monat */
+  /** decay per month without upkeep; recovery per paid month */
   verfallMonat: 0.07, pflegeMonat: 0.01,
-  /** Schaden: Chance je Bau und Monat, bei Sturm je Tag */
+  /** damage: chance per work and month, per day during a storm */
   schadenMonat: 0.012, schadenSturm: 0.02,
-  /** Reparatur: ab diesem Zustand, Kosten = Bauwert × Faktor × (1 − Zustand); kleine Reparaturen ohne Abstimmung */
+  /** repair: from this condition on, cost = build value × factor × (1 − condition); small repairs need no vote */
   repAb: 0.7, repFaktor: 0.4, repKlein: 60,
-  /** Lehnsherr: Zins = (Grund + Kopf × Einwohner + Kasse × Anteil + Vermögen × Anteil) × Stadt × Gunst */
+  /** liege lord: rent = (base + head × inhabitants + treasury × share + wealth × share) × town × favour */
   zinsTag: 282, zinsFrist: 12, zinsGrund: 120, zinsKopf: 5, zinsKasse: 0.08, zinsVermoegen: 0.02, zinsStadt: 1.5, gunstErholung: 0.3,
-  /** Strafzins nach Verweigerung, Aufschub-Zins, Knechte je 40 Einwohner */
+  /** penalty rent after a refusal, interest on a delay, men-at-arms per 40 inhabitants */
   strafe: 1.5, aufschub: 1.08, aufschubTage: 60, knechtJe: 40, knechtTage: [25, 40] as [number, number],
-  /** Bede (Sondersteuer für den Krieg des Grafen): Chance je Jahr, Aufschlag */
+  /** levy (special tax for the count's war): chance per year, surcharge */
   bedeChance: 0.12, bedeAufschlag: 0.4,
-  /** Rücklage der Kasse: Grund + je Einwohner. Feste ab 1,3 ×, Stiftungen ab 2,2 × Rücklage */
+  /** reserve of the treasury: base + per inhabitant. Festivals from 1.3 ×, endowments from 2.2 × the reserve */
   ruecklageGrund: 1200, ruecklageKopf: 12, festAb: 1.3, stiftungAb: 2.2,
   festAbstand: 35, festProJahr: 4, festPrachtMax: 4, stiftungAbstand: 150,
-  /** Anteil der Festkosten, der im Dorf bleibt (Wirt, Bäcker, Spielleute aus dem Dorf) */
+  /** share of the festival cost that stays in the village (innkeeper, bakers, musicians from the village) */
   festLokal: 0.4,
-  /** Verbrauchsgüter: Ziel-Vorrat (Tage), Nachkauf unter (Tage), Budget je Einkauf (Anteil am Geldbeutel), Krämer-Aufschlag */
+  /** consumer goods: target stock (days), restock below (days), budget per purchase (share of the purse), grocer markup */
   vorratZiel: 45, vorratNach: 14,
-  /** Qualität der gekauften Ware: Grund + Geldbeutel / Taler, höchstens Max (Preis × Qualität) */
+  /** quality of the goods bought: base + purse / coins, at most max (price × quality) */
   qualGrund: 0.6, qualTaler: 250, qualMax: 3, budget: 0.07, budgetEitel: 0.08, kraemerAufschlag: 1.35, kraemerTage: 4,
-  /** Obergrenzen der Stimmung aus Waren */
+  /** limits of the mood from goods */
   moodMax: 0.08, moodMin: -0.06,
-  /** KI: höchstens so viele Jeff-Fragen zu Käufen pro Tag */
+  /** AI: at most this many Jeff questions about purchases per day */
   jeffKaufTag: 2,
 };
 
-/** Verbrauchsgüter */
+/** consumer goods */
 interface KDef { id: string; name: string; unit: string; price: number; per: "kopf" | "erw" | "haus" | "stueck"; rate: number; mood: number; health: number; habit: number; status: number; wear?: number; minCoins?: number }
-export const KONSUM: KDef[] = [
-  { id: "salz", name: "Salz", unit: "Pfund", price: 0.5, per: "kopf", rate: 0.025, mood: 0.008, health: 0.985, habit: 0.15, status: 0 },
-  { id: "gewuerze", name: "Gewürze", unit: "Lot", price: 4, per: "kopf", rate: 0.006, mood: 0.02, health: 1, habit: 0.35, status: 0.002 },
-  { id: "honig", name: "Zucker & Honig", unit: "Pfund", price: 1.4, per: "kopf", rate: 0.012, mood: 0.016, health: 1, habit: 0.4, status: 0 },
-  { id: "rauchkraut", name: "Rauchkraut", unit: "Beutel", price: 1.2, per: "erw", rate: 0.025, mood: 0.018, health: 1.03, habit: 1, status: 0 },
-  { id: "wein", name: "Wein", unit: "Krug", price: 0.9, per: "erw", rate: 0.035, mood: 0.022, health: 1.01, habit: 0.55, status: 0.001 },
-  { id: "tee", name: "Kräutertee", unit: "Päckchen", price: 0.7, per: "kopf", rate: 0.015, mood: 0.006, health: 0.975, habit: 0.15, status: 0 },
-  { id: "kerzen", name: "Kerzen & Lampenöl", unit: "Bund", price: 0.45, per: "haus", rate: 0.12, mood: 0.016, health: 1, habit: 0.25, status: 0 },
-  { id: "seife", name: "feine Seife", unit: "Stück", price: 1, per: "kopf", rate: 0.008, mood: 0.006, health: 0.975, habit: 0.2, status: 0.003 },
-  { id: "baender", name: "Tuch & Bänder", unit: "Stück", price: 9, per: "stueck", rate: 0, mood: 0.015, health: 1, habit: 0, status: 0.03, wear: 0.004, minCoins: 40 },
-  { id: "schmuck", name: "Schmuck", unit: "Stück", price: 70, per: "stueck", rate: 0, mood: 0.025, health: 1, habit: 0, status: 0.08, wear: 0.0007, minCoins: 220 },
+const KONSUM_RAW: Omit<KDef, "name" | "unit">[] = [
+  { id: "salz", price: 0.5, per: "kopf", rate: 0.025, mood: 0.008, health: 0.985, habit: 0.15, status: 0 },
+  { id: "gewuerze", price: 4, per: "kopf", rate: 0.006, mood: 0.02, health: 1, habit: 0.35, status: 0.002 },
+  { id: "honig", price: 1.4, per: "kopf", rate: 0.012, mood: 0.016, health: 1, habit: 0.4, status: 0 },
+  { id: "rauchkraut", price: 1.2, per: "erw", rate: 0.025, mood: 0.018, health: 1.03, habit: 1, status: 0 },
+  { id: "wein", price: 0.9, per: "erw", rate: 0.035, mood: 0.022, health: 1.01, habit: 0.55, status: 0.001 },
+  { id: "tee", price: 0.7, per: "kopf", rate: 0.015, mood: 0.006, health: 0.975, habit: 0.15, status: 0 },
+  { id: "kerzen", price: 0.45, per: "haus", rate: 0.12, mood: 0.016, health: 1, habit: 0.25, status: 0 },
+  { id: "seife", price: 1, per: "kopf", rate: 0.008, mood: 0.006, health: 0.975, habit: 0.2, status: 0.003 },
+  { id: "baender", price: 9, per: "stueck", rate: 0, mood: 0.015, health: 1, habit: 0, status: 0.03, wear: 0.004, minCoins: 40 },
+  { id: "schmuck", price: 70, per: "stueck", rate: 0, mood: 0.025, health: 1, habit: 0, status: 0.08, wear: 0.0007, minCoins: 220 },
 ];
+export const KONSUM: KDef[] = KONSUM_RAW.map((k) => ({ ...k, ...T.goods[k.id]! }));
 const K = new Map(KONSUM.map((k) => [k.id, k]));
 const VERBRAUCH = KONSUM.filter((k) => k.per !== "stueck");
 
-/** Feste, die der Rat bezahlen kann */
-interface FDef { id: string; name: string; base: number; kopf: number; seasons: string[]; joy: number; food: number; text: string[] }
-const FESTE: FDef[] = [
-  { id: "jahrmarkt", name: "Jahrmarkt", base: 350, kopf: 2.5, seasons: ["spring", "summer", "autumn"], joy: 0.2, food: 0.8,
-    text: ["Jahrmarkt! Buden, Gaukler und Händler von weit her füllen den Platz", "Der Jahrmarkt ist eröffnet: Spielleute, Bärenführer und fremde Händler drängen sich auf dem Platz"] },
-  { id: "kirmes", name: "Kirmes", base: 250, kopf: 1.5, seasons: ["summer", "autumn"], joy: 0.18, food: 0.9,
-    text: ["Kirmes! Karussell aus Holz, Tanz unter der Linde und Kuchen für alle", "Die Kirmes beginnt mit einem Umzug, danach wird bis in die Nacht getanzt"] },
-  { id: "erntefest", name: "Großes Erntefest", base: 300, kopf: 2, seasons: ["autumn"], joy: 0.22, food: 1.6,
-    text: ["Das große Erntefest: lange Tafeln auf dem Platz, Ochs am Spieß und Most aus Fässern", "Erntefest! Die Kasse zahlt Spielleute und Braten, das ganze Dorf sitzt an einer Tafel"] },
-  { id: "schuetzenfest", name: "Schützenfest", base: 250, kopf: 1.5, seasons: ["spring", "summer"], joy: 0.16, food: 0.8,
-    text: ["Schützenfest! Auf der Wiese wird um die Wette geschossen, danach gefeiert", "Beim Schützenfest zielen Jung und Alt auf den hölzernen Vogel"] },
-  { id: "lichtermarkt", name: "Lichtermarkt", base: 200, kopf: 1.5, seasons: ["winter"], joy: 0.16, food: 0.6,
-    text: ["Lichtermarkt im Schnee: Buden mit Kerzen, heißer Würzwein und Lieder am Feuer", "Der Lichtermarkt leuchtet: jede Familie bekommt ein Bund Kerzen aus der Kasse"] },
-];
+/** festivals the council can pay for */
+interface FDef { id: string; name: string; base: number; kopf: number; seasons: string[]; joy: number; food: number; text: string[]; acc: string; yes: string }
+const FESTE: FDef[] = ([
+  { id: "jahrmarkt", base: 350, kopf: 2.5, seasons: ["spring", "summer", "autumn"], joy: 0.2, food: 0.8 },
+  { id: "kirmes", base: 250, kopf: 1.5, seasons: ["summer", "autumn"], joy: 0.18, food: 0.9 },
+  { id: "erntefest", base: 300, kopf: 2, seasons: ["autumn"], joy: 0.22, food: 1.6 },
+  { id: "schuetzenfest", base: 250, kopf: 1.5, seasons: ["spring", "summer"], joy: 0.16, food: 0.8 },
+  { id: "lichtermarkt", base: 200, kopf: 1.5, seasons: ["winter"], joy: 0.16, food: 0.6 },
+] as const).map((f) => ({ ...f, seasons: [...f.seasons], ...T.fest[f.id]! }));
 const FEST = new Map(FESTE.map((f) => [f.id, f]));
 
-/** Stiftungen */
-interface SDef { id: string; name: string; the: string; cost: number; needs?: string; mood: number; faith?: number; mods?: Partial<Record<Lever, number>>; benefit: string }
-const STIFTUNGEN: SDef[] = [
-  { id: "kirchenfenster", name: "buntes Kirchenfenster", the: "Das bunte Kirchenfenster", cost: 1200, needs: "church", mood: 0.006, faith: 0.08, benefit: "farbiges Licht in der Kirche, die Frommen sind getröstet" },
-  { id: "glocke", name: "neue Kirchenglocke", the: "Die neue Glocke", cost: 1000, needs: "church", mood: 0.004, faith: 0.05, benefit: "eine Glocke, die man bis ins Nachbartal hört" },
-  { id: "denkmal", name: "Denkmal auf dem Platz", the: "Das Denkmal", cost: 1500, mood: 0.006, benefit: "ein steinernes Denkmal erinnert an die Ahnen" },
-  { id: "brunnenfigur", name: "Brunnen mit Figur", the: "Der Figurenbrunnen", cost: 800, mood: 0.005, benefit: "ein Brunnen mit steinerner Figur schmückt den Platz" },
-  { id: "ratsuhr", name: "Uhr am Rathaus", the: "Die Rathausuhr", cost: 1400, needs: "rathaus", mood: 0.003, mods: { fleiss: 1.02 }, benefit: "eine Uhr schlägt die Stunden – man kommt pünktlicher zur Arbeit" },
-  { id: "armenstiftung", name: "Armenstiftung", the: "Die Armenstiftung", cost: 1500, mood: 0.004, benefit: "aus der Stiftung bekommen die Ärmsten jede Woche ein paar Taler" },
-];
+/** endowments */
+interface SDef { id: string; name: string; the: string; cost: number; needs?: string; mood: number; faith?: number; mods?: Partial<Record<Lever, number>>; benefit: string; acc: string }
+const STIFTUNGEN: SDef[] = ([
+  { id: "kirchenfenster", cost: 1200, needs: "church", mood: 0.006, faith: 0.08 },
+  { id: "glocke", cost: 1000, needs: "church", mood: 0.004, faith: 0.05 },
+  { id: "denkmal", cost: 1500, mood: 0.006 },
+  { id: "brunnenfigur", cost: 800, mood: 0.005 },
+  { id: "ratsuhr", cost: 1400, needs: "rathaus", mood: 0.003, mods: { fleiss: 1.02 } },
+  { id: "armenstiftung", cost: 1500, mood: 0.004 },
+] as { id: string; cost: number; needs?: string; mood: number; faith?: number; mods?: Partial<Record<Lever, number>> }[]).map((x) => ({ ...x, ...T.stift[x.id]! }));
 const STIFT = new Map(STIFTUNGEN.map((x) => [x.id, x]));
 
-/** Privilegien, die der Graf für pünktliche Zahlung gewährt */
-const PRIVILEGIEN: { id: string; name: string; mods: Partial<Record<Lever, number>>; text: string }[] = [
-  { id: "marktprivileg", name: "Marktprivileg", mods: { karawane: 1.15, handel: 1.05 }, text: "Händler dürfen zollfrei durch das Land des Grafen ziehen" },
-  { id: "holzrecht", name: "Holzrecht im Grafenwald", mods: { holz: 1.1 }, text: "das Dorf darf im Grafenwald Holz schlagen" },
-  { id: "jagdrecht", name: "Jagdrecht", mods: { jagd: 1.2 }, text: "die Jäger dürfen im Grafenforst jagen" },
-  { id: "zinsnachlass", name: "Zinsnachlass", mods: {}, text: "der Zins sinkt künftig um ein Siebtel" },
-  { id: "freizuegigkeit", name: "Freizügigkeit", mods: { zuzug: 1.1 }, text: "Zuzügler müssen den Grafen nicht um Erlaubnis fragen" },
-];
-const LORD_TITLES = ["Graf", "Freiherr", "Landgraf"];
-const LORD_SEATS = ["Falkenau", "Rabenstein", "Wolfsegg", "Hohenwart", "Eichberg", "Lindenfels", "Schwarzach", "Greifenhain"];
+/** privileges the count grants for punctual payment */
+const PRIVILEGIEN: { id: string; name: string; mods: Partial<Record<Lever, number>>; text: string }[] = ([
+  { id: "marktprivileg", mods: { karawane: 1.15, handel: 1.05 } },
+  { id: "holzrecht", mods: { holz: 1.1 } },
+  { id: "jagdrecht", mods: { jagd: 1.2 } },
+  { id: "zinsnachlass", mods: {} },
+  { id: "freizuegigkeit", mods: { zuzug: 1.1 } },
+] as { id: string; mods: Partial<Record<Lever, number>> }[]).map((x) => ({ ...x, ...T.priv[x.id]! }));
+const LORD_TITLES = T.lordTitles;
+const LORD_SEATS = T.lordSeats;
 
 const BAU_PRICE: Record<string, number> = { bretter: 1.3, stein: 1.2, naegel: 0.1, eisen: 4, glas: 6, ziegel: 0.9, kalk: 1.1, tuch: 5, werkzeug: 8 };
-const DRAMA_BAU: Record<string, { name: string; cost: number }> = { brunnen: { name: "Brunnen", cost: 250 }, kornspeicher: { name: "Kornspeicher", cost: 400 }, bruecke: { name: "Brücke", cost: 300 }, palisade: { name: "Palisade", cost: 300 } };
+const DRAMA_BAU: Record<string, { name: string; cost: number }> = { brunnen: { name: T.dramaBau.brunnen!, cost: 250 }, kornspeicher: { name: T.dramaBau.kornspeicher!, cost: 400 }, bruecke: { name: T.dramaBau.bruecke!, cost: 300 }, palisade: { name: T.dramaBau.palisade!, cost: 300 } };
 const LOCAL_JOBS: Job[] = ["carpenter", "brickmaker", "limeburner", "woodcutter", "smith"];
 
 interface Anlage { cond: number; unpaid: number; since: number; asked?: number; rejected?: number; warned?: number }
@@ -198,17 +196,14 @@ export class Geld {
     if (all) { const e = this.s.chronicle[this.s.chronicle.length - 1]; if (e) for (const a of this.s.living()) this.s.learn(a, e.id); }
     this.viewCache = undefined;
   }
-  private lordName() { return `${this.lord.title} von ${this.lord.seat}`; }
-  private derLord() { return `der ${this.lordName()}`; }
-  private desLords() { return `des ${this.lord.title === "Graf" ? "Grafen" : this.lord.title === "Landgraf" ? "Landgrafen" : "Freiherrn"} von ${this.lord.seat}`; }
-  private demLord() { return `dem ${this.lord.title === "Graf" ? "Grafen" : this.lord.title === "Landgraf" ? "Landgrafen" : "Freiherrn"} von ${this.lord.seat}`; }
+  private lordName() { return T.lordName(this.lord); }
   private stadt() { return !!this.entw()?.stadt; }
   /** reserve the treasury should keep: base + per head + half of what the next possible council projects cost */
   ruecklage() { const pos = this.entw()?.view()?.possible ?? []; return GELD.ruecklageGrund + GELD.ruecklageKopf * this.pop() + Math.min(3000, pos.reduce((n, p) => n + p.taler, 0) * 0.5); }
   private newLord(): Lord {
     const r = this.s.rng as Sim["rng"] | undefined; // undefined while the Sim constructor runs: randomised at the first daily()
-    const title = r ? r.pick(LORD_TITLES) : "Graf", seat = r ? r.pick(LORD_SEATS) : "Falkenau";
-    return { name: r ? `${title} von ${seat}` : "", title, seat, favour: 0.1, streak: 0, refusals: 0, privileges: [], nextDemand: -1, history: [], mistrustUntil: -1, lastPriv: -999 };
+    const title = r ? r.pick(LORD_TITLES) : LORD_TITLES[0]!, seat = r ? r.pick(LORD_SEATS) : LORD_SEATS[0]!;
+    return { name: r ? T.lordName({ title, seat }) : "", title, seat, favour: 0.1, streak: 0, refusals: 0, privileges: [], nextDemand: -1, history: [], mistrustUntil: -1, lastPriv: -999 };
   }
 
   // ================================================================== hooks for other modules
@@ -281,7 +276,7 @@ export class Geld {
     if (rest > 0.5) this.ycnt("ein_rest", rest); else if (rest < -0.5) this.ycnt("aus_rest", -rest);
   }
 
-  // ================================================================== 1. Unterhalt
+  // ================================================================== 1. Upkeep
   /** all works the council has to keep up */
   private works(): { id: string; name: string; wert: number; rate: number }[] {
     const out: { id: string; name: string; wert: number; rate: number }[] = [];
@@ -307,8 +302,8 @@ export class Geld {
       const an = this.anlagen[w.id]!;
       // storms, frost, floods
       if ((storm && r.chance(GELD.schadenSturm)) || (d % 30 === 20 && r.chance(GELD.schadenMonat))) this.damage(w.id, w.name, storm ? "sturm" : undefined);
-      if (an.cond < 0.5 && (an.warned ?? 1) >= 0.5) { an.warned = an.cond; this.chron("misc", `${this.theName(w.id, w.name)} zeigt deutliche Spuren des Verfalls. ${this.decayText(w.id)}`, [], false); this.addLog("bauten", `Verfall: ${w.name} (Zustand ${Math.round(an.cond * 100)} %)`, "minus", 3); }
-      else if (an.cond < 0.2 && (an.warned ?? 1) >= 0.2) { an.warned = an.cond; this.chron("event", `${this.theName(w.id, w.name)} verfällt – ${this.decayText(w.id)} Viele schimpfen auf den Rat.`, [], true); this.addLog("bauten", `**Verfallen:** ${w.name}`, "minus", 4); for (const a of r.shuffle(this.adults()).slice(0, 10)) s.setEmotion(a, "anger", 0.3); }
+      if (an.cond < 0.5 && (an.warned ?? 1) >= 0.5) { an.warned = an.cond; this.chron("misc", T.decaySigns(this.theName(w.id, w.name), this.decayText(w.id)), [], false); this.addLog("bauten", T.decayLog(w.name, Math.round(an.cond * 100)), "minus", 3); }
+      else if (an.cond < 0.2 && (an.warned ?? 1) >= 0.2) { an.warned = an.cond; this.chron("event", T.decayed(this.theName(w.id, w.name), this.decayText(w.id)), [], true); this.addLog("bauten", T.decayedLog(w.name), "minus", 4); for (const a of r.shuffle(this.adults()).slice(0, 10)) s.setEmotion(a, "anger", 0.3); }
       if (an.cond >= 0.7) an.warned = 1;
     }
     // monthly instalment of the upkeep
@@ -321,8 +316,8 @@ export class Geld {
       }
       if (missed.length) {
         this.ycnt("unterhalt_fehlt", missed.length);
-        s.story("unterhalt_fehlt", 60, "event", `Die Kasse ist leer: Für ${missed.slice(0, 3).join(", ")}${missed.length > 3 ? " und anderes" : ""} kann der Rat diesen Monat keinen Unterhalt zahlen. Es wird nichts ausgebessert.`, [], 0);
-        this.addLog("bauten", `Kein Unterhalt für ${missed.length} Bauten`, "minus", 3);
+        s.story("unterhalt_fehlt", 60, "event", T.upkeepMissed(missed), [], 0);
+        this.addLog("bauten", T.upkeepMissedLog(missed.length), "minus", 3);
       }
       void paid;
     }
@@ -342,45 +337,32 @@ export class Geld {
   private theName(id: string, name: string) {
     const p = PROJECT.get(id); if (p) return p.the;
     const st = STIFT.get(id); if (st) return st.the;
-    return id === "palisade" ? "Die Palisade" : id === "brunnen" ? "Der Brunnen" : id === "bruecke" ? "Die Brücke" : id === "kornspeicher" ? "Der Kornspeicher" : name;
+    return T.theFallback[id] ?? name;
   }
-  private decayText(id: string) {
-    switch (id) {
-      case "laternen": return "Viele Laternen bleiben nachts dunkel, das Talg ist ausgegangen.";
-      case "steinwege": return "Zwischen den Pflastersteinen wächst Gras, Schlaglöcher füllen sich mit Wasser.";
-      case "stadtmauer": return "Aus der Mauer bröckeln Steine, an einem Tor fehlt der Riegel.";
-      case "wasserleitung": return "Die Tonröhren sind undicht, am Brunnen kommt nur ein Rinnsal an.";
-      case "badehaus": return "Der Kessel im Badehaus bleibt kalt.";
-      case "spital": return "Im Spital fehlen Decken und Kräuter.";
-      case "wassermuehle": return "Das Mühlrad knarrt und steht oft still.";
-      case "schulhaus": case "buecherei": return "Durchs Dach tropft es auf die Bänke.";
-      case "steinbruecke": case "bruecke": return "Am Geländer fehlen Steine, die Fuhrleute fahren langsam.";
-      default: return "Das Dach ist undicht, die Balken werden morsch.";
-    }
-  }
+  private decayText(id: string) { return T.decay[id] ?? T.decayDefault; }
   private damage(id: string, name: string, why?: string) {
     const an = this.anlagen[id]; if (!an) return;
     const hit = this.r.range(0.15, 0.35);
     an.cond = Math.max(0, an.cond - hit);
     this.ycnt("schaeden");
-    const what = why === "sturm" ? "Der Sturm hat" : this.r.pick(["Der Frost hat", "Ein Unwetter hat", "Das Alter hat", "Hochwasser und Regen haben"]);
-    this.s.story(`schaden:${id}`, 20, "event", `${what} ${this.theName(id, name).replace(/^(Der|Die|Das) /, (m) => m === "Der " ? "dem " : m === "Die " ? "der " : "dem ")} zugesetzt: ${this.decayText(id)}`, [], 0);
-    this.addLog("bauten", `Schaden: ${name} (Zustand ${Math.round(an.cond * 100)} %)`, "minus", 2);
+    const what = why === "sturm" ? T.stormCause : this.r.pick(T.damageCauses);
+    this.s.story(`schaden:${id}`, 20, "event", T.damage(what, this.theName(id, name), this.decayText(id)), [], 0);
+    this.addLog("bauten", T.damageLog(name, Math.round(an.cond * 100)), "minus", 2);
   }
   private wert(id: string) { return this.works().find((w) => w.id === id)?.wert ?? 400; }
   repairCost(id: string) { const an = this.anlagen[id]; return Math.max(15, Math.round(this.wert(id) * GELD.repFaktor * (1 - (an?.cond ?? 1)))); }
   private repair(id: string, voted: boolean): string {
     const s = this.s, an = this.anlagen[id]; if (!an) return "";
     const cost = this.repairCost(id);
-    if (s.treasury < cost) return "Doch die Kasse reicht nicht – die Reparatur muss warten.";
+    if (s.treasury < cost) return T.repairNoMoney;
     this.spend("reparatur", cost);
     this.localShare(cost * 0.4);
     an.cond = 1; an.unpaid = 0; an.warned = 1;
     const name = this.works().find((w) => w.id === id)?.name ?? id;
-    this.addLog("bauten", `Repariert: ${name} (${cost} Taler)`, "plus", voted ? 3 : 1);
-    if (!voted) s.story(`rep:${id}`, 30, "misc", `Handwerker bessern ${this.theName(id, name).replace(/^(Der|Die|Das) /, (m) => m.toLowerCase())} aus (${cost} Taler aus der Kasse).`, [], 0);
+    this.addLog("bauten", T.repairLog(name, cost), "plus", voted ? 3 : 1);
+    if (!voted) s.story(`rep:${id}`, 30, "misc", T.repairStory(this.theName(id, name), cost), [], 0);
     this.viewCache = undefined;
-    return `Handwerker machen sich an die Arbeit (${cost} Taler).`;
+    return T.repairDone(cost);
   }
   /** part of an expense goes to local craftsmen (stays in the village) */
   private localShare(n: number) {
@@ -391,16 +373,16 @@ export class Geld {
     this.ycnt("lokal", n);
   }
 
-  // ================================================================== 2. Lehnsherr
+  // ================================================================== 2. Liege lord
   zinsFor(): { amount: number; base: number; reason: string } {
-    const pop = this.pop(), T = this.s.treasury, W = this.wealth(), L = this.lord;
-    let z = GELD.zinsGrund + GELD.zinsKopf * pop + GELD.zinsKasse * Math.max(0, T) + GELD.zinsVermoegen * W;
+    const pop = this.pop(), tr = this.s.treasury, W = this.wealth(), L = this.lord;
+    let z = GELD.zinsGrund + GELD.zinsKopf * pop + GELD.zinsKasse * Math.max(0, tr) + GELD.zinsVermoegen * W;
     if (this.stadt()) z *= GELD.zinsStadt;
     z *= 1 - 0.12 * L.favour;
     if (L.privileges.includes("zinsnachlass")) z *= 6 / 7;
-    let reason = "den Martinszins";
-    if (L.mistrustUntil > this.day()) { z *= 1.25; reason = "den Martinszins – wegen der letzten Pfändung ein Viertel mehr"; }
-    if (this.r.chance(GELD.bedeChance)) { z *= 1 + GELD.bedeAufschlag; reason = `den Martinszins und dazu eine Bede für den Krieg ${this.desLords()}`; }
+    let reason: string = T.reasonBase;
+    if (L.mistrustUntil > this.day()) { z *= 1.25; reason = T.reasonMistrust; }
+    if (this.r.chance(GELD.bedeChance)) { z *= 1 + GELD.bedeAufschlag; reason = T.reasonLevy(this.lord); }
     const amount = Math.round(z / 5) * 5;
     return { amount, base: amount, reason };
   }
@@ -411,8 +393,8 @@ export class Geld {
     L.due = { amount: z.amount, base: z.base, deadline: d + GELD.zinsFrist, stage: 0, reason: z.reason, demanded: d };
     L.nextDemand = this.nextDemandDay(d + (god ? 0 : 1));
     const env = this.envoy();
-    this.chron("arrival", `${env ? `${this.name(env)}, der Vogt ${this.desLords()},` : `Ein Bote ${this.desLords()}`} reitet ins ${this.stadt() ? "Stadt" : "Dorf"} und fordert ${z.reason}: **${z.amount} Taler**, zu zahlen binnen ${GELD.zinsFrist} Tagen. In der Kasse liegen ${Math.round(s.treasury)} Taler.`, env ? [env.info.id] : [], true);
-    this.addLog("rat", `Zinsforderung ${this.desLords()}: ${z.amount} Taler`, "info", 3);
+    this.chron("arrival", T.demand({ envoy: env ? this.name(env) : undefined, lord: L, town: this.stadt(), reason: z.reason, amount: z.amount, days: GELD.zinsFrist, treasury: Math.round(s.treasury) }), env ? [env.info.id] : [], true);
+    this.addLog("rat", T.demandLog(L, z.amount), "info", 3);
     this.ycnt("zins_gefordert", z.amount);
     this.dr()?.motion?.({ kind: "ext", ext: "geld_zins", prio: 5 });
     this.cnt("forderungen");
@@ -434,7 +416,7 @@ export class Geld {
     a.x = edge.x + 0.5; a.y = edge.y + 0.5;
     s.outbox.push({ type: "agentAdded", agent: a.info });
     const dest = this.byKind("rathaus") ?? this.byKind("market") ?? tav;
-    s.assign(a, { kind: "arrive", activity: "walking", duration: r.range(40, 80), intentWalk: `reitet als Vogt ${this.desLords()} ins Dorf`, intentDo: "verliest die Forderung des Lehnsherrn", dest: dest.door });
+    s.assign(a, { kind: "arrive", activity: "walking", duration: r.range(40, 80), intentWalk: T.envoyWalk(L), intentDo: T.envoyDo, dest: dest.door });
     L.envoy = { id: a.info.id, until: this.day() + 5 };
     return a;
   }
@@ -443,10 +425,10 @@ export class Geld {
     L.envoy = undefined;
     if (!a) return;
     if (a.convId !== undefined) s.endConv(a.convId);
-    a.alive = false; a.deathAbs = s.T; a.cause = "weitergezogen"; a.task = undefined; a.say = undefined;
+    a.alive = false; a.deathAbs = s.T; a.cause = ST.cause.movedOn; a.task = undefined; a.say = undefined;
     const home = s.bById.get(a.info.homeId);
     if (home) home.residents = (home.residents ?? []).filter((id) => id !== a.info.id);
-    s.outbox.push({ type: "agentDied", id: a.info.id, cause: "weitergezogen" });
+    s.outbox.push({ type: "agentDied", id: a.info.id, cause: ST.cause.movedOn });
   }
   private dailyLord(d: number) {
     const s = this.s, L = this.lord, r = this.r;
@@ -469,7 +451,7 @@ export class Geld {
       this.ycnt("knechte_rationen", so.n * 1.6);
       if (r.chance(0.05)) {
         const host = this.ag(r.pick(so.hosts));
-        if (host) { s.setEmotion(host, "anger", 0.6); s.story(`knechte:${host.info.id}`, 10, "conflict", r.pick([`Die Knechte ${this.desLords()} leeren ${this.name(host)} die Vorratskammer und lachen über die Bauern.`, `Im Gasthaus prügeln sich zwei Knechte ${this.desLords()} – ${this.name(host)} muss den Schaden bezahlen.`, `Ein Knecht ${this.desLords()} stellt ${this.name(host)} nach. Das ganze Haus ist in Aufruhr.`]), [host.info.id]); if (r.chance(0.5)) host.coins = Math.max(0, host.coins - r.range(2, 8)); }
+        if (host) { s.setEmotion(host, "anger", 0.6); s.story(`knechte:${host.info.id}`, 10, "conflict", r.pick(T.soldierStories)(L, this.name(host)), [host.info.id]); if (r.chance(0.5)) host.coins = Math.max(0, host.coins - r.range(2, 8)); }
       }
       if (d >= so.until) { if (L.due) this.confiscate(); else L.soldiers = undefined; }
     }
@@ -489,7 +471,7 @@ export class Geld {
     void q;
     return v;
   }
-  /** recent penalties (Strafzins, Pfändung, Einquartierung) – make the council more willing to pay */
+  /** recent penalties (penalty rent, seizure, billeting) – make the council more willing to pay */
   private pain(): number {
     const y = this.s.year();
     return Math.min(2, this.lord.history.filter((h) => y - h.y <= 3 && (h.how === "strafe" || h.how === "pfaendung")).length);
@@ -502,44 +484,39 @@ export class Geld {
       text: () => {
         const due = this.lord.due, amt = due?.amount ?? 0;
         const st = due?.stage ?? 0;
-        return {
-          title: st >= 2 ? `Soll ${this.stadt() ? "die Stadt" : "das Dorf"} jetzt den Strafzins von ${amt} Taler an ${this.demLord()} zahlen?` : `Soll ${this.stadt() ? "die Stadt" : "das Dorf"} ${this.demLord()} ${due?.reason ?? "den Zins"} zahlen (${amt} Taler)?`,
-          yes: st >= 2 ? "Der Strafzins wird bezahlt" : "Der Zins wird pünktlich bezahlt", no: st >= 2 ? "Man zahlt auch jetzt nicht" : "Man zahlt nicht ohne Weiteres",
-          lage: `In der Kasse liegen ${Math.round(this.s.treasury)} Taler. ${this.lord.soldiers ? `${this.lord.soldiers.n} Knechte des Lehnsherrn liegen im Dorf und essen mit. ` : ""}${this.lord.streak >= 2 ? `Das Dorf hat ${this.lord.streak} Jahre pünktlich gezahlt. ` : ""}Wer nicht zahlt, riskiert Strafzins, Einquartierung und Pfändung.` };
+        return T.zinsMotion({ town: this.stadt(), lord: this.lord, reason: due?.reason ?? T.reasonFallback, amount: amt, stage: st, treasury: Math.round(this.s.treasury), soldiers: this.lord.soldiers?.n ?? 0, streak: this.lord.streak });
       },
       lean: (a, q) => this.zinsLean(a, q),
       apply: (_q, pass) => {
         const due = this.lord.due; if (!due) return "";
         if (pass) return this.pay(due.stage >= 2 ? "strafe" : "puenktlich");
         if (due.stage >= 2) return this.refuse(true);
-        if (!due.haggled) { this.dr()?.motion?.({ kind: "ext", ext: "geld_zins2", prio: 5 }); return "Nun wird beraten, ob man feilschen oder ganz verweigern soll."; }
+        if (!due.haggled) { this.dr()?.motion?.({ kind: "ext", ext: "geld_zins2", prio: 5 }); return T.zinsHaggleNext; }
         return this.refuse(false);
       },
     };
     dr.extMotions["geld_zins2"] = {
-      text: () => ({ title: `Soll man mit dem Vogt ${this.desLords()} um Nachlass oder Aufschub feilschen – statt den Zins ganz zu verweigern?`, yes: "Eine Abordnung feilscht mit dem Vogt", no: "Der Zins wird verweigert",
-        lage: `Gefordert sind ${this.lord.due?.amount ?? 0} Taler, in der Kasse liegen ${Math.round(this.s.treasury)} Taler. Wer verweigert, muss mit Strafzins und Einquartierung rechnen.` }),
+      text: () => T.zinsHaggleMotion(this.lord, this.lord.due?.amount ?? 0, Math.round(this.s.treasury)),
       lean: (a) => 0.35 + a.info.temperament.anxiety * 0.3 + a.info.temperament.sociability * 0.15 - a.info.temperament.stubbornness * 0.25 + (a.beliefs.Obrigkeit ?? 0) * 0.25 - (this.dr()?.rules.refuseTax ? 0.5 : 0) + this.pain() * 0.25,
       apply: (_q, pass) => (pass ? this.haggle() : this.refuse(false)),
     };
     dr.extMotions["geld_reparatur"] = {
       text: (q) => {
         const id = q.arg ?? "", w = this.works().find((x) => x.id === id), cost = this.repairCost(id);
-        return { title: `Soll ${this.theName(id, w?.name ?? id).replace(/^(Der|Die|Das) /, (m) => m.toLowerCase())} für ${cost} Taler instand gesetzt werden?`, yes: "Es wird repariert", no: "Es bleibt, wie es ist",
-          lage: `Zustand: ${Math.round(this.cond(id) * 100)} %. ${this.decayText(id)} In der Kasse liegen ${Math.round(this.s.treasury)} Taler.` };
+        return T.repairMotion(this.theName(id, w?.name ?? id), cost, Math.round(this.cond(id) * 100), this.decayText(id), Math.round(this.s.treasury));
       },
       lean: (a, q) => {
         const id = q.arg ?? "", c = this.repairCost(id), T = this.s.treasury, b = a.beliefs;
         return 0.3 + (b.Teilen ?? 0) * 0.2 + (T > c * 4 ? 0.3 : T < c * 1.5 ? -0.3 : 0) + (1 - this.cond(id)) * 0.4 - (a.coins > 300 ? 0.05 : 0) + (LOCAL_JOBS.includes(a.info.job) ? 0.2 : 0);
       },
-      apply: (q, pass) => { const id = q.arg ?? ""; const an = this.anlagen[id]; if (!pass) { if (an) an.rejected = this.day(); this.addLog("rat", `Reparatur abgelehnt: ${id}`, "minus", 2); return ""; } return this.repair(id, true); },
+      apply: (q, pass) => { const id = q.arg ?? ""; const an = this.anlagen[id]; if (!pass) { if (an) an.rejected = this.day(); this.addLog("rat", T.repairRejectedLog(id), "minus", 2); return ""; } return this.repair(id, true); },
     };
     dr.extMotions["geld_fest"] = {
       text: (q) => {
         const [kind, c] = (q.arg ?? "").split("|"), f = FEST.get(kind ?? ""), cost = Number(c ?? 0);
         const by = this.ag(q.by);
-        return { title: `Soll die Kasse ein${f?.id === "erntefest" || f?.id === "schuetzenfest" ? " " : "en "}${f?.name ?? "Fest"} ausrichten (${cost} Taler)?`, yes: `Es gibt ${f?.id === "erntefest" ? "ein großes Erntefest" : f?.id === "kirmes" ? "eine Kirmes" : f?.id === "lichtermarkt" ? "einen Lichtermarkt" : f?.id === "schuetzenfest" ? "ein Schützenfest" : "einen Jahrmarkt"}`, no: "Kein Geld für Feste",
-          lage: `In der Kasse liegen ${Math.round(this.s.treasury)} Taler, die Rücklage soll ${Math.round(this.ruecklage())} Taler sein.${by ? ` Den Antrag stellt ${this.name(by)}.` : ""} Ein Fest hebt die Laune und lockt Fremde an.` };
+        const m = T.festMotion(f?.acc ?? T.festFallbackAcc, cost);
+        return { title: m.title, yes: T.festYes(f?.yes ?? T.festFallbackYes), no: m.no, lage: T.festLage(Math.round(this.s.treasury), Math.round(this.ruecklage()), by ? this.name(by) : undefined) };
       },
       lean: (a, q) => {
         const [kind, c] = (q.arg ?? "").split("|"), cost = Number(c ?? 0), t = a.info.temperament, b = a.beliefs, age = this.s.age(a);
@@ -550,20 +527,20 @@ export class Geld {
       apply: (q, pass) => {
         const [kind, c] = (q.arg ?? "").split("|"), cost = Number(c ?? 0), f = FEST.get(kind ?? "");
         if (!f) return "";
-        if (!pass) { this.addLog("rat", `Abgelehnt: ${f.name}`, "minus", 1); return ""; }
-        if (this.s.treasury < cost + this.ruecklage() * 0.5) return "Doch inzwischen fehlt das Geld dafür.";
+        if (!pass) { this.addLog("rat", T.festRejectedLog(f.name), "minus", 1); return ""; }
+        if (this.s.treasury < cost + this.ruecklage() * 0.5) return T.festNoMoney;
         const at = (this.day() + this.r.int(3, 7)) * MINUTES_PER_DAY + this.r.range(14, 15.5) * 60;
         const rich = this.s.treasury / Math.max(1, this.ruecklage());
         this.plan = { kind: f.id, cost, at, pracht: this.pracht(rich), by: q.by };
-        this.addLog("rat", `Beschlossen: **${f.name}** (${cost} Taler)`, "neu", 3);
-        return `In wenigen Tagen ist es so weit.`;
+        this.addLog("rat", T.festDecidedLog(f.name, cost), "neu", 3);
+        return T.festSoon;
       },
     };
     dr.extMotions["geld_stiftung"] = {
       text: (q) => {
         const st = STIFT.get(q.arg ?? "")!, by = this.ag(q.by);
-        return { title: `Soll die Kasse ${st.id === "armenstiftung" ? "eine Armenstiftung" : st.id === "denkmal" || st.id === "kirchenfenster" ? "ein " + st.name : st.id === "brunnenfigur" ? "einen " + st.name : "eine " + st.name} stiften (${this.stiftCost(st)} Taler)?`, yes: `Gestiftet wird: ${st.name}`, no: "Das Geld bleibt in der Kasse",
-          lage: `In der Kasse liegen ${Math.round(this.s.treasury)} Taler. Nutzen: ${st.benefit}.${by ? ` Den Antrag stellt ${this.name(by)}.` : ""}` };
+        const m = T.stiftMotion(st.acc, this.stiftCost(st));
+        return { title: m.title, yes: T.stiftYes(st.name), no: m.no, lage: T.stiftLage(Math.round(this.s.treasury), st.benefit, by ? this.name(by) : undefined) };
       },
       lean: (a, q) => {
         const st = STIFT.get(q.arg ?? ""), b = a.beliefs, t = a.info.temperament;
@@ -572,7 +549,7 @@ export class Geld {
         return 0.05 + (rich > 3 ? 0.35 : rich > 2 ? 0.15 : -0.2) + (st.faith ? (b.Glaube ?? 0) * 0.35 + (a.info.job === "priest" ? 0.5 : 0) : 0) + (st.id === "armenstiftung" ? (b.Teilen ?? 0) * 0.45 + (a.coins < 20 ? 0.4 : 0) - (a.coins > 300 ? 0.15 : 0) : 0)
           + (st.id === "ratsuhr" ? (b.Obrigkeit ?? 0) * 0.2 + (b.Neues ?? 0) * 0.2 : 0) + (st.id === "denkmal" || st.id === "brunnenfigur" ? t.sociability * 0.2 + (this.s.age(a) > 50 ? 0.15 : 0) : 0);
       },
-      apply: (q, pass) => (pass ? this.endow(q.arg ?? "", q.by) : (this.addLog("rat", `Abgelehnt: Stiftung ${STIFT.get(q.arg ?? "")?.name ?? ""}`, "minus", 1), "")),
+      apply: (q, pass) => (pass ? this.endow(q.arg ?? "", q.by) : (this.addLog("rat", T.stiftRejectedLog(STIFT.get(q.arg ?? "")?.name ?? ""), "minus", 1), "")),
     };
   }
   /** pay the open demand from the treasury */
@@ -585,8 +562,8 @@ export class Geld {
       if (can > 0) { this.spend("zins", can); due.amount -= can; this.ycnt("zins_gezahlt", can); }
       due.amount = Math.round(due.amount * GELD.aufschub); due.stage = 1; due.deadline = this.day() + GELD.aufschubTage;
       L.favour = clamp(L.favour - 0.05, -1, 1);
-      this.addLog("rat", `Zins nur zum Teil gezahlt (${Math.round(can)} Taler), Rest ${due.amount} Taler bis Tag ${due.deadline % DAYS_PER_YEAR + 1}`, "minus", 3);
-      return `Doch die Kasse reicht nicht: ${Math.round(can)} Taler gehen sofort an den Vogt, der Rest (${due.amount} Taler) ist in ${GELD.aufschubTage} Tagen fällig.`;
+      this.addLog("rat", T.payPartLog(Math.round(can), due.amount, due.deadline % DAYS_PER_YEAR + 1), "minus", 3);
+      return T.payPart(Math.round(can), due.amount, GELD.aufschubTage);
     }
     this.spend(how === "strafe" ? "strafe" : "zins", due.amount);
     this.ycnt("zins_gezahlt", due.amount);
@@ -597,28 +574,29 @@ export class Geld {
     L.streak = how === "puenktlich" ? L.streak + 1 : late ? 0 : L.streak;
     const env = this.ag(L.envoy?.id);
     let extra = "";
-    if (L.soldiers) { extra += ` Die ${L.soldiers.n} Knechte ziehen ab.`; L.soldiers = undefined; }
+    if (L.soldiers) { extra += " " + T.payLeave(L.soldiers.n); L.soldiers = undefined; }
     L.due = undefined;
     // favours for punctual payers
     if (how === "puenktlich" && L.streak >= 2 && L.favour >= 0.35 && this.day() - L.lastPriv > 500 && this.r.chance(0.5)) {
       const p = this.r.pick(PRIVILEGIEN.filter((x) => !L.privileges.includes(x.id)));
       if (p) {
         L.privileges.push(p.id); L.lastPriv = this.day();
-        extra += ` Zum Dank für ${L.streak} Jahre pünktliche Zahlung gewährt ${this.derLord()} ein Privileg: **${p.name}** – ${p.text}.`;
-        this.addLog("rat", `Privileg ${this.desLords()}: **${p.name}**`, "neu", 4);
+        extra += " " + T.payPrivilege(L, L.streak, p.name, p.text);
+        this.addLog("rat", T.payPrivilegeLog(L, p.name), "neu", 4);
         this.ycnt("privilegien");
         (this.entw() as unknown as { cache?: unknown }).cache = undefined;
       }
     }
-    this.addLog("rat", `Zins an ${this.demLord()} gezahlt: ${due.amount} Taler (${how === "puenktlich" ? "pünktlich" : how === "strafe" ? "Strafzins" : how === "aufschub" ? "nach Aufschub" : "nach Feilschen"})`, how === "puenktlich" ? "info" : "minus", 3);
+    this.addLog("rat", T.payLog(L, due.amount, how === "puenktlich" ? T.payHow.puenktlich : how === "strafe" ? T.payHow.strafe : how === "aufschub" ? T.payHow.aufschub : T.payHow.other), how === "puenktlich" ? "info" : "minus", 3);
     if (env) { s.setEmotion(env, "joy", 0.4); L.envoy!.until = Math.min(L.envoy!.until, this.day() + 1); }
     this.chronPaid(due.amount, how, extra);
-    return `${due.amount} Taler gehen an ${this.demLord()}.${extra}`;
+    return T.payDone(L, due.amount, extra);
   }
   private chronPaid(amount: number, how: string, extra: string) {
-    if (how === "aufschub") this.chron("event", `Der aufgeschobene Zins ist bezahlt: ${amount} Taler gehen an ${this.demLord()}.${extra}`, [], false);
-    else if (how === "strafe") this.chron("event", `Zähneknirschend zahlt ${this.stadt() ? "die Stadt" : "das Dorf"} den Strafzins von ${amount} Talern an ${this.demLord()}.${extra}`, [], true);
-    else if (extra) this.chron("event", `Der Zins von ${amount} Talern geht an ${this.demLord()}.${extra}`, [], true);
+    const L = this.lord;
+    if (how === "aufschub") this.chron("event", T.paidDelayed(L, amount, extra), [], false);
+    else if (how === "strafe") this.chron("event", T.paidPenalty(this.stadt(), L, amount, extra), [], true);
+    else if (extra) this.chron("event", T.paidExtra(L, amount, extra), [], true);
   }
   private haggle(): string {
     const s = this.s, r = this.r, L = this.lord, due = L.due!;
@@ -627,22 +605,22 @@ export class Geld {
     const neg = this.ag(e?.stadt?.mayor) ?? this.ag(e?.stadt?.offices?.["schreiber"]) ?? this.adults(30).sort((a, b) => this.dr().repOf(b) + b.info.temperament.sociability - this.dr().repOf(a) - a.info.temperament.sociability)[0];
     const p = clamp(0.35 + (neg ? neg.info.temperament.sociability * 0.3 : 0) + L.favour * 0.2 + (e?.stadt?.offices?.["schreiber"] ? 0.1 : 0), 0.1, 0.85);
     this.ycnt("gefeilscht");
-    const who = neg ? this.name(neg) : "Die Abordnung";
+    const who = neg ? this.name(neg) : T.haggleCommittee;
     if (r.chance(p)) {
       if (r.chance(0.55)) {
         const f = r.range(0.7, 0.88);
         due.amount = Math.round(due.amount * f / 5) * 5;
         if (neg) { this.dr().addRep(neg, 0.05); s.setEmotion(neg, "joy", 0.6); }
-        this.chron("event", `${who} feilscht mit dem Vogt ${this.desLords()} – und handelt den Zins auf ${due.amount} Taler herunter.`, neg ? [neg.info.id] : [], true);
+        this.chron("event", T.haggleWon(who, L, due.amount), neg ? [neg.info.id] : [], true);
         return this.pay("nachlass");
       }
       due.amount = Math.round(due.amount * GELD.aufschub); due.stage = 1; due.deadline = this.day() + GELD.aufschubTage;
-      this.chron("event", `${who} erreicht beim Vogt ${this.desLords()} einen Aufschub: ${due.amount} Taler sind erst in ${GELD.aufschubTage} Tagen fällig.`, neg ? [neg.info.id] : [], true);
-      this.addLog("rat", `Aufschub für den Zins: ${due.amount} Taler bis Tag ${due.deadline % DAYS_PER_YEAR + 1}`, "info", 3);
-      return "Der Vogt gewährt Aufschub.";
+      this.chron("event", T.haggleDelay(who, L, due.amount, GELD.aufschubTage), neg ? [neg.info.id] : [], true);
+      this.addLog("rat", T.haggleDelayLog(due.amount, due.deadline % DAYS_PER_YEAR + 1), "info", 3);
+      return T.haggleDelayDone;
     }
     if (neg) s.setEmotion(neg, "shame", 0.4);
-    this.chron("event", `${who} feilscht mit dem Vogt ${this.desLords()}, doch der bleibt hart: „Der ${this.lord.title} verhandelt nicht mit Bauern.“`, neg ? [neg.info.id] : [], true);
+    this.chron("event", T.haggleHard(who, L, L.title), neg ? [neg.info.id] : [], true);
     L.favour = clamp(L.favour - 0.03, -1, 1);
     return this.pay("gefeilscht");
   }
@@ -651,20 +629,20 @@ export class Geld {
     L.refusals++; L.streak = 0; L.favour = clamp(L.favour - 0.3, -1, 1);
     this.ycnt("verweigert");
     const lost = L.privileges.pop();
-    const lostTxt = lost ? ` ${this.derLord()} entzieht ${this.stadt() ? "der Stadt" : "dem Dorf"} das ${PRIVILEGIEN.find((p) => p.id === lost)?.name ?? "Privileg"}.` : "";
+    const lostTxt = lost ? T.lostPriv(L, this.stadt(), PRIVILEGIEN.find((p) => p.id === lost)?.name ?? T.privFallback) : "";
     if (lost) (this.entw() as unknown as { cache?: unknown }).cache = undefined;
     for (const a of this.adults()) { if ((a.beliefs.Obrigkeit ?? 0) < -0.1) s.setEmotion(a, "joy", 0.4); else if (a.info.temperament.anxiety > 0.6) s.setEmotion(a, "fear", 0.5); }
     if (again || due.stage >= 2) {
       due.stage = 2; due.deadline = Math.min(due.deadline, this.day() + 10);
-      this.chron("event", `Der Rat verweigert auch den Strafzins. Der Vogt ${this.desLords()} droht: In zehn Tagen wird gepfändet.${lostTxt}`, [], true);
-      this.addLog("rat", "Strafzins verweigert – Pfändung droht", "minus", 4);
-      return "Der Vogt reitet davon und kündigt die Pfändung an.";
+      this.chron("event", T.refuseAgain(L, lostTxt), [], true);
+      this.addLog("rat", T.refuseAgainLog, "minus", 4);
+      return T.refuseAgainDone;
     }
     due.refused = true; due.deadline = this.day() + r.int(18, 28);
-    this.chron("event", `${this.stadt() ? "Die Stadt" : "Das Dorf"} verweigert ${this.demLord()} den Zins! Der Vogt reitet mit finsterer Miene davon.${lostTxt}`, [], true);
-    this.addLog("rat", `**Zins verweigert** (${due.amount} Taler)`, "minus", 4);
+    this.chron("event", T.refuseFirst(this.stadt(), L, lostTxt), [], true);
+    this.addLog("rat", T.refuseFirstLog(due.amount), "minus", 4);
     this.lord.envoy && (this.lord.envoy.until = this.day());
-    return "Das wird Folgen haben.";
+    return T.refuseFirstDone;
   }
   /** a refusal or a missed delay: penalty tax + soldiers billeted in the village */
   private escalate(why: "frist" | "aufschub") {
@@ -675,9 +653,9 @@ export class Geld {
     L.soldiers = { n, since: this.day(), until: this.day() + r.int(GELD.knechtTage[0], GELD.knechtTage[1]), hosts };
     this.ycnt("einquartierung");
     const env = this.envoy();
-    this.chron("event", `${env ? `Der Vogt ${this.name(env)}` : `Der Vogt ${this.desLords()}`} kehrt zurück – mit ${n} bewaffneten Knechten, die im ${this.stadt() ? "Stadt" : "Dorf"} einquartiert werden und mitessen, bis gezahlt ist. Gefordert ist jetzt ein **Strafzins von ${due.amount} Talern**.`, env ? [env.info.id] : [], true);
-    this.addLog("rat", `Einquartierung: ${n} Knechte, Strafzins ${due.amount} Taler`, "minus", 4);
-    for (const id of hosts) { const a = this.ag(id); if (a) { s.setEmotion(a, "anger", 0.6); s.remember(a, `Zwei Knechte ${this.desLords()} schlafen jetzt bei uns im Haus und essen unser Brot.`); } }
+    this.chron("event", T.escalate({ envoy: env ? this.name(env) : undefined, lord: L, n, town: this.stadt(), amount: due.amount }), env ? [env.info.id] : [], true);
+    this.addLog("rat", T.escalateLog(n, due.amount), "minus", 4);
+    for (const id of hosts) { const a = this.ag(id); if (a) { s.setEmotion(a, "anger", 0.6); s.remember(a, T.escalateRemember(L)); } }
     this.dr()?.motion?.({ kind: "ext", ext: "geld_zins", prio: 5 });
   }
   /** last resort: the lord's men take what is owed (treasury, purses, grain) */
@@ -696,13 +674,13 @@ export class Geld {
     L.history.push({ y: s.year(), amount: due.base, paid: due.amount - Math.max(0, need), how: "pfaendung" });
     L.due = undefined; L.soldiers = undefined; L.favour = clamp(L.favour - 0.2, -1, 1); L.mistrustUntil = this.day() + DAYS_PER_YEAR + 30;
     this.ycnt("pfaendungen");
-    this.chron("event", `**Pfändung!** Die Knechte ${this.desLords()} holen sich, was der Zins verlangt: ${Math.round(fromT)} Taler aus der Kasse${fromP > 1 ? `, ${Math.round(fromP)} Taler aus den Geldbeuteln der Leute` : ""}${korn > 0 ? ` und ${korn} Scheffel Korn aus dem Speicher` : ""}. Dann ziehen sie ab.`, [], true);
-    this.addLog("rat", `**Pfändung**: ${Math.round(fromT + fromP)} Taler${korn ? ` und ${korn} Korn` : ""}`, "minus", 5);
+    this.chron("event", T.confiscate(L, Math.round(fromT), Math.round(fromP), korn), [], true);
+    this.addLog("rat", T.confiscateLog(Math.round(fromT + fromP), korn), "minus", 5);
     for (const a of this.r.shuffle(this.adults()).slice(0, 30)) { s.setEmotion(a, (a.beliefs.Obrigkeit ?? 0) > 0.3 ? "shame" : "anger", 0.5); a.beliefs.Obrigkeit = clamp((a.beliefs.Obrigkeit ?? 0) - 0.02, -1, 1); }
     this.envoyLeaves();
   }
 
-  // ================================================================== 3. Feste & Stiftungen
+  // ================================================================== 3. Festivals & endowments
   private pracht(rich: number) { return r2(clamp(0.8 + (rich - GELD.festAb) * 0.6, 1, GELD.festPrachtMax)); }
   private festCost(f: FDef, pracht: number) { return Math.round((f.base + f.kopf * this.pop()) * pracht / 10) * 10; }
   private dailyFeste(d: number) {
@@ -735,7 +713,7 @@ export class Geld {
   }
   private holdFest(p: FestPlan) {
     const s = this.s, r = this.r, f = FEST.get(p.kind)!;
-    if (s.treasury < p.cost * 0.6) { this.chron("misc", `Das geplante ${f.name} fällt aus – die Kasse ist inzwischen zu leer.`, [], false); return; }
+    if (s.treasury < p.cost * 0.6) { this.chron("misc", T.festCancelled(f.name), [], false); return; }
     const cost = Math.min(p.cost, s.treasury - 50);
     this.spend("fest", cost);
     // part of the money stays in the village: innkeeper, bakers, musicians
@@ -764,13 +742,13 @@ export class Geld {
     const dr = this.dr(); if (dr) dr.tension = Math.max(0, dr.tension - 0.05 * k);
     if (p.kind === "jahrmarkt") { const e = this.entw(); if (e && !e.visit) e.arrive("haendler"); }
     if (p.kind === "lichtermarkt") for (const st of Object.values(this.haus)) st["kerzen"] = (st["kerzen"] ?? 0) + 3;
-    if (p.kind === "schuetzenfest") { const w = r.pick(this.adults(16).filter((a) => a.info.job === "hunter" || a.info.job === "watchman").concat(r.shuffle(this.adults(16)).slice(0, 3))); if (w) { this.dr().addRep(w, 0.06); s.remember(w, "Ich bin Schützenkönig geworden!"); } }
+    if (p.kind === "schuetzenfest") { const w = r.pick(this.adults(16).filter((a) => a.info.job === "hunter" || a.info.job === "watchman").concat(r.shuffle(this.adults(16)).slice(0, 3))); if (w) { this.dr().addRep(w, 0.06); s.remember(w, T.festChampion); } }
     this.feste.push({ kind: p.kind, day: this.day(), cost: Math.round(cost), pracht: p.pracht });
     if (this.feste.length > 40) this.feste.shift();
     this.ycnt("feste"); this.ycnt("fest:" + p.kind);
-    const grand = p.pracht >= 2.5 ? " So prächtig hat man hier noch nie gefeiert." : p.pracht >= 1.6 ? " Die Kasse lässt sich nicht lumpen." : "";
-    this.chron("festival", `${r.pick(f.text)}. Die Gemeinschaftskasse zahlt ${Math.round(cost)} Taler.${grand}`, [], true);
-    this.addLog("volk", `${f.name} (${Math.round(cost)} Taler aus der Kasse)`, "plus", 3);
+    const grand = p.pracht >= 2.5 ? 2 : p.pracht >= 1.6 ? 1 : 0;
+    this.chron("festival", T.festHeld(r.pick(f.text), Math.round(cost), grand), [], true);
+    this.addLog("volk", T.festHeldLog(f.name, Math.round(cost)), "plus", 3);
   }
   private stiftCost(st: SDef) { return Math.round(st.cost * (1 + this.pop() / 300) / 10) * 10; }
   private dailyStiftungen(d: number) {
@@ -789,26 +767,26 @@ export class Geld {
     const s = this.s, st = STIFT.get(id);
     if (!st || this.stiftungen[id]) return "";
     const cost = this.stiftCost(st);
-    if (s.treasury < cost + 100) return "Doch die Kasse reicht inzwischen nicht mehr.";
+    if (s.treasury < cost + 100) return T.stiftNoMoney;
     this.spend("stiftung", cost);
     this.stiftungen[id] = this.day();
     if (id === "armenstiftung") this.armenFonds += cost; else this.localShare(cost * 0.3);
     const by = this.ag(byId);
-    if (by) { this.dr().addRep(by, 0.08); s.remember(by, `Auf meinen Antrag hin wurde gestiftet: ${st.name}.`); }
+    if (by) { this.dr().addRep(by, 0.08); s.remember(by, T.stiftRemember(st.name)); }
     if (st.faith) for (const a of s.living()) a.needs.faith = clamp(a.needs.faith - st.faith);
     let honour = "";
     if (id === "denkmal") {
-      const dead = [...s.agents.values()].filter((a) => !a.alive && a.cause !== "weitergezogen" && (this.dr().repOf(a) > 0.2)).sort((a, b) => this.dr().repOf(b) - this.dr().repOf(a))[0];
-      honour = dead ? ` Es zeigt ${dead.info.name}, an den${dead.info.sex === "f" ? " die" : ""} sich alle mit Ehrfurcht erinnern.` : " Es zeigt die Gründer des Dorfes.";
+      const dead = [...s.agents.values()].filter((a) => !a.alive && a.cause !== ST.cause.movedOn && (this.dr().repOf(a) > 0.2)).sort((a, b) => this.dr().repOf(b) - this.dr().repOf(a))[0];
+      honour = dead ? T.stiftHonourDead(dead.info.name, dead.info.sex) : T.stiftHonourFounders;
     }
     this.ycnt("stiftungen");
-    this.chron("festival", `Gestiftet: ${st.the} (${cost} Taler aus der Kasse) – ${st.benefit}.${honour}`, by ? [by.info.id] : [], true);
-    this.addLog("bauten", `Stiftung: **${st.name}** (${cost} Taler)`, "neu", 4);
+    this.chron("festival", T.stiftChron(st.the, cost, st.benefit, honour), by ? [by.info.id] : [], true);
+    this.addLog("bauten", T.stiftLog(st.name, cost), "neu", 4);
     (this.entw() as unknown as { cache?: unknown }).cache = undefined;
     return "";
   }
 
-  // ================================================================== 4. Verbrauchsgüter
+  // ================================================================== 4. Consumer goods
   private vanity(a: Agent) { return clamp(0.35 * a.info.temperament.sociability + 0.25 * (1 - a.info.conscience) + 0.4 * hash01(a.info.id + "eitel")); }
   /** how much a villager wants a good (0..1), from traits; stable per person */
   like(a: Agent, g: string): number {
@@ -879,7 +857,7 @@ export class Geld {
             hb[g.id] = clamp((hb[g.id] ?? 0) + g.habit * lk * f * 0.012 - 0.002);
           } else {
             const h = hb[g.id] ?? 0;
-            if (h > 0.2) { m -= h * g.habit * 0.05; if (h > 0.6 && r.chance(0.004)) s.story(`gier:${a.info.id}`, 45, "misc", `${this.name(a)} ${g.id === "rauchkraut" ? "kaut nervös auf der kalten Pfeife – das Rauchkraut ist alle" : g.id === "wein" ? "sitzt missmutig vor einem leeren Krug – kein Wein mehr im Haus" : `vermisst ${g.name} und ist schlecht gelaunt`}.`, [a.info.id], 0); }
+            if (h > 0.2) { m -= h * g.habit * 0.05; if (h > 0.6 && r.chance(0.004)) s.story(`gier:${a.info.id}`, 45, "misc", T.craving(this.name(a), g.id, g.name), [a.info.id], 0); }
             hb[g.id] = Math.max(0, h - 0.004);
             if (hb[g.id]! < 0.01) delete hb[g.id];
           }
@@ -904,7 +882,7 @@ export class Geld {
     const so = this.lord.soldiers;
     if (so) for (const id of so.hosts) { const a = this.ag(id); if (!a) continue; for (const x of hh.get(a.info.homeId) ?? [a]) this.moodCache.set(x.info.id, (this.moodCache.get(x.info.id) ?? 0) - 0.04); }
     for (const [id, m] of this.moodCache) this.moodCache.set(id, clamp(m, GELD.moodMin, GELD.moodMax));
-    // the village grocer (Krämer) sells between caravans
+    // the village grocer (grocer) sells between caravans
     if (d % GELD.kraemerTage === 1) this.kraemerDay(hh);
   }
   /** price of a good at the traders today */
@@ -947,24 +925,24 @@ export class Geld {
         if (price > a.coins * (g.id === "schmuck" ? 0.35 : 0.15)) continue;
         const ruleP = clamp((g.id === "schmuck" ? 0.06 : 0.12) * (0.5 + va) * (a.coins > 400 ? 1.6 : 1) * (q > 0 ? 0.5 : 1));
         const buy = () => { if (!a.alive || a.coins < price) return; a.coins -= price; lead.coins += price; (this.owned[a.info.id] ??= {})[g.id] = 1; this.ycnt("konsum_karawane", price); this.ycnt("konsum:" + g.id, price); v.bought["waren"] = (v.bought["waren"] ?? 0) + price; this.dr().addRep(a, g.status); s.setEmotion(a, "joy", 0.5);
-          if (g.id === "schmuck") { this.ycnt("schmuck_kauf"); s.story(`schmuck:${a.info.id}`, 60, "misc", `${this.name(a)} kauft bei ${this.name(lead)} ${a.info.sex === "f" ? r.pick(["eine silberne Kette", "Ohrringe mit roten Steinen", "eine Brosche aus Bernstein"]) : r.pick(["einen silbernen Ring", "eine Gürtelschnalle aus Messing", "einen Siegelring"])} für ${Math.round(price)} Taler. Die Nachbarn tuscheln.`, [a.info.id, lead.info.id], 0);
+          if (g.id === "schmuck") { this.ycnt("schmuck_kauf"); s.story(`schmuck:${a.info.id}`, 60, "misc", T.jewelBought(this.name(a), this.name(lead), a.info.sex === "f" ? r.pick(T.jewelF) : r.pick(T.jewelM), Math.round(price)), [a.info.id, lead.info.id], 0);
             const poor = r.pick(this.adults(16).filter((x) => x.coins < 15)); if (poor) s.setRel(poor, a, (poor.rel[a.info.id] ?? 0) - 0.05); } };
         if (g.id === "schmuck" && ai && this.jeffToday < GELD.jeffKaufTag && r.chance(ruleP * 3)) {
-          const pr = ai.askNoul(persona(s, a, [lead], true) + `\nLage: Am Markt bietet ${this.name(lead)} Schmuck für ${Math.round(price)} Taler an. ${this.name(a)} hat ${Math.round(a.coins)} Taler.`, `Kauft ${this.name(a)} sich das Schmuckstück?`, "kauft den Schmuck", "behält das Geld");
+          const pr = ai.askNoul(persona(s, a, [lead], true) + "\n" + T.jewelAsk.lage(this.name(lead), Math.round(price), this.name(a), Math.round(a.coins)), T.jewelAsk.question(this.name(a)), T.jewelAsk.yes, T.jewelAsk.no);
           if (pr) { this.jeffToday++; this.cnt("jeff_kauf"); void pr.then((p) => { if (r.chance(p === null ? ruleP : 0.7 * p + 0.3 * ruleP)) buy(); }); continue; }
         }
         if (r.chance(ruleP)) buy();
       }
     }
-    // the Krämer stocks up for the time between caravans
+    // the grocer stocks up for the time between caravans
     this.kraemerRestock(lead, pop, sold);
     if (total > 0) {
       v.bought["waren"] = (v.bought["waren"] ?? 0) + total;
       const top = Object.entries(sold).sort((a, b) => b[1] * (K.get(b[0])!.price) - a[1] * (K.get(a[0])!.price)).slice(0, 3).map(([g]) => K.get(g)!.name);
-      if (buyers >= 5) s.story(`konsum:${v.leader}`, 3, "misc", `Am Markt drängen sich die Leute an den Planwagen: ${buyers} Haushalte kaufen ${top.join(", ")} – zusammen für ${Math.round(total)} Taler.`, [lead.info.id], 0);
+      if (buyers >= 5) s.story(`konsum:${v.leader}`, 3, "misc", T.marketCrowd(buyers, top, Math.round(total)), [lead.info.id], 0);
     }
   }
-  /** one household goes shopping; returns Taler spent */
+  /** one household goes shopping; returns coins spent */
   private shop(bid: string, mem: Agent[], price: (g: KDef, n: number) => number, done: (g: KDef, n: number, cost: number) => void, where: "karawane" | "kraemer", avail?: Record<string, number>): number {
     const s = this.s, r = this.r;
     const buyer = mem.filter((a) => s.age(a) >= 16 && a.info.job !== "child").sort((a, b) => b.coins - a.coins)[0];
@@ -1000,7 +978,7 @@ export class Geld {
       done(x.g, n, cost);
       this.ycnt(where === "karawane" ? "konsum_karawane" : "konsum_kraemer", cost); this.ycnt("konsum:" + x.g.id, cost);
     }
-    if (spent > 0 && r.chance(0.03)) s.remember(buyer, `Habe für ${Math.round(spent)} Taler eingekauft${where === "kraemer" ? " beim Krämer" : " bei den Händlern"}.`);
+    if (spent > 0 && r.chance(0.03)) s.remember(buyer, T.shopped(Math.round(spent), where === "kraemer"));
     return spent;
   }
   private kraemerAgent(): Agent | undefined {
@@ -1010,8 +988,8 @@ export class Geld {
     if (!m) { this.kraemer = undefined; return undefined; }
     const old = this.kraemer;
     this.kraemer = { id: m.info.id, stock: old?.stock ?? {}, cost: old?.cost ?? {} };
-    this.s.story(`kraemer:${m.info.id}`, 365, "event", `${this.name(m)} richtet im Haus einen Krämerladen ein: Salz, Kerzen, Honig und was die Karawanen sonst bringen – auch zwischen den Markttagen.`, [m.info.id], 0);
-    this.addLog("wirtschaft", `Neuer Krämer: ${this.name(m)}`, "neu", 2);
+    this.s.story(`kraemer:${m.info.id}`, 365, "event", T.grocerSetUp(this.name(m)), [m.info.id], 0);
+    this.addLog("wirtschaft", T.grocerLog(this.name(m)), "neu", 2);
     return m;
   }
   private kraemerRestock(lead: Agent, pop: number, sold: Record<string, number>) {
@@ -1075,10 +1053,8 @@ export class Geld {
     const y = this.years[String(s.year())] ?? {}, py = this.years[String(s.year() - 1)] ?? {};
     const L = this.lord;
     const book = (o: Record<string, number>) => ({
-      ein: [["Wochenabgabe", o["ein_abgabe"]], ["Marktzoll", o["ein_zoll"]], ["Verkauf von Überschuss", o["ein_ueberschuss"]], ["Spenden", o["ein_spenden"]], ["Übriges (Erbe, Hauskauf, Steinbruch …)", o["ein_rest"]]]
-        .map(([k, v]) => ({ k: k as string, v: Math.round((v as number | undefined) ?? 0) })).filter((x) => x.v > 0),
-      aus: [["Bauten & Löhne", o["aus_bau"]], ["Unterhalt", o["aus_unterhalt"]], ["Reparaturen", o["aus_reparatur"]], ["Zins an den Lehnsherrn", o["aus_zins"]], ["Strafen & Pfändung", o["aus_strafe"]], ["Feste", o["aus_fest"]], ["Stiftungen", o["aus_stiftung"]], ["Korn", o["aus_korn"]], ["Armenhilfe", o["aus_armen"]], ["Ämter", o["aus_aemter"]], ["Übriges", o["aus_rest"]]]
-        .map(([k, v]) => ({ k: k as string, v: Math.round((v as number | undefined) ?? 0) })).filter((x) => x.v > 0),
+      ein: (["abgabe", "zoll", "ueberschuss", "spenden", "rest"] as const).map((k) => ({ k: T.ledgerIn[k]!, v: Math.round(o["ein_" + k] ?? 0) })).filter((x) => x.v > 0),
+      aus: (["bau", "unterhalt", "reparatur", "zins", "strafe", "fest", "stiftung", "korn", "armen", "aemter", "rest"] as const).map((k) => ({ k: T.ledgerOut[k]!, v: Math.round(o["aus_" + k] ?? 0) })).filter((x) => x.v > 0),
     });
     const works = this.works();
     const hh = this.households();
@@ -1088,7 +1064,7 @@ export class Geld {
     const habits: Record<string, number> = {};
     for (const h of Object.values(this.habit)) for (const [g, v] of Object.entries(h)) if (v > 0.5) habits[g] = (habits[g] ?? 0) + 1;
     const haus: Record<string, string> = {};
-    for (const [bid, mem] of hh) { const st = this.haus[bid] ?? {}; const items = VERBRAUCH.filter((g) => this.need(g, mem) > 0).map((g) => { const dd = (st[g.id] ?? 0) / Math.max(1e-6, this.need(g, mem)); return dd >= 1 ? `${g.name} ${dd >= 30 ? "reichlich" : `${Math.floor(dd)} T.`}` : ""; }).filter(Boolean); haus[bid] = items.length ? items.join(" · ") : "keine Waren im Haus"; }
+    for (const [bid, mem] of hh) { const st = this.haus[bid] ?? {}; const items = VERBRAUCH.filter((g) => this.need(g, mem) > 0).map((g) => { const dd = (st[g.id] ?? 0) / Math.max(1e-6, this.need(g, mem)); return dd >= 1 ? T.stockItem(g.name, dd) : ""; }).filter(Boolean); haus[bid] = items.length ? items.join(" · ") : T.noGoods; }
     this.viewCache = {
       kasse: Math.round(s.treasury), ruecklage: Math.round(this.ruecklage()), year: book(y), lastYear: book(py),
       unterhaltJahr: Math.round(this.upkeepYear()),
@@ -1108,14 +1084,14 @@ export class Geld {
   detail(a: Agent): { geld?: { haus?: string; vorlieben?: string; gewohnheit?: string; besitz?: string; gast?: string } } {
     if (!this.enabled) return {};
     const o: { haus?: string; vorlieben?: string; gewohnheit?: string; besitz?: string; gast?: string } = {};
-    if (this.isGuest(a)) o.gast = `Vogt ${this.desLords()}`;
+    if (this.isGuest(a)) o.gast = T.guest(this.lord);
     const st = this.haus[a.info.homeId];
     if (st) { const items = VERBRAUCH.filter((g) => (st[g.id] ?? 0) >= 0.5).map((g) => g.name); if (items.length) o.haus = items.join(", "); }
     const likes = KONSUM.filter((g) => this.like(a, g.id) >= 0.6 && g.id !== "salz" && g.id !== "kerzen").map((g) => g.name);
     if (likes.length) o.vorlieben = likes.slice(0, 4).join(", ");
-    const hb = Object.entries(this.habit[a.info.id] ?? {}).filter(([, v]) => v > 0.35).sort((x, y) => y[1] - x[1]).map(([g, v]) => `${K.get(g)?.name ?? g} (${v > 0.7 ? "stark" : "mäßig"})`);
+    const hb = Object.entries(this.habit[a.info.id] ?? {}).filter(([, v]) => v > 0.35).sort((x, y) => y[1] - x[1]).map(([g, v]) => `${K.get(g)?.name ?? g} (${v > 0.7 ? T.habitStrong : T.habitMild})`);
     if (hb.length) o.gewohnheit = hb.join(", ");
-    const ow = Object.entries(this.owned[a.info.id] ?? {}).map(([g, q]) => `${K.get(g)?.name ?? g}${q < 0.3 ? " (abgetragen)" : ""}`);
+    const ow = Object.entries(this.owned[a.info.id] ?? {}).map(([g, q]) => `${K.get(g)?.name ?? g}${q < 0.3 ? " " + T.worn : ""}`);
     if (ow.length) o.besitz = ow.join(", ");
     return Object.keys(o).length ? { geld: o } : {};
   }
@@ -1123,23 +1099,15 @@ export class Geld {
     const d = this.detail(a).geld;
     if (!d) return undefined;
     const p: string[] = [];
-    if (d.gast) p.push(`Ist als ${d.gast} im Dorf, um den Zins einzutreiben`);
-    if (d.gewohnheit) p.push(`Gewohnheit: ${d.gewohnheit}`);
-    if (d.besitz) p.push(`Trägt gern: ${d.besitz}`);
+    if (d.gast) p.push(T.personaGuest(d.gast));
+    if (d.gewohnheit) p.push(T.personaHabit(d.gewohnheit));
+    if (d.besitz) p.push(T.personaWears(d.besitz));
     const so = this.lord.soldiers;
-    if (so?.hosts.includes(a.info.id)) p.push(`Muss Knechte ${this.desLords()} beherbergen`);
+    if (so?.hosts.includes(a.info.id)) p.push(T.personaHosts(this.lord));
     return p.length ? p.join(". ") + "." : undefined;
   }
   headline(text: string): string | undefined {
-    if (/Pfändung/.test(text)) return "Pfändung im Dorf!";
-    if (/Knechte .* einquartiert|einquartiert/.test(text)) return "Knechte des Lehnsherrn einquartiert";
-    if (/verweigert .* den Zins|Zins verweigert/.test(text)) return "Der Zins wird verweigert";
-    if (/fordert .*Martinszins|Vogt .* fordert/.test(text)) return "Der Vogt ist da";
-    if (/Privileg/.test(text)) return "Ein Privileg vom Lehnsherrn";
-    if (/Jahrmarkt|Kirmes|Erntefest|Schützenfest|Lichtermarkt/.test(text) && /Kasse zahlt/.test(text)) return "Das Dorf feiert";
-    if (/Gestiftet:/.test(text)) return "Eine Stiftung für alle";
-    if (/verfällt|Spuren des Verfalls/.test(text)) return "Es bröckelt";
-    if (/Krämerladen/.test(text)) return "Ein Krämerladen öffnet";
+    for (const h of T.headlines) if (h.re.test(text) && (!h.and || h.and.test(text))) return h.head;
     return undefined;
   }
   /** items for the monthly / yearly report */
@@ -1154,12 +1122,12 @@ export class Geld {
     const yr = Math.floor(toDay / DAYS_PER_YEAR) + 1, o = this.years[String(yr)] ?? {};
     const yearly = toDay - fromDay > 200;
     const f = (k: string) => Math.round(o[k] ?? 0);
-    push("wirtschaft", { text: `Kasse ${yearly ? "im Jahr" : "bisher im Jahr"}: Unterhalt ${f("aus_unterhalt")} T, Reparaturen ${f("aus_reparatur")} T, **Zins ${f("aus_zins") + f("aus_strafe")} T**, Feste ${f("aus_fest")} T, Stiftungen ${f("aus_stiftung")} T`, tag: "info", prio: yearly ? 3 : 1 });
+    push("wirtschaft", { text: T.reportTreasury(yearly, f("aus_unterhalt"), f("aus_reparatur"), f("aus_zins") + f("aus_strafe"), f("aus_fest"), f("aus_stiftung")), tag: "info", prio: yearly ? 3 : 1 });
     const kons = f("konsum_karawane") + f("konsum_kraemer");
-    if (kons > 0) push("wirtschaft", { text: `Verbrauchsgüter: Die Leute kauften für ${kons} Taler (${f("konsum_karawane")} bei Karawanen, ${f("konsum_kraemer")} beim Krämer); ${Math.round(v.knapp * 100)} % der Vorräte in den Häusern sind knapp${v.gewohnheiten.length ? `; Gewohnheiten: ${v.gewohnheiten.map((g) => `${g.name} ${g.n}`).join(", ")}` : ""}`, tag: "info", prio: 1 });
+    if (kons > 0) push("wirtschaft", { text: T.reportGoods(kons, f("konsum_karawane"), f("konsum_kraemer"), Math.round(v.knapp * 100), v.gewohnheiten), tag: "info", prio: 1 });
     const bad = v.anlagen.filter((a) => a.cond < 0.6);
-    if (bad.length) push("bauten", { text: `Schlechter Zustand: ${bad.map((a) => `${a.name} ${Math.round(a.cond * 100)} %`).join(", ")}`, tag: "minus", prio: 2 });
-    if (v.lord.due) push("rat", { text: `Offener Zins an ${v.lord.name}: ${v.lord.due.amount} Taler${v.lord.soldiers ? `, ${v.lord.soldiers} Knechte einquartiert` : ""}`, tag: "minus", prio: 3 });
+    if (bad.length) push("bauten", { text: T.reportBad(bad.map((a) => ({ name: a.name, pct: Math.round(a.cond * 100) }))), tag: "minus", prio: 2 });
+    if (v.lord.due) push("rat", { text: T.reportOpenRent(v.lord.name, v.lord.due.amount, v.lord.soldiers), tag: "minus", prio: 3 });
     return out;
   }
   /** numbers for the offline test runner */
@@ -1184,7 +1152,7 @@ export class Geld {
   }
   load(d?: Partial<GeldSave>) {
     if (!d) {
-      // old save: works in good repair, a new liege lord, first demand at the next Martinstag, empty larders
+      // old save: works in good repair, a new liege lord, first demand at the next Martinmas, empty larders
       this.lord = this.newLord();
       this.lord.nextDemand = this.nextDemandDay(this.day());
       return;

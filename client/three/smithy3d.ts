@@ -1,7 +1,7 @@
-// [Schmiede] small 3D additions for server/smithy.ts:
-//  • Kohlenmeiler at the forest edge: log stack (schichten), earth dome with smoke (brennt), thin smoke (kuehlt), glow on fire
-//    plus a little Köhlerhütte of poles
-//  • Erzgrube: timber-framed adit in the rock face, ore heap and a hand cart
+// [Smithy] small 3D additions for server/smithy.ts:
+//  • Charcoal stack at the forest edge: log stack (schichten = stacking), earth dome with smoke (brennt = burning), thin smoke (kuehlt = cooling), glow on fire
+//    plus a little charcoal burner's hut of poles
+//  • ore mine: timber-framed adit in the rock face, ore heap and a hand cart
 //  • anvil sparks at the smithy while a smith is forging
 import * as THREE from "three";
 import type { Building, SmithyView } from "../../shared/protocol.ts";
@@ -32,7 +32,7 @@ export class SmithyFx {
     g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh || (o as THREE.Points).isPoints) { m.geometry.dispose(); const mat = m.material; (Array.isArray(mat) ? mat : [mat]).forEach((x) => x.dispose()); } });
   }
 
-  // ------------------------------------------------------------ Kohlenmeiler
+  // ------------------------------------------------------------ Charcoal stack
   private updateMeiler(m: SmithyView["meiler"], t: number) {
     const key = m ? `${m.x},${m.y},${m.phase},${m.fire ? 1 : 0},${m.phase === "schichten" ? Math.min(6, Math.floor(m.wood / 10)) : 0}` : "";
     if (key !== this.meilerKey) {
@@ -58,7 +58,7 @@ export class SmithyFx {
     g.name = "smithy-meiler";
     const cx = m.x + 0.5, cz = m.y + 0.5;
     g.position.set(cx, this.heightAt(cx, cz), cz);
-    // flat charcoal ground (Kohlplatte)
+    // flat charcoal ground 
     const plate = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.45, 0.06, 20), std(0x2c2620));
     plate.position.y = 0.02; plate.receiveShadow = true; g.add(plate);
     if (m.phase === "schichten") {
@@ -77,7 +77,7 @@ export class SmithyFx {
         }
       }
     } else {
-      // dome of earth and sods (Meilerdecke)
+      // dome of earth and sods (stack cover)
       const dome = new THREE.Mesh(new THREE.SphereGeometry(1.15, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), std(m.phase === "brennt" ? 0x4a3d2c : 0x3a332a, 1));
       dome.scale.y = 0.75; dome.position.y = 0.03; dome.castShadow = true; dome.receiveShadow = true; g.add(dome);
       // a few sods / patches of grass on the cover
@@ -102,12 +102,12 @@ export class SmithyFx {
         ember.position.set(0.3, 0.7, 0.2); g.add(ember);
       }
     }
-    // [Transport] Köhlerhütte, wood stacks etc. are part of the "kiln" building now (client/three/models/sites.ts)
+    // [Transport] charcoal burner's hut, wood stacks etc. are part of the "kiln" building now (client/three/models/sites.ts)
     this.scene.add(g);
     return g;
   }
 
-  // ------------------------------------------------------------ Erzgrube
+  // ------------------------------------------------------------ ore mine
   private updatePit(p: SmithyView["pit"]) {
     const key = p ? `${p.x},${p.y},${p.mx},${p.my}` : "";
     if (key === this.pitKey) return;

@@ -32,6 +32,7 @@ def ngram_loop(t, n=3, k=3):
 def clean(r):
     if r.get("finish") == "length": return "length", None
     u = r["req"]["messages"][1]["content"]
+    # the captured training prompts are German: the village model was trained on German
     want = int((re.search(r"Schreibe (\d+) Zeilen", u) or [0, 0])[1])
     planned = (re.search(r"Vorgegebener Ausgang: (\w+)", u) or [None, None])[1]
     na = (re.search(r"A \(([^)]+)\) beginnt", u) or [None, ""])[1].lower()

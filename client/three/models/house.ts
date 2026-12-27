@@ -1,15 +1,15 @@
-// [Häuser] Individual houses. Every house gets a deterministic style from its id/name (seed) and the
-// household's wealth class (look.tier from server/houses.ts): roof shape (Satteldach, Walmdach, Krüppelwalm,
-// Schleppdach), roof material (Ziegel, Schiefer, Stroh, Schindeln), walls (Fachwerk patterns, Putz colours, Stein),
+// [Houses] Individual houses. Every house gets a deterministic style from its id/name (seed) and the
+// household's wealth class (look.tier from server/houses.ts): roof shape (gable roof, hip roof, half-hip,
+// lean-to roof), roof material (tile, slate, thatch, shingles), walls (timber frame patterns, plaster colours, stone),
 // storeys, dormers, chimneys, window count, door colour, annexes, plot details. On top come the changes the
-// inhabitants made (look: annex, plot, sign, flowers, paint, floors, roof) and temporary decorations (Trauerflor,
-// Kranz, Girlanden) and the state of repair (moss, darker colours, a crooked shutter).
-// [Gebäude] The housing tier (Building.stufe, server/wohnen.ts) decides the building type:
-//   1 Hütte – low loam/wattle walls between rough log posts, thick thatch (or shingles), tiny shuttered windows
-//   2 Fachwerkhaus – timber frame patterns (Mann, Andreaskreuz, dicht), plaster or brick infill, oriel windows
-//   3 Bürgerhaus – two storeys, stone/brick ground floor, plaster with window surrounds, string course, quoins,
+// inhabitants made (look: annex, plot, sign, flowers, paint, floors, roof) and temporary decorations (mourning crepe,
+// wreath, garlands) and the state of repair (moss, darker colours, a crooked shutter).
+// [Building] The housing tier (Building.stufe, server/wohnen.ts) decides the building type:
+//   1 hut – low loam/wattle walls between rough log posts, thick thatch (or shingles), tiny shuttered windows
+//   2 timber-frame house – timber frame patterns (man, St Andrew's cross, dense), plaster or brick infill, oriel windows
+//   3 burgher house – two storeys, stone/brick ground floor, plaster with window surrounds, string course, quoins,
 //     arched door with steps and canopy, gutters, dormers
-//   4 Stadthaus – three storeys, several doors, balconies, pilaster quoins, cornice, many dormers
+//   4 town house – three storeys, several doors, balconies, pilaster quoins, cornice, many dormers
 // Local frame like kinds.ts: origin = footprint centre on the ground, front (door side) = +Z.
 // Everything goes through the Kit (one shared material, small parts in the far-detail mesh).
 import * as THREE from "three";
@@ -69,7 +69,7 @@ interface RoofOpts {
   eaveY: number; rise: number;
   shape: Shape;
   ov?: number; gov?: number; th?: number;
-  backExt?: number; backDrop?: number; // Schleppdach: back slope continues over a lean-to
+  backExt?: number; backDrop?: number; // lean-to roof: back slope continues over a lean-to
   frame: THREE.Matrix4;        // roof frame (ridge along local X) → building frame
 }
 interface Roof {
@@ -82,7 +82,7 @@ interface Roof {
   E: { f: [number, number]; b: [number, number] };
   /** half length of the roof at the eaves (incl. gable overhang) */
   X: number;
-  /** Krüppelwalm knee points (roof-frame z, y) */
+  /** half-hip knee points (roof-frame z, y) */
   K?: { f: [number, number]; b: [number, number] };
 }
 
@@ -130,7 +130,7 @@ function roofGeo(o: RoofOpts, lift = 0): { geo: THREE.BufferGeometry; roof: Roof
       : [[S2, o.eaveY], [zr, o.eaveY + o.rise], [-S2, o.eaveY]];
   }
   // shell: top polygons, bottom (lowered by th), rim around boundary edges.
-  // [Gebäude] per-slope UVs: u along the eave, v up the slope (tile rows hang down on every slope and hip)
+  // [Building] per-slope UVs: u along the eave, v up the slope (tile rows hang down on every slope and hip)
   const sc = uvScale(o.key);
   const pos: number[] = [], uvs: number[] = [];
   const centre = new THREE.Vector3(0, o.eaveY + lift + o.rise * 0.4, zr);
@@ -266,7 +266,7 @@ function storey(kit: Kit, F: THREE.Matrix4, w: number, h: number, s: Style, nWin
     // lintel rail over the windows
     for (const x of xs) T(ww + 0.15, bt * 0.7, x, Math.min(h - bt * 1.5, wy + wh / 2 + 0.05));
     if (s.pattern === "kreuz") {
-      // Andreaskreuz under every window
+      // St Andrew's cross under every window
       for (const x of xs) {
         const cw = ww + 0.1, ch = sill - bt;
         if (ch < 0.1) continue;
@@ -340,7 +340,7 @@ export function buildHouse(c: HouseCtx, b: Building, W: number, D: number) {
   const { kit, snow } = c;
   const L: HouseLook = b.look ?? { tier: 1, condition: 0.85 };
   const r = rng(strSeed(b.id + b.name));
-  const r2 = rng(strSeed(b.id + "|gebaeude"));     // [Gebäude] new decisions; keeps the old seed sequence intact
+  const r2 = rng(strSeed(b.id + "|gebaeude"));     // [Building] new decisions; keeps the old seed sequence intact
   const tier = L.tier;
   const level = THREE.MathUtils.clamp(b.stufe ?? tier + 1, 1, 4);
   const cond = THREE.MathUtils.clamp(L.condition ?? 0.85, 0, 1);
@@ -387,7 +387,7 @@ export function buildHouse(c: HouseCtx, b: Building, W: number, D: number) {
   if (r() < (tier === 0 ? 0.5 : 0.3)) seedPlot.push("garten");
   if (r() < 0.25) seedPlot.push("obstbaum");
 
-  // ---- [Gebäude] the building type follows the housing tier
+  // ---- [Building] the building type follows the housing tier
   const floors = level === 1 ? 1 : level === 2 ? floorsLook : level === 3 ? 2 : 3;
   if (level === 1) {
     if (shape === "walm") shape = "sattel";
@@ -514,14 +514,14 @@ export function buildHouse(c: HouseCtx, b: Building, W: number, D: number) {
     if (erker && k === 2) oriel(kit, snow, Fk.front, fh, plaster, timberCol, st, roofKey, roofCol, r);
     eave += fh;
   }
-  // knee wall under the roof + eaves cornice tucked under the overhang (Bürgerhaus / Stadthaus)
+  // knee wall under the roof + eaves cornice tucked under the overhang (burgher house / town house)
   const knee = level >= 3 ? 0.12 : 0;
   if (knee) {
     const kKey: MatKey = upperBrick ? "brick" : "plaster";
     kit.add(kKey, box(bodyW, knee - 0.02, depth), { pos: [0, eave + (knee - 0.02) / 2, cz], color: upperBrick ? mix(brickCol, 0x5a4a40, dirt * 0.4) : plaster });
   }
 
-  // lean-to behind (Schleppdach)
+  // lean-to behind (lean-to roof)
   const backDrop = backExt ? Math.min(eave - 0.42, 0.3 + (floors >= 2 ? f2 : 0)) : 0;
   if (backExt) {
     const hb = eave - backDrop - base;
@@ -565,7 +565,7 @@ export function buildHouse(c: HouseCtx, b: Building, W: number, D: number) {
       for (let i = 0; i <= n; i++) kit.add(roofKey, cyl(0.046, 0.046, 0.012, 8), { pos: [-ridgeLen / 2 + (i / n) * ridgeLen, roof.ridgeY + 0.035, roof.zr], rot: [0, 0, Math.PI / 2], color: mix(capCol, 0x000000, 0.2), matrix: rframe });
     });
   }
-  // hut: crossed gable boards above the ridge ends ("Giebelpferde")
+  // hut: crossed gable boards above the ridge ends (gable horses)
   if (hutWalls && shape !== "walm") for (const sx of [-1, 1]) {
     const x = sx * (len / 2 + 0.1);
     for (const s2 of [-1, 1]) kit.add("wood", box(0.025, 0.05, 0.34, 0.006), { pos: [x, roof.ridgeY + 0.02, roof.zr + s2 * 0.06], rot: [s2 * 0.75, 0, 0], color: mix(timberCol, 0x8a7050, 0.3), matrix: rframe });
@@ -689,7 +689,7 @@ export function buildHouse(c: HouseCtx, b: Building, W: number, D: number) {
       case "brunnen": { const s = backSpots.shift(); if (s) well(c, s[0], s[1]); break; }
     }
   }
-  // [Gebäude] shrubs / flower strip along the front wall
+  // [Building] shrubs / flower strip along the front wall
   if (level >= 2 && r2() < 0.6) kit.details(() => {
     for (const sx of [-1, 1]) {
       if (level === 4 && Math.abs(sx * (wallW / 2 - 0.12) - frontDoors[sx > 0 ? 1 : 0]!) < 0.25) continue;
@@ -723,7 +723,7 @@ export function buildHouse(c: HouseCtx, b: Building, W: number, D: number) {
     if (sideFree(1)) run(xR, backZ + 0.05, xR, zb);
   }
 
-  // ---- Zunftzeichen, decorations, work in progress
+  // ---- guild signs, decorations, work in progress
   const sx = preferSide;
   if (L.sign) sign(c, F.front, L.sign, level === 4 ? 0 : -sx * 0.45, groundTop - base - 0.06);
   const deco = new Set((L.deco ?? []).map((d) => d.kind));
@@ -759,7 +759,7 @@ export function buildHouse(c: HouseCtx, b: Building, W: number, D: number) {
   }
 }
 
-/** [Gebäude] oriel window (Erker) on the upper front storey, on a corbel, with its own little roof */
+/** [Building] oriel window (oriel) on the upper front storey, on a corbel, with its own little roof */
 function oriel(kit: Kit, snow: Kit, F: THREE.Matrix4, fh: number, plaster: number, timberCol: number, st: Style, roofKey: MatKey, roofCol: number, r: () => number) {
   const ew = 0.44, ed = 0.14, eh = fh * 0.82, y0 = fh * 0.06;
   kit.add(st.timber ? "plaster" : "plaster", box(ew, eh, ed, 0.01), { pos: [0, y0 + eh / 2, ed / 2], color: plaster, matrix: F });
@@ -781,7 +781,7 @@ function oriel(kit: Kit, snow: Kit, F: THREE.Matrix4, fh: number, plaster: numbe
   snow.add("snow", box(ew + 0.04, 0.02, ed + 0.06), { pos: [0, y0 + eh + 0.06, ed / 2 + 0.02], rot: [0.5, 0, 0], color: 0xffffff, matrix: F });
 }
 
-/** [Gebäude] balcony along the front of an upper storey (iron railing for the Stadthaus, wooden gallery otherwise) */
+/** [Building] balcony along the front of an upper storey (iron railing for the town house, wooden gallery otherwise) */
 function balconyAt(kit: Kit, F: THREE.Matrix4, bw: number, kind: "iron" | "wood", level: number, _xs: number[], r: () => number) {
   const bd = 0.17, y = 0.02;
   kit.add(kind === "iron" ? "ashlar" : "wood", box(bw, 0.035, bd, 0.008), { pos: [0, y, bd / 2], color: kind === "iron" ? 0xd8cdb8 : 0x7a5638, matrix: F });
@@ -855,7 +855,7 @@ function annex(c: HouseCtx, kind: string, sx: number, wallW: number, wallD: numb
     if (st.timber) kit.add("timber", box(ad, 0.04, 0.02), { pos: [0, 0.1 + h + 0.02, 0.012], color: timberCol, matrix: gm });
     return;
   }
-  // Schuppen / Stall: plank walls (stall: timber frame + plaster), lean-to roof
+  // shed / stable: plank walls (stall: timber frame + plaster), lean-to roof
   const hIn = Math.min(groundTop - 0.04, kind === "stall" ? 0.62 : 0.52), hOut = kind === "stall" ? 0.42 : 0.36;
   const wallKey: MatKey = kind === "stall" ? "plaster" : "planks";
   const wallCol = kind === "stall" ? plaster : mix(0x8a6a48, 0x5e5850, dirt * 0.6);
@@ -959,7 +959,7 @@ function well(c: HouseCtx, x: number, z: number) {
   snow.add("snow", box(0.3, 0.02, 0.2), { pos: [x, 0.5 + dy, z], color: 0xffffff });
 }
 
-/** Zunftzeichen: iron bracket out of the front wall with a hanging symbol */
+/** guild sign: iron bracket out of the front wall with a hanging symbol */
 function sign(c: HouseCtx, F: THREE.Matrix4, kind: string, x: number, y: number) {
   const { kit } = c;
   const M = (geo: THREE.BufferGeometry, key: MatKey, col: number, pos: [number, number, number], rot: [number, number, number] = [0, 0, 0]) =>

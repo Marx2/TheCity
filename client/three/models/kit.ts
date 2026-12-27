@@ -1,6 +1,6 @@
 // Geometry kit for the procedural 3D models.
 // Pieces are added per material key, get world-scaled UVs, baked vertex colours (tint + soft AO towards the ground)
-// and are merged per building: [Gebäude] all opaque parts share ONE material (texture arrays, models/surface.ts),
+// and are merged per building: [Building] all opaque parts share ONE material (texture arrays, models/surface.ts),
 // so a building is ~3–5 draw calls (body, far-detail, glass, glow/cloth/water if any). Small parts can be marked
 // `detail` (opts.detail or kit.detail = true): they go into a separate mesh that is hidden at a distance (THREE.LOD).
 import * as THREE from "three";
@@ -13,7 +13,7 @@ import { quality } from "../quality.ts";
 export type MatKey =
   | "plaster" | "timber" | "wood" | "roof" | "slate" | "thatch" | "stone" | "brick"
   | "paint" | "cloth" | "glassLit" | "glassDark" | "snow" | "metal" | "glow" | "water" | "foliage"
-  // [Gebäude] new surfaces
+  // [Building] new surfaces
   | "loam" | "ashlar" | "shingle" | "planks" | "gold";
 
 type Group = "surface" | "glass" | "glow" | "cloth" | "water";

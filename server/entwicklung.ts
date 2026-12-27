@@ -1,34 +1,36 @@
-// TheCity — "Entwicklung": das Dorf entwickelt sich schneller (server/entwicklung.ts, class Entwicklung, sim.entw).
+// TheCity — "Development": the village develops faster (server/entwicklung.ts, class Entwicklung, sim.entw).
 //
-//  1. Wissensbaum: Hebel (mult/moodAdd) aus den bekannten Gesetzen des Wissensbaums (server/wissensbaum.ts) und den
-//     fertigen Großprojekten; Zeitalter aus den Entdeckungen; Chronik „Neues Wissen eröffnet …“.
-//  2. Dorfrat investiert: Großprojekte (ext-Anträge „entw_projekt“ an den Dorfrat aus drama.ts), Bau mit echten
-//     Arbeitern (Gemeinwerk gegen Lohn aus der Kasse, Freiwillige in der Freizeit), Material aus dem Dorflager.
-//  3. Lehrlinge ab 12 (life.ts, Alter aus TUNING.lehrAb): vormittags Schule, nachmittags beim Meister, halbe Leistung.
-//  4. Fremde von außen: Karawanen, Wandergelehrte, Wandergesellen besuchen das Dorf als echte Gäste; Handel in beide
-//     Richtungen (Bewohner verkaufen eigene Erzeugnisse, Marktzoll in die Kasse, Feilschen, Betrug, Schmuggel),
-//     Hinweise auf neues Wissen (und Gerüchte), manchmal bleibt jemand.
-//  5. Stadtrecht: ab TUNING.stadtPop Einwohnern und Zeitalter ≥ 3 stimmt der Rat ab; dann Bürgermeisterwahl, Ämter,
-//     Konflikte, Rathaus/Markt/Mauer als neue Projekte.
-// Ohne KI entscheiden Regeln; mit KI fragt das Modul Jeff (askNoul) für einige Verkäufe und fürs Bleiben.
-// Haken in gemeinsamen Dateien sind mit [Entwicklung] markiert.
+//  1. Knowledge tree: levers (mult/moodAdd) from the known laws of the knowledge tree (server/wissensbaum.ts) and the
+//     finished major projects; eras from the discoveries; chronicle "New knowledge opens …".
+//  2. The village council invests: major projects (ext motions "entw_projekt" to the council from drama.ts), built by real
+//     workers (communal labour for pay from the treasury, volunteers in their free time), material from the village store.
+//  3. Apprentices from 12 (life.ts, age from TUNING.lehrAb): school in the morning, the master in the afternoon, half output.
+//  4. Strangers from outside: caravans, travelling scholars, journeymen visit the village as real guests; trade in both
+//     directions (villagers sell their own produce, market toll into the treasury, haggling, fraud, smuggling),
+//     hints about new knowledge (and rumours), sometimes someone stays.
+//  5. Town charter: from TUNING.stadtPop inhabitants and era ≥ 3 the council votes; then mayoral election, offices,
+//     conflicts, town hall/market/wall as new projects.
+// Without AI, rules decide; with AI the module asks Jeff (askNoul) for some sales and for staying.
+// Hooks in shared files are marked with [Development].
 import { DAYS_PER_YEAR, MINUTES_PER_DAY, type Building, type ChronicleEntry, type EntwView, type GodEvent, type Job } from "../shared/protocol.ts";
 import type { Agent, Sim } from "./sim.ts";
 import { clamp, r2 } from "./rng.ts";
-import { readFileSync } from "node:fs"; // [Hof]
-import { join } from "node:path"; // [Hof]
+import { readFileSync } from "node:fs"; // [Farmstead]
+import { join } from "node:path"; // [Farmstead]
 import { HYP, HYPS, convinced, prereqsMet } from "./knowledge.ts";
 import { ERAS, LEVER_DE, PROJECT, PROJECTS, TREE, TUNING, type Lever, type ProjectDef } from "./wissensbaum.ts";
 const TREE_BY = new Map(TREE.map((h) => [h.id, h]));
-import { JOB_DE, STRANGER_SURNAMES } from "./speech.ts";
+import { JOB_LABEL, STRANGER_SURNAMES } from "./speech.ts";
 import { persona } from "./ai/persona.ts";
+import { T } from "./text/entwicklung.ts";
+import { T as SIM_T } from "./text/sim.ts";
 
 type Task = Parameters<Sim["assign"]>[1];
 interface Pt { x: number; y: number }
 
 export const ENTW_GODS: GodEvent[] = ["entw_karawane", "entw_entdeckung", "entw_projekt", "entw_stadtrecht"];
 
-const HOF = { keepOff: 4, siteOff: 6, minRoom: 40 }; // [Hof] fields keep 4 tiles off houses; farmstead 6 tiles off; needs room for ~40 fields
+const HOF = { keepOff: 4, siteOff: 6, minRoom: 40 }; // [Farmstead] fields keep 4 tiles off houses; farmstead 6 tiles off; needs room for ~40 fields
 interface Proj { id: string; done: number; need: number; started: number; bid?: string; miss: Record<string, number>; by?: string; lastMsg: number }
 type VisitKind = "haendler" | "gelehrter" | "geselle";
 interface Visit {
@@ -54,16 +56,15 @@ const PRODUCES: Partial<Record<Job, string[]>> = {
   glassmaker: ["glas"], brickmaker: ["ziegel"], limeburner: ["kalk"], tanner: ["leder"], hunter: ["fleisch"], carpenter: ["bretter"],
   charcoaler: ["holzkohle"], woodcutter: ["holz"], healer: ["kaese"],
 };
-/** base price per unit (Taler) that traders pay */
+/** base price per unit (coins) that traders pay */
 const PRICE: Record<string, number> = {
   korn: 0.3, gemuese: 0.25, brot: 0.8, mehl: 0.45, tuch: 5, wolle: 1.2, werkzeug: 8, naegel: 0.1, spiesse: 3.5, glas: 6, ziegel: 0.9,
   kalk: 1.1, leder: 4.5, fleisch: 0.9, bretter: 1.3, holzkohle: 0.5, holz: 0.4, kaese: 1, eisen: 4,
 };
-const GOOD_DE: Record<string, string> = {
-  korn: "Korn", gemuese: "Rüben und Kohl", brot: "Brot", mehl: "Mehl", tuch: "Tuch", wolle: "Wolle", werkzeug: "Werkzeug", naegel: "Nägel", spiesse: "Spieße",
-  glas: "Glas", ziegel: "Ziegel", kalk: "Kalk", leder: "Leder", fleisch: "Fleisch", bretter: "Bretter", holzkohle: "Holzkohle", holz: "Holz", kaese: "Käse", eisen: "Eisen", stein: "Stein",
-};
-const ORIGINS = ["aus dem Süden", "vom Salzweg", "aus der Stadt am Strom", "über den Pass im Osten", "aus dem Weinland", "von der Küste", "aus dem Bergland", "vom Bischofssitz"];
+const GOOD_DE = T.goods;
+/** good with a count; countable goods take their singular for 1 */
+const goodN = (g: string, n: number) => (n === 1 && T.goodsOne[g]) || GOOD_DE[g] || g;
+const ORIGINS = T.origins;
 const BAU_JOBS: Job[] = ["farmer", "woodcutter", "carpenter", "brickmaker", "limeburner", "miner", "charcoaler", "hunter", "weaver", "watchman"];
 
 export class Entwicklung {
@@ -72,7 +73,7 @@ export class Entwicklung {
   era = 1;
   eraDay: Record<string, number> = {};
   hints: Record<string, number> = {};
-  /** day on which a law of the Wissensbaum became noticeable */
+  /** day on which a law of the knowledge tree became noticeable */
   ripe: Record<string, number> = {};
   projects: Proj[] = [];
   built: Record<string, number> = {};
@@ -82,7 +83,7 @@ export class Entwicklung {
   zoll = TUNING.zollStart;
   nextCaravan = -1;
   visit?: Visit;
-  hofMig = false; // [Hof] one-time cleanup of fields between the houses done
+  hofMig = false; // [Farmstead] one-time cleanup of fields between the houses done
   visits: EntwSave["visits"] = [];
   years: Record<string, Record<string, number>> = {};
   stadt?: Stadt;
@@ -96,7 +97,7 @@ export class Entwicklung {
   private registered = false;
   private viewCache?: EntwView; private viewAt = -1;
   private lastDiscCheck = -1;
-  /** [Optik2] running inauguration of a finished project (not saved: it lasts ~1.5 village hours) */
+  /** [Visuals2] running inauguration of a finished project (not saved: it lasts ~1.5 village hours) */
   private fest?: { id: string; x: number; y: number; from: number; until: number; ids: string[]; called?: boolean };
 
   constructor(private s: Sim) {}
@@ -107,7 +108,7 @@ export class Entwicklung {
   private cnt(k: string, n = 1) { this.stats[k] = (this.stats[k] ?? 0) + n; }
   private ycnt(k: string, n = 1) { const y = String(this.s.year()); const o = (this.years[y] ??= {}); o[k] = (o[k] ?? 0) + n; this.cnt(k, n); }
   private name(a: Agent) { return a.info.name; }
-  private er(a: Agent) { return a.info.sex === "f" ? "sie" : "er"; }
+  private er(a: Agent) { return T.he(a.info.sex === "f"); }
   private ag(id?: string) { const a = id ? this.s.agents.get(id) : undefined; return a?.alive ? a : undefined; }
   private adults(min = 18) { return this.s.living().filter((a) => this.s.age(a) >= min && a.info.job !== "child" && !this.isVisitor(a)); }
   private byKind(k: string) { return this.s.buildings.find((b) => b.kind === k); }
@@ -117,12 +118,12 @@ export class Entwicklung {
     if (all) { const e = this.s.chronicle[this.s.chronicle.length - 1]; if (e) for (const a of this.s.living()) this.s.learn(a, e.id); }
     this.viewCache = undefined;
   }
-  private jobName(j: Job, a?: Agent) { const m = JOB_DE[j] ?? j; return a?.info.sex === "f" ? (m.endsWith("er") ? m + "in" : m) : m; }
-  isVisitor(a: Agent) { return (!!this.visit?.ids.includes(a.info.id) && this.visit.staying !== a.info.id) || !!this.s.geld?.isGuest(a); /* [Geld] the lord's envoy */ }
+  private jobName(j: Job, a?: Agent) { const m = JOB_LABEL[j] ?? j; return a?.info.sex === "f" ? T.femaleJob(m) : m; }
+  isVisitor(a: Agent) { return (!!this.visit?.ids.includes(a.info.id) && this.visit.staying !== a.info.id) || !!this.s.geld?.isGuest(a); /* [Money] the lord's envoy */ }
   private dr() { return this.s.drama; }
 
   // ================================================================== 1. levers from knowledge + built projects
-  /** laws of the Wissensbaum that are in effect (a living villager knows them, or they stand in the Kollegium's book) */
+  /** laws of the knowledge tree that are in effect (a living villager knows them, or they stand in the Collegium's book) */
   activeLaws(): string[] {
     const known = this.s.know.knownLaws();
     return TREE.filter((h) => h.truth && (known.has(h.id) || this.s.gilden?.inBook(h.id))).map((h) => h.id);
@@ -139,8 +140,8 @@ export class Entwicklung {
     };
     if (this.enabled) {
       for (const id of this.activeLaws()) apply((HYP.get(id) as { mods?: Partial<Record<Lever, number>> } | undefined)?.mods);
-      for (const [id, n] of Object.entries(this.built)) { const p = PROJECT.get(id); if (p && n > 0) apply(p.mods, this.s.geld?.eff(id) ?? 1); } // [Geld] decayed works help less
-      for (const mm of this.s.geld?.leverMods() ?? []) apply(mm); // [Geld] privileges of the liege lord, endowments
+      for (const [id, n] of Object.entries(this.built)) { const p = PROJECT.get(id); if (p && n > 0) apply(p.mods, this.s.geld?.eff(id) ?? 1); } // [Money] decayed works help less
+      for (const mm of this.s.geld?.leverMods() ?? []) apply(mm); // [Money] privileges of the liege lord, endowments
       // goods with an effect: leather straps make tools last; a market town attracts people
       if ((this.s.economy?.stock().leder ?? 0) >= 5) m.werkzeug = (m.werkzeug ?? 1) * 0.92;
       if (this.stadt) { m.karawane = (m.karawane ?? 1) * 1.3; m.zuzug = (m.zuzug ?? 1) * 1.5; }
@@ -211,8 +212,8 @@ export class Entwicklung {
       if (tree?.unlock) {
         const next = TREE.filter((t) => t.truth && t.requires.includes(id) && prereqsMet(t, s.discovered)).map((t) => t.short);
         const projs = PROJECTS.filter((p) => p.needs?.includes(id)).map((p) => p.name);
-        this.chron("discovery", `Neues Wissen eröffnet neue Wege: ${tree.unlock}.${projs.length ? ` Der Dorfrat kann nun über ${projs.join(" und ")} beraten.` : ""}${next.length ? ` Die Klügsten ahnen schon Weiteres (${next.slice(0, 2).join(", ")}).` : ""}`, [], false);
-        this.addLog("wissen", `Entdeckt: **${tree.short}** – ${tree.unlock}`, "neu", 4);
+        this.chron("discovery", T.discoveryNews(tree.unlock, projs, next), [], false);
+        this.addLog("wissen", T.discoveryLog(tree.short, tree.unlock), "neu", 4);
       }
       this.cache = undefined;
     }
@@ -221,8 +222,8 @@ export class Entwicklung {
       for (let k = this.era + 1; k <= e; k++) {
         const er = ERAS[k - 1]!;
         this.eraDay[String(k)] = this.day();
-        this.chron("festival", `Ein neues Zeitalter bricht an: die ${er.name}. ${er.desc} Die Alten schütteln den Kopf, die Jungen können es kaum erwarten.`, [], true);
-        this.addLog("wissen", `Neues Zeitalter: **${er.name}**`, "neu", 5);
+        this.chron("festival", T.eraDawns(er.name, er.desc), [], true);
+        this.addLog("wissen", T.eraLog(er.name), "neu", 5);
         for (const a of this.r.shuffle(this.s.living()).slice(0, 25)) if ((a.beliefs.Neues ?? 0) > 0) this.s.setEmotion(a, "joy", 0.5);
       }
       this.era = e;
@@ -237,7 +238,7 @@ export class Entwicklung {
     if (q !== this.lastDiscCheck) { this.lastDiscCheck = q; if (this.s.discovered.length !== this.seen.length) this.checkDiscoveries(); }
   }
   daily() {
-    if (!this.hofMig) { this.hofMig = true; this.hofMigrate(); } // [Hof]
+    if (!this.hofMig) { this.hofMig = true; this.hofMigrate(); } // [Farmstead]
     if (!this.enabled) return;
     this.register();
     const d = this.day();
@@ -251,7 +252,7 @@ export class Entwicklung {
     this.viewCache = undefined;
   }
 
-  // ================================================================== 2. Großprojekte
+  // ================================================================== 2. Major projects
   private register() {
     const dr = this.dr();
     if (this.registered || !dr?.extMotions) return;
@@ -259,10 +260,9 @@ export class Entwicklung {
     dr.extMotions["entw_projekt"] = {
       text: (q) => {
         const p = PROJECT.get(q.arg ?? "")!;
-        const mat = Object.entries(p.mat).map(([g, n]) => `${n} ${GOOD_DE[g] ?? g}`).join(", ");
+        const mat = Object.entries(p.mat).map(([g, n]) => `${n} ${goodN(g, n)}`).join(", ");
         const by = this.ag(q.by);
-        return { title: `Soll das Dorf ${p.what} (${p.taler} Taler aus der Kasse${mat ? `, dazu ${mat}` : ""})?`, yes: `Es wird gebaut: ${p.name}`, no: `Kein Geld für ${p.name}`,
-          lage: `In der Gemeinschaftskasse liegen ${Math.round(this.s.treasury)} Taler. Nutzen: ${p.benefit}.${by ? ` Den Antrag stellt ${this.name(by)}.` : ""}` };
+        return T.projectMotion({ what: p.what, taler: p.taler, mat, name: p.name, treasury: Math.round(this.s.treasury), benefit: p.benefit, by: by ? this.name(by) : undefined });
       },
       lean: (a, q) => this.projectLean(a, PROJECT.get(q.arg ?? "")),
       apply: (q, pass) => this.projectVote(q.arg ?? "", pass, q.by),
@@ -270,18 +270,16 @@ export class Entwicklung {
     dr.extMotions["entw_zoll"] = {
       text: (q) => {
         const nv = this.zollStep(q.dir ?? 1);
-        return { title: `Soll der Marktzoll auf Verkäufe an fremde Händler von ${Math.round(this.zoll * 100)} % auf ${Math.round(nv * 100)} % ${(q.dir ?? 1) > 0 ? "steigen" : "sinken"}?`, yes: `Der Marktzoll beträgt jetzt ${Math.round(nv * 100)} %`, no: `Der Marktzoll bleibt bei ${Math.round(this.zoll * 100)} %`,
-          lage: `Im letzten Jahr brachte der Zoll ${Math.round(this.yearVal("zoll", 1))} Taler. In der Kasse liegen ${Math.round(this.s.treasury)} Taler.` };
+        return T.zollMotion({ from: Math.round(this.zoll * 100), to: Math.round(nv * 100), up: (q.dir ?? 1) > 0, lastYear: Math.round(this.yearVal("zoll", 1)), treasury: Math.round(this.s.treasury) });
       },
       lean: (a, q) => (q.dir ?? 1) * ((a.beliefs.Teilen ?? 0) * 0.4 + (a.beliefs.Obrigkeit ?? 0) * 0.2 - (PRODUCES[a.info.job] ? 0.35 : 0) - (a.info.job === "merchant" ? 0.3 : 0) + (this.s.treasury < 300 ? 0.3 : -0.1)),
       apply: (q, pass) => { if (pass) this.zoll = this.zollStep(q.dir ?? 1); return ""; },
     };
     dr.extMotions["entw_stadtrecht"] = {
-      text: () => ({ title: `Soll das Dorf beim Landesherrn das Stadtrecht erbitten (${TUNING.stadtGebuehr} Taler Gebühr)?`, yes: "Das Dorf wird eine Stadt – mit Bürgermeister, Markt und Mauer", no: "Man bleibt ein Dorf",
-        lage: `Das Dorf zählt ${this.pop()} Einwohner und lebt in der ${ERAS[this.era - 1]!.name}. Eine Stadt hat Marktrecht, einen gewählten Bürgermeister und darf eine Mauer bauen – aber auch neue Ämter und Streit.` }),
+      text: () => T.stadtMotion({ fee: TUNING.stadtGebuehr, pop: this.pop(), era: ERAS[this.era - 1]!.name }),
       lean: (a) => 0.1 + (a.beliefs.Neues ?? 0) * 0.35 + (a.beliefs.Obrigkeit ?? 0) * 0.1 + (a.info.job === "merchant" || a.info.job === "innkeeper" ? 0.35 : 0) - (a.info.job === "farmer" ? 0.1 : 0)
         - (this.s.age(a) > 60 ? 0.25 : 0) - (this.s.know.haltung(a) === "hueter" ? 0.25 : 0) + (a.coins > 100 ? 0.1 : 0),
-      apply: (_q, pass) => { if (pass) return this.grantStadt(false); this.rejected["stadtrecht"] = this.day(); return "Die Alten sind erleichtert."; },
+      apply: (_q, pass) => { if (pass) return this.grantStadt(false); this.rejected["stadtrecht"] = this.day(); return T.stadtRejected; },
     };
   }
   private zollStep(dir: number) { const st = TUNING.zollStufen; let i = st.findIndex((v) => Math.abs(v - this.zoll) < 1e-6); if (i < 0) i = 2; return st[clamp(i + dir, 0, st.length - 1)]!; }
@@ -317,7 +315,7 @@ export class Entwicklung {
     if (p.after && !p.after.every((x) => this.builtN(x) > 0)) return false;
     if (p.pop && this.pop() < p.pop) return false;
     if (p.stadt && !this.stadt) return false;
-    if (p.id === "felder" && !this.hofSite()) return false; // [Hof] needs room for a new farmstead
+    if (p.id === "felder" && !this.hofSite()) return false; // [Farmstead] needs room for a new farmstead
     return true;
   }
   private projectNeed(p: ProjectDef): number {
@@ -352,20 +350,20 @@ export class Entwicklung {
   private projectVote(id: string, pass: boolean, byId?: string): string {
     const p = PROJECT.get(id), s = this.s;
     if (!p) return "";
-    if (!pass) { this.rejected[id] = this.day(); this.addLog("rat", `Abgelehnt: ${p.name}`, "minus", 2); return ""; }
-    if (s.treasury < p.taler) return "Doch die Kasse reicht inzwischen nicht mehr – der Bau muss warten.";
+    if (!pass) { this.rejected[id] = this.day(); this.addLog("rat", T.projectRejectedLog(p.name), "minus", 2); return ""; }
+    if (s.treasury < p.taler) return T.projectNoFunds;
     s.treasury -= p.taler;
-    this.ycnt("projekt_taler", p.taler); // [Geld] ledger
+    this.ycnt("projekt_taler", p.taler); // [Money] ledger
     const pr: Proj = { id, done: 0, need: p.work, started: this.day(), miss: { ...p.mat }, by: byId, lastMsg: 0 };
     this.takeMaterials(pr);
     if (p.bld) { const b = this.placeBuilding(p, pr); if (b) pr.bid = b.id; }
-    if (id === "felder") { const b = this.placeHof(); if (b) pr.bid = b.id; } // [Hof] new farmstead instead of fields around the houses
+    if (id === "felder") { const b = this.placeHof(); if (b) pr.bid = b.id; } // [Farmstead] new farmstead instead of fields around the houses
     this.projects.push(pr);
     this.ycnt("projekte_begonnen");
-    this.addLog("rat", `Beschlossen: **${p.name}** (${p.taler} Taler)`, "neu", 4);
-    this.addLog("bauten", `Baubeginn: ${p.name}`, "neu", 3);
+    this.addLog("rat", T.projectDecidedLog(p.name, p.taler), "neu", 4);
+    this.addLog("bauten", T.projectStartLog(p.name), "neu", 3);
     const miss = Object.keys(pr.miss).length;
-    return `Die Arbeit beginnt; Gemeinwerk gegen Lohn aus der Kasse.${miss ? " Ein Teil des Materials fehlt noch." : ""}`;
+    return T.projectStarted(miss > 0);
   }
   private takeMaterials(p: Proj) {
     const ec = this.s.economy;
@@ -385,7 +383,7 @@ export class Entwicklung {
       if (Object.keys(p.miss).length && d - p.started > 14) {
         let cost = 0;
         for (const [g, n] of Object.entries(p.miss)) cost += n * (PRICE[g] ?? 1.2) * 1.4;
-        if (s.treasury >= cost) { s.treasury -= cost; this.ycnt("bau_zukauf", cost); s.story(`zukauf:${p.id}`, 30, "misc", `Für ${def.the.replace(/^(Der|Die|Das) /, (m) => m.toLowerCase())} kauft der Rat fehlendes Material von auswärts (${Math.round(cost)} Taler).`, [], 0); p.miss = {}; }
+        if (s.treasury >= cost) { s.treasury -= cost; this.ycnt("bau_zukauf", cost); s.story(`zukauf:${p.id}`, 30, "misc", T.boughtMaterial(def.the, Math.round(cost)), [], 0); p.miss = {}; }
       }
     }
     const frac = p.done / p.need;
@@ -394,7 +392,7 @@ export class Entwicklung {
     if (p.done >= p.need && !Object.keys(p.miss).length) this.finishProject(p);
     else if (this.r.chance(0.08)) {
       const w = this.r.shuffle(this.adults(16)).slice(0, 2);
-      if (w.length === 2) s.story("gemeinwerk", 8, "misc", `${this.name(w[0]!)} und ${this.name(w[1]!)} arbeiten im Gemeinwerk an ${def.the.replace(/^(Der|Die|Das) /, (m) => m === "Der " ? "dem " : m === "Die " ? "der " : "dem ")} (${Math.round(frac * 100)} %).`, w.map((x) => x.info.id), 0);
+      if (w.length === 2) s.story("gemeinwerk", 8, "misc", T.communalWork(this.name(w[0]!), this.name(w[1]!), def.the, Math.round(frac * 100)), w.map((x) => x.info.id), 0);
     }
   }
   private finishProject(p: Proj) {
@@ -406,16 +404,16 @@ export class Entwicklung {
     const b = p.bid ? s.bById.get(p.bid) : undefined;
     if (b) { delete b.construction; s.outbox.push({ type: "building", building: b }); }
     let extra = "";
-    if (p.id === "felder") extra = b && b.kind === "farm" ? this.hofFields(b, 36) : this.makeFields(); // [Hof]
-    if (p.id === "gerberei") extra = " Jetzt braucht das Dorf einen Gerber.";
+    if (p.id === "felder") extra = b && b.kind === "farm" ? this.hofFields(b, 36) : this.makeFields(); // [Farmstead]
+    if (p.id === "gerberei") extra = T.needTanner;
     if (p.id === "steinwege" || p.id === "marktplatz" || p.id === "stadtmauer") s.outbox.push(s.initMsg()); // clients redraw roads/plaza/wall
     for (const a of this.r.shuffle(s.living()).slice(0, 20)) s.setEmotion(a, "joy", 0.5);
-    this.chron("festival", `Geschafft: ${def.the} ${def.id === "felder" ? "ist angelegt" : "ist fertig"} – ${def.benefit}.${extra}`, [], true);
-    this.addLog("bauten", `Fertig: **${def.name}** – ${def.benefit}`, "neu", 4);
+    this.chron("festival", T.projectFinished(def.the, def.id === "felder", def.benefit, extra), [], true);
+    this.addLog("bauten", T.finishLog(def.name, def.benefit), "neu", 4);
     this.cache = undefined;
-    this.planFest(p.id, b); // [Optik2]
+    this.planFest(p.id, b); // [Visuals2]
   }
-  // [Optik2] inauguration: idle villagers nearby gather at the new building for ~1.5 hours (by day), then a chronicle line
+  // [Visuals2] inauguration: idle villagers nearby gather at the new building for ~1.5 hours (by day), then a chronicle line
   private planFest(id: string, b?: Building) {
     const s = this.s;
     const c = this.center();
@@ -432,7 +430,7 @@ export class Entwicklung {
       const n = f.ids.length;
       if (def && n >= 2) {
         const names = f.ids.map((id) => this.ag(id)).filter((x): x is Agent => !!x);
-        this.chron("festival", `Einweihung: ${n} Leute versammelten sich, als ${def.the.replace(/^(Der|Die|Das) /, (m) => m.toLowerCase())} mit Girlanden und Wimpeln eingeweiht wurde${names[0] ? ` – ${this.name(names[0])} hielt eine kleine Rede` : ""}.`, names.slice(0, 3).map((x) => x.info.id));
+        this.chron("festival", T.inauguration(n, def.the, names[0] ? this.name(names[0]) : undefined), names.slice(0, 3).map((x) => x.info.id));
       }
       this.fest = undefined; this.viewCache = undefined;
       return false;
@@ -458,11 +456,11 @@ export class Entwicklung {
     const tiles = s.neighbourTiles({ x: f.x, y: f.y }, 2);
     const dest = tiles.length ? this.r.pick(tiles) : { x: f.x, y: f.y };
     f.ids.push(a.info.id);
-    s.assign(a, { kind: "entw_fest", activity: "talking", duration: Math.max(20, f.until - s.T), intentWalk: `geht zur Einweihung${def ? ` (${def.name})` : ""}`, intentDo: "feiert die Einweihung mit", dest, wander: { tiles: tiles.length ? tiles : [dest], next: 0 },
+    s.assign(a, { kind: "entw_fest", activity: "talking", duration: Math.max(20, f.until - s.T), intentWalk: T.festWalk(def?.name), intentDo: T.festDo, dest, wander: { tiles: tiles.length ? tiles : [dest], next: 0 },
       onDone: (x) => { s.setEmotion(x, "joy", 0.4); } });
   }
   /** grass / meadow tiles next to existing fields in the home range */
-  // ================================================================== [Hof] new farmsteads at the edge of the village
+  // ================================================================== [Farmstead] new farmsteads at the edge of the village
   /** Chebyshev distance of every tile to the nearest non-farm building (houses, workshops, civic) */
   private bldDist(): Int16Array {
     const s = this.s, W = s.map.width, H = s.map.height, d = new Int16Array(W * H).fill(999);
@@ -517,7 +515,7 @@ export class Entwicklung {
     const door = tr.sideDoor(site.x, site.y, 3, 3, road);
     if (!door) { this.cnt("platzfehler:hof"); return undefined; }
     let n = 1; while (s.bById.has(`bEntw_hof${n}`)) n++;
-    const names = ["Neuhof", "Wiesenhof", "Lindenhof", "Sonnenhof", "Birkenhof", "Bachhof", "Eichhof", "Rodehof"];
+    const names = T.hofNames;
     const b: Building = { id: `bEntw_hof${n}`, kind: "farm", name: names[(n - 1) % names.length]!, x: site.x, y: site.y, w: 3, h: 3, door, construction: 0 };
     tr.addBuilding(b); tr.carveTrack(b); s.indexWorld(); tr.revealSites([b]);
     s.outbox.push(s.initMsg());
@@ -555,9 +553,9 @@ export class Entwicklung {
     for (const { a } of byDist) a.workId = b.id;
     s.outbox.push(s.initMsg());
     this.ycnt("neue_felder", tiles.length);
-    return ` Draußen vor dem Dorf steht der ${b.name} mit ${tiles.length} frisch umgebrochenen Feldern; ${byDist.length} Bauern arbeiten nun dort.`;
+    return T.hofFields(b.name, tiles.length, byDist.length);
   }
-  /** [Hof] one-time cleanup: fields the old Ackerland projects ploughed between the houses go back to meadow; a farmstead outside replaces them */
+  /** [Farmstead] one-time cleanup: fields the old farmland projects ploughed between the houses go back to meadow; a farmstead outside replaces them */
   private hofMigrate() {
     const s = this.s, W = s.map.width;
     let list: number[] = [];
@@ -573,8 +571,8 @@ export class Entwicklung {
       txt += this.hofFields(b, Math.min(36, back - made));
       made += Math.min(36, back - made);
     }
-    this.chron("festival", `Die Äcker zwischen den Häusern werden wieder zu Wiesen (${back} Felder); dafür entstehen Höfe draußen vor dem Dorf.${txt}`, [], true);
-    console.log(`[hof] Migration: ${back} Felder im Wohngebiet zurück zu Wiese, ${made} neue Felder an neuen Höfen`);
+    this.chron("festival", T.hofMigrate(back, txt), [], true);
+    console.log(`[hof] Migration: ${back} fields in the residential area back to meadow, ${made} new fields at new farmsteads`);
   }
   private fieldCandidates(n: number): Pt[] {
     const s = this.s, m = s.map, W = m.width, H = m.height, T = m.terrain;
@@ -612,7 +610,7 @@ export class Entwicklung {
     s.indexWorld();
     s.outbox.push(s.initMsg());
     this.ycnt("neue_felder", tiles.length);
-    return ` ${tiles.length} neue Felder liegen umgebrochen bereit für die Saat.`;
+    return T.newFields(tiles.length);
   }
   /** where the builders go */
   private siteTiles(p: Proj): Pt[] {
@@ -680,8 +678,8 @@ export class Entwicklung {
     const tiles = this.siteTiles(p);
     if (!tiles.length) return false;
     const dest = this.r.pick(tiles);
-    const what = p.id === "felder" ? "bricht Wiesen zu Äckern um" : p.id === "steinwege" ? "setzt Pflastersteine" : p.id === "stadtmauer" ? "mauert an der Stadtmauer" : p.id === "laternen" ? "stellt Laternenpfähle auf" : p.id === "wasserleitung" ? "verlegt Tonröhren" : `baut mit am Projekt: ${def.name}`;
-    s.assign(a, { kind: "entw_bau", activity: "working", duration: dur, intentWalk: `geht zum Gemeinwerk (${def.name})`, intentDo: what, dest, wander: { tiles: s.neighbourTiles(dest, 1), next: 0 }, carryDo: "tools",
+    const what = T.buildDo[p.id] ?? T.buildDoDefault(def.name);
+    s.assign(a, { kind: "entw_bau", activity: "working", duration: dur, intentWalk: T.buildWalk(def.name), intentDo: what, dest, wander: { tiles: s.neighbourTiles(dest, 1), next: 0 }, carryDo: "tools",
       onDone: (x) => {
         const pr = this.projects.find((q) => q.id === p.id);
         if (!pr || !x.alive) return;
@@ -698,17 +696,17 @@ export class Entwicklung {
   /** called in sim.decide before the ordinary work/school choice; true = assigned */
   preWork(a: Agent): boolean {
     if (!this.enabled) return false;
-    if (this.fest && this.festDecide(a)) return true; // [Optik2] inauguration of a finished project
+    if (this.fest && this.festDecide(a)) return true; // [Visuals2] inauguration of a finished project
     const s = this.s, r = this.r, h = s.hour(), age = s.age(a);
     const workday = !s.isSunday();
     // young apprentices: school in the morning, the master's workshop in the afternoon
     if (a.life?.apprentice && age < 15 && workday && h >= 7.8 && h < 11.5) {
       const school = this.byKind("school");
-      if (school) { s.assign(a, { kind: "school", activity: "learning", duration: Math.max(15, (11.5 - h) * 60), intentWalk: "läuft zur Schule", intentDo: "lernt in der Schule (Lehrling)", dest: school.door, enter: school.id }); return true; }
+      if (school) { s.assign(a, { kind: "school", activity: "learning", duration: Math.max(15, (11.5 - h) * 60), intentWalk: T.schoolWalk, intentDo: T.schoolDo, dest: school.door, enter: school.id }); return true; }
     }
     // a visiting scholar lectures on the plaza
     if (this.visit?.kind === "gelehrter" && this.visit.ids.includes(a.info.id) && workday && h >= 10 && h < 16 && r.chance(0.3)) return this.lecture(a);
-    // Gemeinwerk: paid builders during working hours
+    // communal labour: paid builders during working hours
     if (!this.projects.length || !workday || h < 7 || h >= 16.5 || age < 15 || this.isVisitor(a)) return false;
     if (!BAU_JOBS.includes(a.info.job)) return false;
     if (a.info.job === "farmer" && s.season() === "autumn" && r.chance(0.8)) return false; // harvest first
@@ -722,8 +720,8 @@ export class Entwicklung {
   workTask(a: Agent, wp: Building, workEnd: number): Task | undefined {
     if (a.info.job !== "tanner") return undefined;
     const s = this.s, dur = Math.min(Math.max(15, (workEnd - s.hour()) * 60), this.r.range(80, 150));
-    if (wp.kind !== "gerberei") return { kind: "work", activity: "working", duration: dur, intentWalk: "geht zur Arbeit", intentDo: "schabt Häute", dest: wp.door, enter: wp.id };
-    return { kind: "entw_gerben", activity: "working", duration: dur, intentWalk: "geht zur Gerberei", intentDo: this.r.pick(["legt Häute in die Lohgrube", "schabt Häute am Gerberbaum", "walkt Leder"]), dest: wp.door, enter: wp.id };
+    if (wp.kind !== "gerberei") return { kind: "work", activity: "working", duration: dur, intentWalk: T.tannerWalk, intentDo: T.tannerDoElsewhere, dest: wp.door, enter: wp.id };
+    return { kind: "entw_gerben", activity: "working", duration: dur, intentWalk: T.tannerWalkHome, intentDo: this.r.pick(T.tannerWork), dest: wp.door, enter: wp.id };
   }
   /** per working minute (sim.updateNeeds) */
   work(a: Agent, dt: number) {
@@ -743,7 +741,7 @@ export class Entwicklung {
     const a = this.r.pick(young.length ? young : ap);
     if (!a) return;
     const m = this.ag(a.life!.apprentice!.masterId);
-    if (m && this.r.chance(0.5)) s.story(`lehrling:${a.info.id}`, 60, "misc", `${this.name(a)} (${Math.floor(s.age(a))}) geht ${m.info.sex === "f" ? "Meisterin" : "Meister"} ${this.name(m)} zur Hand: vormittags Schule, nachmittags Werkstatt.`, [a.info.id, m.info.id], 0);
+    if (m && this.r.chance(0.5)) s.story(`lehrling:${a.info.id}`, 60, "misc", T.apprenticeStory(this.name(a), Math.floor(s.age(a)), this.name(m), m.info.sex === "f"), [a.info.id, m.info.id], 0);
   }
 
   // ================================================================== 4. visitors
@@ -761,7 +759,7 @@ export class Entwicklung {
     const winter = s.season() === "winter";
     const gap = TUNING.karawaneTage;
     this.nextCaravan = d + Math.round(r.int(gap[0], gap[1]) / Math.min(TUNING.karawaneMax, this.mult("karawane")) * (winter ? 1.6 : 1));
-    if (winter && r.chance(0.6)) { s.story("karawane_schnee", 60, "arrival", "Der Pass ist verschneit – keine Händler finden den Weg ins Dorf.", [], 0); return; }
+    if (winter && r.chance(0.6)) { s.story("karawane_schnee", 60, "arrival", T.passSnowed, [], 0); return; }
     this.arrive();
   }
   arrive(kind?: VisitKind): Visit | undefined {
@@ -788,7 +786,7 @@ export class Entwicklung {
       a.inside = undefined; a.x = edge.x + 0.5 + r.range(-0.5, 0.5); a.y = edge.y + 0.5 + r.range(-0.5, 0.5);
       if (market && job === "merchant") a.workId = market.id;
       const l = s.life.ensure(a); l.arrived = this.day(); l.skill = r.range(0.45, 0.85); l.trained = true;
-      // ideas from far away: the next steps of the Wissensbaum (and rumours)
+      // ideas from far away: the next steps of the knowledge tree (and rumours)
       // scholars know of the next steps (tier 2–3 even if the village is not ripe yet), traders only gossip about what is already "in the air"
       const avail = TREE.filter((h) => prereqsMet(h, s.discovered) && !s.discovered.includes(h.id) && (this.isRipe(h.id) || (k === "gelehrter" && h.tier <= 3)));
       const tr = avail.filter((h) => h.truth), fa = HYPS.filter((h) => !h.truth && prereqsMet(h, s.discovered));
@@ -803,22 +801,21 @@ export class Entwicklung {
       }
       ids.push(a.info.id);
       s.outbox.push({ type: "agentAdded", agent: a.info });
-      s.assign(a, { kind: "arrive", activity: "walking", duration: r.range(40, 90), intentWalk: k === "haendler" ? "lenkt den Planwagen ins Dorf" : "kommt mit dem Wanderstab die Straße herauf", intentDo: k === "haendler" ? "baut am Markt einen Stand auf" : "sieht sich im Dorf um", dest: (market ?? tavern).door });
+      s.assign(a, { kind: "arrive", activity: "walking", duration: r.range(40, 90), intentWalk: T.arriveWalk(k === "haendler"), intentDo: T.arriveDo(k === "haendler"), dest: (market ?? tavern).door });
     }
     const lead = s.agents.get(ids[0]!)!;
     const demand: Record<string, number> = {};
     for (const g of Object.keys(PRICE)) demand[g] = r.chance(0.35) ? r.range(1.2, 1.7) : r.range(0.6, 1.1);
-    const name = k === "haendler" ? `Karawane von ${this.name(lead)}` : k === "gelehrter" ? `${lead.info.sex === "f" ? "Wandergelehrte" : "Wandergelehrter"} ${this.name(lead)}` : `${ids.length > 1 ? "Wandergesellen" : lead.info.sex === "f" ? "Wandergesellin" : "Wandergeselle"} ${ids.map((id) => this.name(s.agents.get(id)!)).join(" und ")}`;
+    const names = ids.map((id) => this.name(s.agents.get(id)!));
+    const name = T.visitName(k, this.name(lead), lead.info.sex === "f", names);
     const stay = r.int(TUNING.besuchTage[0], TUNING.besuchTage[1]);
     const v: Visit = { kind: k, name, from, ids, leader: ids[0]!, arrived: this.day(), until: this.day() + stay, demand, sold: {}, bought: {}, taler: 0, zoll: 0, cheat: r.chance(0.25) ? r.range(0.2, 0.45) : 0, caught: 0, smuggled: 0, ideas, wagons: k === "haendler" ? r.int(1, 3) : 0 };
     this.visit = v;
     this.ycnt("besuche"); this.ycnt("besucher", ids.length); this.ycnt("besuch:" + k);
     const want = Object.entries(demand).filter(([, f]) => f > 1.2).map(([g]) => GOOD_DE[g] ?? g).slice(0, 3);
-    const txt = k === "haendler" ? `Eine Händlerkarawane ${from} rollt mit ${v.wagons} Planwagen ins Dorf: ${ids.map((id) => this.name(s.agents.get(id)!)).join(", ")}. Sie bleiben ${stay} Tage am Markt und fragen besonders nach ${want.length ? want.join(", ") : "allem, was das Dorf übrig hat"}.`
-      : k === "gelehrter" ? `${name} kommt ${from} ins Dorf und will ${stay} Tage bleiben. ${lead.info.sex === "f" ? "Sie" : "Er"} weiß von Dingen, die man hier noch nicht kennt.`
-      : `${name} ${ids.length > 1 ? "kommen" : "kommt"} ${from} auf der Walz ins Dorf und ${ids.length > 1 ? "suchen" : "sucht"} für ein paar Tage Arbeit.`;
+    const txt = T.arriveNews({ kind: k, name, from, wagons: v.wagons, names, stay, leadF: lead.info.sex === "f", want });
     this.chron("arrival", txt, ids, true);
-    this.addLog("volk", `Besuch: ${name} (${from})`, "info", 2);
+    this.addLog("volk", T.arriveLog(name, from), "info", 2);
     this.viewCache = undefined;
     return v;
   }
@@ -827,12 +824,12 @@ export class Entwicklung {
     const spot = r.pick(s.tiles.plaza.length ? s.tiles.plaza : [s.nearestWalkable(Math.floor(a.x), Math.floor(a.y))]);
     const id = v.ideas.length ? r.pick(v.ideas) : undefined;
     const h = id ? HYP.get(id) : undefined;
-    s.assign(a, { kind: "entw_vortrag", activity: "talking", duration: r.range(60, 100), intentWalk: "geht zum Dorfplatz, um zu erzählen", intentDo: h ? `erzählt auf dem Platz: ${h.short}` : "erzählt von fernen Städten", dest: spot, noTalk: true,
+    s.assign(a, { kind: "entw_vortrag", activity: "talking", duration: r.range(60, 100), intentWalk: T.lectureWalk, intentDo: T.lectureDo(h?.short), dest: spot, noTalk: true,
       onDone: (x) => {
         if (!h) return;
         const near = s.living().filter((y) => y !== x && s.age(y) >= 12 && !y.inside && Math.hypot(y.x - x.x, y.y - x.y) < 8).slice(0, 12);
         for (const y of near) s.know.consider(y, x, h.id);
-        if (near.length >= 2) s.story(`vortrag:${h.id}`, 20, "discovery", `${this.name(x)} erzählt ${near.length} Neugierigen auf dem Dorfplatz, was man anderswo weiß: ${h.text}${h.truth ? "" : " (Ob das stimmt?)"}`, [x.info.id, ...near.slice(0, 2).map((y) => y.info.id)], 0);
+        if (near.length >= 2) s.story(`vortrag:${h.id}`, 20, "discovery", T.lectureStory(this.name(x), near.length, h.text, h.truth), [x.info.id, ...near.slice(0, 2).map((y) => y.info.id)], 0);
         this.ycnt("vortraege");
       } });
     return true;
@@ -887,14 +884,14 @@ export class Entwicklung {
       const go = (yes: boolean) => { if (yes && a.alive && this.visit === v) this.sell(a, v, g, lead); };
       const ai = s.ai;
       if (ai && asked < 3 && r.chance(0.5)) {
-        const pr = ai.askNoul(persona(s, a, [lead], true) + `\nLage: Eine Händlerkarawane ${v.from} steht am Markt. ${this.name(lead)} bietet für ${GOOD_DE[g]} ${price.toFixed(2)} Taler je Stück (üblich sind ${(PRICE[g] ?? 1).toFixed(2)}). Vom Erlös gehen ${Math.round(this.zoll * 100)} % Marktzoll an die Gemeinschaftskasse. ${a.info.name} hat ${Math.round(a.coins)} Taler.`,
-          `Verkauft ${this.name(a)} einen Teil von dem, was ${this.er(a)} als ${this.jobName(a.info.job, a)} erzeugt hat, an die Händler?`, `verkauft ${GOOD_DE[g]} an die Händler`, "behält die Ware im Dorf");
+        const pr = ai.askNoul(persona(s, a, [lead], true) + T.tradeSituation({ from: v.from, lead: this.name(lead), good: GOOD_DE[g] ?? g, price: price.toFixed(2), usual: (PRICE[g] ?? 1).toFixed(2), zoll: Math.round(this.zoll * 100), name: a.info.name, coins: Math.round(a.coins) }),
+          T.tradeQuestion(this.name(a), a.info.sex === "f", this.jobName(a.info.job, a)), T.tradeYes(GOOD_DE[g] ?? g), T.tradeNo);
         if (pr) { asked++; this.cnt("jeff_handel"); void pr.then((p) => go(r.chance(p === null ? ruleP : 0.7 * p + 0.3 * ruleP))); continue; }
       }
       go(r.chance(ruleP));
     }
     // the traders sell too: rich villagers buy luxury, the council buys what the village lacks
-    if (s.geld?.enabled) s.geld.marketDay(v, lead); // [Geld] consumer goods for the households (replaces the flat luxury purchases)
+    if (s.geld?.enabled) s.geld.marketDay(v, lead); // [Money] consumer goods for the households (replaces the flat luxury purchases)
     else for (const a of r.shuffle(this.adults(18).filter((x) => x.coins > 70)).slice(0, 6)) {
       if (!r.chance(0.25 + a.info.temperament.curiosity * 0.2)) continue;
       const spend = Math.min(a.coins * 0.12, r.range(6, 25));
@@ -902,7 +899,7 @@ export class Entwicklung {
       v.bought["waren"] = (v.bought["waren"] ?? 0) + spend;
       this.ycnt("gekauft_taler", spend);
       s.setEmotion(a, "joy", 0.4); a.mood = Math.min(1, a.mood + 0.03);
-      if (r.chance(0.3)) s.story(`kauf:${a.info.id}`, 40, "misc", `${this.name(a)} kauft bei ${this.name(lead)} ${r.pick(["ein Stück Tuch aus Flandern", "Pfeffer und Nelken", "einen Kupferkessel", "bunte Bänder", "ein Messer aus Stahl", "Glasperlen", "einen Beutel Salz"])} für ${Math.round(spend)} Taler.`, [a.info.id, lead.info.id], 0);
+      if (r.chance(0.3)) s.story(`kauf:${a.info.id}`, 40, "misc", T.luxuryStory(this.name(a), this.name(lead), r.pick(T.luxuries), Math.round(spend)), [a.info.id, lead.info.id], 0);
     }
     const ec = s.economy;
     for (const g of ["eisen", "werkzeug", "glas"] as const) {
@@ -913,10 +910,10 @@ export class Entwicklung {
       s.treasury -= cost; ec.add(g, n, "karawane");
       v.bought[g] = (v.bought[g] ?? 0) + n;
       this.ycnt("rat_kauf", cost);
-      s.story(`ratkauf:${g}`, 20, "misc", `Der Rat kauft bei der Karawane ${Math.round(n)} ${GOOD_DE[g]} für ${Math.round(cost)} Taler – im Dorf war es knapp.`, [lead.info.id], 0);
+      s.story(`ratkauf:${g}`, 20, "misc", T.councilBuy(Math.round(n), goodN(g, Math.round(n)), Math.round(cost)), [lead.info.id], 0);
     }
   }
-  /** price per unit the traders offer today (demand, how much they already bought, Handel lever) */
+  /** price per unit the traders offer today (demand, how much they already bought, trade lever) */
   private offer(v: Visit, g: string): number {
     const base = PRICE[g] ?? 1, d = v.demand[g] ?? 1, sold = v.sold[g] ?? 0;
     const sat = 1 / (1 + sold / (60 / Math.max(0.1, base)));
@@ -934,7 +931,7 @@ export class Entwicklung {
     // haggling: stubborn & sociable sellers vs. the trader
     const t = a.info.temperament, lt = lead.info.temperament;
     const hag = clamp(1 + (t.stubbornness * 0.5 + t.sociability * 0.3 - lt.stubbornness * 0.4 - lt.sociability * 0.2) * 0.3 + r.range(-0.06, 0.06), 0.82, 1.25);
-    const guild = s.gilden?.isMember?.("handwerk", a) ? 1.05 : 1; // [Gilden] Zunftpreis
+    const guild = s.gilden?.isMember?.("handwerk", a) ? 1.05 : 1; // [Guilds] Zunftpreis
     price *= hag * guild;
     let total = n * price;
     const lim = Math.max(0, lead.coins + 300 - v.taler);
@@ -947,11 +944,11 @@ export class Entwicklung {
       if (noticed) {
         v.caught++; this.ycnt("betrug_bemerkt");
         s.setRel(a, lead, (a.rel[lead.info.id] ?? 0) - 0.3); s.setEmotion(a, "anger", 0.6);
-        s.story(`betrug:${v.leader}`, 10, "conflict", `${this.name(a)} ertappt ${this.name(lead)} mit falschen Gewichten – der Händler wollte ${Math.round(v.cheat * 100)} % zu wenig zahlen. Es gibt lautes Gezeter am Markt.`, [a.info.id, lead.info.id]);
+        s.story(`betrug:${v.leader}`, 10, "conflict", T.cheatCaught(this.name(a), this.name(lead), Math.round(v.cheat * 100)), [a.info.id, lead.info.id]);
         v.cheat = Math.max(0, v.cheat - 0.15);
       } else { total *= 1 - v.cheat; cheated = true; this.ycnt("betrogen", n * price - total); }
     }
-    // Marktzoll – or smuggling past the collector
+    // market toll – or smuggling past the collector
     let zoll = total * this.zoll;
     const c = a.info.conscience;
     if (zoll > 0.5 && c < 0.4 && r.chance(0.5 * (1 - c / 0.4) + (a.coins < 20 ? 0.1 : 0))) {
@@ -962,20 +959,20 @@ export class Entwicklung {
         s.treasury += fine + zoll; a.coins += total - zoll - fine;
         this.dr().addRep(a, -0.15); s.setEmotion(a, "shame", 0.6);
         v.caught++; this.ycnt("schmuggel_erwischt"); this.ycnt("zoll", zoll + fine);
-        s.story(`schmuggel:${a.info.id}`, 30, "conflict", `${this.name(a)} wollte ${GOOD_DE[g]} am Zoll vorbei an die Händler schaffen – ${vogt ? `${vogt.info.sex === "f" ? "die Marktvögtin" : "der Marktvogt"} ${this.name(vogt)}` : "ein Nachbar"} hat es bemerkt. Strafe: ${Math.round(fine)} Taler, und der Ruf ist hin.`, [a.info.id, ...(vogt ? [vogt.info.id] : [])]);
-        this.addLog("wirtschaft", `Schmuggel aufgeflogen: ${this.name(a)} (${Math.round(fine)} Taler Strafe)`, "minus", 2);
-      } else { zoll = 0; v.smuggled++; this.ycnt("schmuggel"); a.coins += total; s.remember(a, `Habe ${GOOD_DE[g]} ohne Zoll an die Händler verkauft. Hat keiner gemerkt.`); }
+        s.story(`schmuggel:${a.info.id}`, 30, "conflict", T.smuggleCaught(this.name(a), GOOD_DE[g] ?? g, vogt ? { name: this.name(vogt), f: vogt.info.sex === "f" } : undefined, Math.round(fine)), [a.info.id, ...(vogt ? [vogt.info.id] : [])]);
+        this.addLog("wirtschaft", T.smuggleLog(this.name(a), Math.round(fine)), "minus", 2);
+      } else { zoll = 0; v.smuggled++; this.ycnt("schmuggel"); a.coins += total; s.remember(a, T.smuggleMemory(GOOD_DE[g] ?? g)); }
     } else { s.treasury += zoll; a.coins += total - zoll; this.ycnt("zoll", zoll); }
     lead.coins = Math.max(0, lead.coins - total);
     v.sold[g] = (v.sold[g] ?? 0) + n; v.taler += total; v.zoll += zoll;
     this.ycnt("verkauf_taler", total); this.ycnt("verkaeufe"); this.ycnt("verkauft:" + g, n);
     s.setEmotion(a, cheated ? "calm" : "joy", 0.35);
-    s.remember(a, `Habe ${n} ${GOOD_DE[g]} an ${this.name(lead)} verkauft, für ${Math.round(total)} Taler${zoll > 0 ? ` (${Math.round(zoll)} Taler Zoll)` : ""}.`);
-    if (total >= 25 || r.chance(0.15)) s.story(`verkauf:${a.info.id}`, 20, "misc", `${this.name(a)} verkauft ${n} ${GOOD_DE[g]} an die Karawane: ${hag > 1.08 ? "nach zähem Feilschen " : hag < 0.92 ? "etwas unter Wert " : ""}${Math.round(total)} Taler${zoll > 0 ? `, davon ${Math.round(zoll)} Taler Marktzoll für die Kasse` : ""}.`, [a.info.id, lead.info.id], 0);
+    s.remember(a, T.saleMemory(n, goodN(g, n), this.name(lead), Math.round(total), zoll));
+    if (total >= 25 || r.chance(0.15)) s.story(`verkauf:${a.info.id}`, 20, "misc", T.saleStory(this.name(a), n, goodN(g, n), Math.round(total), zoll, hag > 1.08 ? 1 : hag < 0.92 ? -1 : 0), [a.info.id, lead.info.id], 0);
     // the trader walks over: visible deal at the market
     if (!a.task || a.task.kind !== "sleep") {
       const m = this.byKind("market");
-      if (m && s.hour() >= 8 && s.hour() < 18 && !a.task?.noTalk) s.assign(a, { kind: "entw_handel", activity: "trading", duration: this.r.range(20, 40), intentWalk: `bringt ${GOOD_DE[g]} zum Markt`, intentDo: `feilscht mit ${s.first(lead)} um ${GOOD_DE[g]}`, dest: m.door, carryWalk: g === "brot" ? "bread" : g === "korn" || g === "mehl" ? "wheat" : "tools", wander: { tiles: s.neighbourTiles(m.door, 1), next: 0 } });
+      if (m && s.hour() >= 8 && s.hour() < 18 && !a.task?.noTalk) s.assign(a, { kind: "entw_handel", activity: "trading", duration: this.r.range(20, 40), intentWalk: T.tradeWalk(GOOD_DE[g] ?? g), intentDo: T.tradeDo(s.first(lead), GOOD_DE[g] ?? g), dest: m.door, carryWalk: g === "brot" ? "bread" : g === "korn" || g === "mehl" ? "wheat" : "tools", wander: { tiles: s.neighbourTiles(m.door, 1), next: 0 } });
     }
   }
   private leave(v: Visit) {
@@ -990,19 +987,19 @@ export class Entwicklung {
     }
     if (stayer) this.settle(stayer, v);
     for (const a of cands) if (a !== stayer) this.depart(a);
-    const goods = Object.entries(v.sold).filter(([, n]) => n >= 1).map(([g, n]) => `${Math.round(n)} ${GOOD_DE[g] ?? g}`);
+    const goods = Object.entries(v.sold).filter(([, n]) => n >= 1).map(([g, n]) => `${Math.round(n)} ${goodN(g, Math.round(n))}`);
     const txt = v.kind === "haendler"
-      ? `${v.name} zieht weiter. ${goods.length ? `Die Leute haben ${goods.slice(0, 4).join(", ")} verkauft – für ${Math.round(v.taler)} Taler, davon ${Math.round(v.zoll)} Taler Marktzoll in die Kasse` : "Viel Handel gab es diesmal nicht"}${v.smuggled ? `; ${v.smuggled}× ging Ware am Zoll vorbei` : ""}${v.caught ? `; ${v.caught}× flog Betrug oder Schmuggel auf` : ""}.${stayer ? ` ${this.name(stayer)} aber bleibt im Dorf.` : ""}`
-      : `${v.name} zieht weiter.${v.ideas.length ? ` Zurück bleibt Gesprächsstoff: ${v.ideas.map((id) => HYP.get(id)?.short).filter(Boolean).slice(0, 2).join(", ")}.` : ""}${stayer ? ` ${this.name(stayer)} aber bleibt und will sich hier niederlassen.` : ""}`;
+      ? T.leaveTrader({ name: v.name, goods, taler: Math.round(v.taler), zoll: Math.round(v.zoll), smuggled: v.smuggled, caught: v.caught, stayer: stayer ? this.name(stayer) : undefined })
+      : T.leaveOther({ name: v.name, ideas: v.ideas.map((id) => HYP.get(id)?.short).filter((x): x is string => !!x).slice(0, 2), stayer: stayer ? this.name(stayer) : undefined });
     this.chron(stayer ? "arrival" : "misc", txt, stayer ? [stayer.info.id] : [], false);
-    // the Marktzoll comes up in the council now and then: sellers want it lower, an empty treasury wants it higher
+    // the market toll comes up in the council now and then: sellers want it lower, an empty treasury wants it higher
     const dr = this.dr();
     if (v.kind === "haendler" && !dr.hasMotion?.("entw_zoll") && this.day() - (this.asked["zoll"] ?? -999) > 120) {
       const seller = this.r.pick(this.adults(20).filter((a) => PRODUCES[a.info.job] && a.info.temperament.stubbornness > 0.5));
       if (s.treasury < 300) { this.asked["zoll"] = this.day(); dr.motion({ kind: "ext", ext: "entw_zoll", dir: 1, prio: 2 }); }
       else if (v.zoll > 25 && seller && this.r.chance(0.25)) { this.asked["zoll"] = this.day(); dr.motion({ kind: "ext", ext: "entw_zoll", dir: -1, prio: 2, by: seller.info.id }); }
     }
-    if (v.kind === "haendler") this.addLog("wirtschaft", `${v.name}: ${goods.length ? `verkauft ${goods.slice(0, 5).join(", ")}` : "kaum Handel"} – ${Math.round(v.taler)} Taler, Zoll ${Math.round(v.zoll)} Taler`, "info", 2);
+    if (v.kind === "haendler") this.addLog("wirtschaft", T.leaveLog(v.name, goods, Math.round(v.taler), Math.round(v.zoll)), "info", 2);
     this.visits.push({ kind: v.kind, name: v.name, day: this.day(), taler: Math.round(v.taler), zoll: Math.round(v.zoll), ...(stayer ? { stayed: stayer.info.name } : {}) });
     if (this.visits.length > 30) this.visits.shift();
     this.visit = undefined;
@@ -1012,10 +1009,10 @@ export class Entwicklung {
     const s = this.s;
     if (!a.alive) return;
     if (a.convId !== undefined) s.endConv(a.convId);
-    a.alive = false; a.deathAbs = s.T; a.cause = "weitergezogen"; a.task = undefined; a.say = undefined;
+    a.alive = false; a.deathAbs = s.T; a.cause = SIM_T.cause.movedOn; a.task = undefined; a.say = undefined;
     const home = s.bById.get(a.info.homeId);
     if (home) home.residents = (home.residents ?? []).filter((id) => id !== a.info.id);
-    s.outbox.push({ type: "agentDied", id: a.info.id, cause: "weitergezogen" });
+    s.outbox.push({ type: "agentDied", id: a.info.id, cause: SIM_T.cause.movedOn });
   }
   /** a visitor settles: a new villager with fresh traits and some know-how from outside */
   private settle(a: Agent, v: Visit) {
@@ -1032,14 +1029,14 @@ export class Entwicklung {
     if (!empty) { const d = this.day(); l.goals.push({ kind: "haus", state: "aktiv", since: d, until: d + 360, progress: 0, steps: 0 }); }
     this.former.push(a.info.id);
     this.ycnt("zugezogen");
-    this.addLog("volk", `Geblieben: **${this.name(a)}** (${this.jobName(job, a)}, ${v.from})`, "neu", 3);
+    this.addLog("volk", T.stayedLog(this.name(a), this.jobName(job, a), v.from), "neu", 3);
     s.outbox.push({ type: "agentAdded", agent: a.info });
     s.ai?.stranger(a);
     this.dr().onArrival(a);
     for (const x of s.living()) if (x !== a && x.info.temperament.curiosity > 0.65 && r.chance(0.3)) s.setEmotion(x, "curious", 0.4);
   }
 
-  // ================================================================== 5. Stadtrecht
+  // ================================================================== 5. Town charter
   private dailyStadt(d: number) {
     const s = this.s, r = this.r, dr = this.dr();
     if (!this.stadt) {
@@ -1047,7 +1044,7 @@ export class Entwicklung {
       if (d - (this.rejected["stadtrecht"] ?? -999) < 90 || d - (this.asked["stadtrecht"] ?? -999) < 30 || dr.hasMotion?.("entw_stadtrecht")) return;
       this.asked["stadtrecht"] = d;
       dr.motion({ kind: "ext", ext: "entw_stadtrecht", prio: 4 });
-      this.chron("event", `Im Gasthaus wird es laut: ${this.pop()} Menschen leben jetzt hier – mehr als in manchem Marktflecken. Soll man beim Landesherrn das Stadtrecht erbitten? Der Dorfrat soll entscheiden.`, [], false);
+      this.chron("event", T.townDebate(this.pop()), [], false);
       return;
     }
     const st = this.stadt;
@@ -1066,13 +1063,13 @@ export class Entwicklung {
     const elder = this.adults(55).sort((x, y) => this.dr().repOf(y) + this.s.age(y) / 100 - (this.dr().repOf(x) + this.s.age(x) / 100))[0];
     if (elder) this.stadt.elder = elder.info.id;
     this.ycnt("stadtrecht");
-    this.chron("festival", `Ein Bote des Landesherrn bringt die gesiegelte Urkunde: Das Dorf hat das **Stadtrecht**! Es darf einen Markt halten, eine Mauer bauen und wählt einen Bürgermeister. Die Glocken läuten den ganzen Abend.`, [], true);
-    this.addLog("aemter", "**Stadtrecht** verliehen", "neu", 5);
+    this.chron("festival", T.charterChron, [], true);
+    this.addLog("aemter", T.charterLog, "neu", 5);
     for (const a of this.r.shuffle(s.living()).slice(0, 40)) s.setEmotion(a, (a.beliefs.Neues ?? 0) > -0.2 ? "joy" : "fear", 0.5);
     this.election();
     this.cache = undefined;
     this.checkDiscoveries();
-    return "Die Urkunde wird beim Landesherrn erbeten.";
+    return T.stadtGranted;
   }
   private election() {
     const s = this.s, r = this.r, st = this.stadt!;
@@ -1093,14 +1090,14 @@ export class Entwicklung {
     st.mayor = win.info.id; st.mayorSince = again ? st.mayorSince : this.day(); st.nextElection = this.day() + 720;
     dr.addRep(win, 0.1);
     s.setEmotion(win, "joy", 0.8);
-    s.remember(win, again ? "Wieder zum Bürgermeister gewählt!" : "Ich bin zum Bürgermeister gewählt worden.");
+    s.remember(win, T.electedMemory(again));
     const tally = res.map(([a, n]) => `${this.name(a)} ${n}`).join(", ");
-    this.chron("event", `${again ? "Wiedergewählt" : "Gewählt"}: ${this.name(win)} ist ${win.info.sex === "f" ? "Bürgermeisterin" : "Bürgermeister"} (${tally}).${loser ? ` ${this.name(loser)} nimmt die Niederlage ${loser.info.temperament.stubbornness > 0.6 ? "schwer" : "gelassen"}.` : ""}`, [win.info.id, ...(loser ? [loser.info.id] : [])], true);
-    this.addLog("aemter", `${again ? "Wiedergewählt" : "Gewählt"}: ${win.info.sex === "f" ? "Bürgermeisterin" : "Bürgermeister"} **${this.name(win)}** (${wv} Stimmen)`, "neu", 4);
-    if (loser && loser.info.temperament.stubbornness > 0.6) dr.onDispute(loser, win, 0.5, " wegen der Bürgermeisterwahl");
+    this.chron("event", T.electedChron({ again, name: this.name(win), f: win.info.sex === "f", tally, loser: loser ? this.name(loser) : undefined, hard: !!loser && loser.info.temperament.stubbornness > 0.6 }), [win.info.id, ...(loser ? [loser.info.id] : [])], true);
+    this.addLog("aemter", T.electedLog(again, win.info.sex === "f", this.name(win), wv), "neu", 4);
+    if (loser && loser.info.temperament.stubbornness > 0.6) dr.onDispute(loser, win, 0.5, T.electionDispute);
     // the old elder feels pushed aside
     const el = this.ag(st.elder);
-    if (el && el !== win && !again) { s.setRel(el, win, (el.rel[win.info.id] ?? 0) - 0.1); s.remember(el, `Früher hat man auf die Alten gehört. Jetzt redet ${this.name(win)} für alle.`); }
+    if (el && el !== win && !again) { s.setRel(el, win, (el.rel[win.info.id] ?? 0) - 0.1); s.remember(el, T.elderMemory(this.name(win))); }
     this.ycnt("wahlen");
     void wv;
   }
@@ -1108,20 +1105,21 @@ export class Entwicklung {
     const s = this.s, st = this.stadt!;
     const taken = new Set([st.mayor, ...Object.values(st.offices)]);
     const pick = (f: (a: Agent) => boolean, score: (a: Agent) => number) => this.adults(20).filter((a) => !taken.has(a.info.id) && f(a)).sort((x, y) => score(y) - score(x))[0];
-    const want: [string, string, (a: Agent) => boolean, (a: Agent) => number][] = [
-      ["schreiber", "Stadtschreiber", (a) => a.info.job === "teacher" || a.info.job === "scholar" || a.info.job === "mathematician", (a) => a.info.temperament.curiosity],
-      ["marktvogt", "Marktvogt", (a) => a.info.job === "merchant" || a.info.job === "innkeeper", (a) => a.info.conscience],
-      ["buettel", "Büttel", (a) => a.info.job === "watchman" || a.info.job === "hunter", (a) => 1 - a.info.temperament.anxiety],
+    const want: [string, (a: Agent) => boolean, (a: Agent) => number][] = [
+      ["schreiber", (a) => a.info.job === "teacher" || a.info.job === "scholar" || a.info.job === "mathematician", (a) => a.info.temperament.curiosity],
+      ["marktvogt", (a) => a.info.job === "merchant" || a.info.job === "innkeeper", (a) => a.info.conscience],
+      ["buettel", (a) => a.info.job === "watchman" || a.info.job === "hunter", (a) => 1 - a.info.temperament.anxiety],
     ];
-    for (const [k, title, f, sc] of want) {
+    for (const [k, f, sc] of want) {
       if (st.offices[k]) continue;
       const a = pick(f, sc);
       if (!a) continue;
       st.offices[k] = a.info.id; taken.add(a.info.id);
-      s.remember(a, `Ich bin jetzt ${title} der Stadt.`);
+      const title = T.offices[k]!.m;
+      s.remember(a, T.officeMemory(title));
       this.dr().addRep(a, 0.05);
-      s.story(`amt:${k}`, 30, "event", `${this.name(a)} wird ${a.info.sex === "f" ? title.replace(/r$/, "rin").replace("Büttel", "Büttelin").replace("vogt", "vögtin") : title} der Stadt.`, [a.info.id], 0);
-      this.addLog("aemter", `Neues Amt: ${title} – ${this.name(a)}`, "neu", 3);
+      s.story(`amt:${k}`, 30, "event", T.officeStory(this.name(a), a.info.sex === "f" ? T.offices[k]!.f : title), [a.info.id], 0);
+      this.addLog("aemter", T.officeLog(title, this.name(a)), "neu", 3);
     }
   }
   private townConflict() {
@@ -1131,11 +1129,11 @@ export class Entwicklung {
     const el = this.ag(st.elder), vogt = this.ag(st.offices["marktvogt"]);
     const zunft = s.gilden?.view?.()?.guilds?.find((g) => g.kind === "handwerk" && !g.dissolved);
     const opts: (() => void)[] = [];
-    if (el && el !== m) opts.push(() => { dr.onDispute(el, m, 0.4, " um den Vorsitz im Rat"); s.story("stadtstreit:aeltester", 40, "conflict", `${this.name(el)}, der Älteste, wirft ${this.name(m)} vor, über die Köpfe der Alten hinweg zu regieren. „Früher hat der Rat entschieden, nicht ein Einzelner!“`, [el.info.id, m.info.id]); });
-    if (zunft?.masterId) { const zm = this.ag(zunft.masterId); if (zm && zm !== m) opts.push(() => { dr.onDispute(zm, m, 0.3, " um die Zunftrechte"); s.story("stadtstreit:zunft", 40, "conflict", `Die Handwerksgilde verlangt vom ${m.info.sex === "f" ? "der Bürgermeisterin" : "Bürgermeister"} ${this.name(m)} das Recht, fremde Handwerker vom Markt fernzuhalten. ${this.name(zm)} droht mit Arbeitsniederlegung.`, [zm.info.id, m.info.id]); }); }
-    if (vogt) opts.push(() => { const c = r.pick(this.adults(20).filter((a) => PRODUCES[a.info.job])); if (!c || c === vogt) return; dr.onDispute(c, vogt, 0.3, " wegen des Marktzolls"); s.story("stadtstreit:zoll", 40, "conflict", `${this.name(c)} schimpft auf ${this.name(vogt)}: Der Marktzoll fresse den ganzen Gewinn. Ob man den Zoll nicht senken solle?`, [c.info.id, vogt.info.id]); if (r.chance(0.3) && !dr.hasMotion?.("entw_zoll")) dr.motion({ kind: "ext", ext: "entw_zoll", dir: -1, prio: 2 }); });
-    if (this.projects.some((p) => p.id === "stadtmauer")) opts.push(() => { const f = r.pick(this.adults(20).filter((a) => a.info.job === "farmer")); if (!f) return; dr.onDispute(f, m, 0.25, " wegen der Mauerfron"); s.story("stadtstreit:mauer", 40, "conflict", `Die Bauern murren: Statt auf den Äckern sollen sie an der Stadtmauer schuften. ${this.name(f)} sagt es ${this.name(m)} ins Gesicht.`, [f.info.id, m.info.id]); });
-    if (s.treasury < 200) opts.push(() => { if (!dr.hasMotion?.("entw_zoll")) dr.motion({ kind: "ext", ext: "entw_zoll", dir: 1, prio: 2, by: m.info.id }); s.story("stadtstreit:kasse", 40, "event", `${this.name(m)} klagt über die leere Stadtkasse und will den Marktzoll erhöhen.`, [m.info.id]); });
+    if (el && el !== m) opts.push(() => { dr.onDispute(el, m, 0.4, T.conflictElderWhy); s.story("stadtstreit:aeltester", 40, "conflict", T.conflictElder(this.name(el), this.name(m)), [el.info.id, m.info.id]); });
+    if (zunft?.masterId) { const zm = this.ag(zunft.masterId); if (zm && zm !== m) opts.push(() => { dr.onDispute(zm, m, 0.3, T.conflictGuildWhy); s.story("stadtstreit:zunft", 40, "conflict", T.conflictGuild(m.info.sex === "f", this.name(m), this.name(zm)), [zm.info.id, m.info.id]); }); }
+    if (vogt) opts.push(() => { const c = r.pick(this.adults(20).filter((a) => PRODUCES[a.info.job])); if (!c || c === vogt) return; dr.onDispute(c, vogt, 0.3, T.conflictTollWhy); s.story("stadtstreit:zoll", 40, "conflict", T.conflictToll(this.name(c), this.name(vogt)), [c.info.id, vogt.info.id]); if (r.chance(0.3) && !dr.hasMotion?.("entw_zoll")) dr.motion({ kind: "ext", ext: "entw_zoll", dir: -1, prio: 2 }); });
+    if (this.projects.some((p) => p.id === "stadtmauer")) opts.push(() => { const f = r.pick(this.adults(20).filter((a) => a.info.job === "farmer")); if (!f) return; dr.onDispute(f, m, 0.25, T.conflictWallWhy); s.story("stadtstreit:mauer", 40, "conflict", T.conflictWall(this.name(f), this.name(m)), [f.info.id, m.info.id]); });
+    if (s.treasury < 200) opts.push(() => { if (!dr.hasMotion?.("entw_zoll")) dr.motion({ kind: "ext", ext: "entw_zoll", dir: 1, prio: 2, by: m.info.id }); s.story("stadtstreit:kasse", 40, "event", T.conflictTreasury(this.name(m)), [m.info.id]); });
     if (!opts.length) return;
     r.pick(opts)();
     this.ycnt("stadtstreit");
@@ -1152,7 +1150,7 @@ export class Entwicklung {
         if (!h || !a) return true;
         a.ideas[h.id] = { conf: 0.95, tests: 3, successes: 3, heard: 4, since: s.T, seen: 1 };
         s.discovered.push(h.id);
-        this.chron("discovery", `${this.name(a)} hat entdeckt: ${h.text}`, [a.info.id], true);
+        this.chron("discovery", T.godDiscovery(this.name(a), h.text), [a.info.id], true);
         this.checkDiscoveries();
         return true;
       }
@@ -1194,21 +1192,21 @@ export class Entwicklung {
       laws: this.trueDiscovered(), lawsTotal: HYPS.filter((h) => h.truth).length,
       thisYear: y["entdeckungen"] ?? 0, lastYear: py["entdeckungen"] ?? 0,
       tree, levers: lev,
-      projects: this.projects.map((p) => ({ id: p.id, name: PROJECT.get(p.id)!.name, progress: r2(Math.min(1, p.done / p.need)), missing: Object.entries(p.miss).map(([g, n]) => `${Math.round(n)} ${GOOD_DE[g] ?? g}`) })),
+      projects: this.projects.map((p) => ({ id: p.id, name: PROJECT.get(p.id)!.name, progress: r2(Math.min(1, p.done / p.need)), missing: Object.entries(p.miss).map(([g, n]) => `${Math.round(n)} ${goodN(g, Math.round(n))}`) })),
       built: Object.entries(this.built).filter(([, n]) => n > 0).map(([id, n]) => ({ id, name: PROJECT.get(id)?.name ?? id, n })),
       possible: PROJECTS.filter((p) => this.projectOpen(p)).map((p) => ({ name: p.name, taler: p.taler })),
       lehrlinge: ap.map((a) => ({ id: a.info.id, name: a.info.name, age: Math.floor(s.age(a)), job: this.jobName(a.life!.apprentice!.job, a), master: this.ag(a.life!.apprentice!.masterId)?.info.name })).slice(0, 30),
-      visit: v ? { kind: v.kind, name: v.name, from: v.from, daysLeft: Math.max(0, v.until - this.day()), ids: v.ids.filter((id) => this.ag(id)), taler: Math.round(v.taler), zoll: Math.round(v.zoll), sold: Object.entries(v.sold).map(([g, n]) => `${Math.round(n)} ${GOOD_DE[g] ?? g}`), ideas: v.ideas.map((id) => HYP.get(id)?.short ?? id), wagons: v.wagons } : undefined,
+      visit: v ? { kind: v.kind, name: v.name, from: v.from, daysLeft: Math.max(0, v.until - this.day()), ids: v.ids.filter((id) => this.ag(id)), taler: Math.round(v.taler), zoll: Math.round(v.zoll), sold: Object.entries(v.sold).map(([g, n]) => `${Math.round(n)} ${goodN(g, Math.round(n))}`), ideas: v.ideas.map((id) => HYP.get(id)?.short ?? id), wagons: v.wagons } : undefined,
       visits: this.visits.slice(-6).reverse().map((x) => ({ name: x.name, day: x.day, taler: x.taler, zoll: x.zoll, stayed: x.stayed })),
       trade: { zoll: this.zoll, year: { verkauf: Math.round(y["verkauf_taler"] ?? 0), zoll: Math.round(y["zoll"] ?? 0), schmuggel: y["schmuggel"] ?? 0, erwischt: y["schmuggel_erwischt"] ?? 0, betrug: y["betrug_bemerkt"] ?? 0 }, lastYear: { verkauf: Math.round(py["verkauf_taler"] ?? 0), zoll: Math.round(py["zoll"] ?? 0) } },
       migrants: this.stats["zugezogen"] ?? 0,
-      stadt: st ? { since: st.since, mayor: this.ag(st.mayor)?.info.name, mayorId: st.mayor, nextElection: st.nextElection, offices: Object.entries(st.offices).map(([k, id]) => ({ amt: k === "schreiber" ? "Stadtschreiber" : k === "marktvogt" ? "Marktvogt" : "Büttel", name: this.ag(id)?.info.name ?? "–", id })) } : undefined,
+      stadt: st ? { since: st.since, mayor: this.ag(st.mayor)?.info.name, mayorId: st.mayor, nextElection: st.nextElection, offices: Object.entries(st.offices).map(([k, id]) => ({ amt: T.offices[k]?.m ?? k, name: this.ag(id)?.info.name ?? T.nothing, id })) } : undefined,
       stadtNeed: st ? undefined : { pop: this.pop(), need: TUNING.stadtPop, era: TUNING.stadtEra },
       fx: {
         paved: this.builtN("steinwege") > 0, lanterns: this.builtN("laternen") > 0, wall: this.builtN("stadtmauer") > 0 || this.projects.some((p) => p.id === "stadtmauer"),
         wallDone: this.builtN("stadtmauer") > 0, market: this.builtN("marktplatz") > 0, bridge: this.builtN("steinbruecke") > 0, cx: r2(c.x), cy: r2(c.y), R: this.wallRadius(),
-        wagons: v?.wagons ? v.wagons : 0, era: this.era, lit: r2(this.s.geld?.eff("laternen") ?? 1), // [Geld]
-        // [Optik2] garlands on projects finished in the last 7 days, the running inauguration
+        wagons: v?.wagons ? v.wagons : 0, era: this.era, lit: r2(this.s.geld?.eff("laternen") ?? 1), // [Money]
+        // [Visuals2] garlands on projects finished in the last 7 days, the running inauguration
         einweihung: Object.entries(this.builtDay).filter(([id, d]) => this.builtN(id) > 0 && s.T / MINUTES_PER_DAY - d < 7).map(([id, d]) => ({ id, days: r2(Math.max(0, s.T / MINUTES_PER_DAY - d - 0.5)) })),
         fest: this.fest ? { id: this.fest.id, x: this.fest.x, y: this.fest.y, on: s.T >= this.fest.from } : undefined,
       },
@@ -1218,12 +1216,12 @@ export class Entwicklung {
   detail(a: Agent): { entw?: { amt?: string; lehrling?: string; besuch?: string; zugezogen?: boolean } } {
     const st = this.stadt, o: { amt?: string; lehrling?: string; besuch?: string; zugezogen?: boolean } = {};
     const f = a.info.sex === "f";
-    if (st?.mayor === a.info.id) o.amt = f ? "Bürgermeisterin" : "Bürgermeister";
-    else if (st) for (const [k, id] of Object.entries(st.offices)) if (id === a.info.id) o.amt = k === "schreiber" ? (f ? "Stadtschreiberin" : "Stadtschreiber") : k === "marktvogt" ? (f ? "Marktvögtin" : "Marktvogt") : (f ? "Büttelin" : "Büttel");
-    if (st?.elder === a.info.id && !o.amt) o.amt = f ? "Älteste" : "Ältester";
+    if (st?.mayor === a.info.id) o.amt = f ? T.mayor.f : T.mayor.m;
+    else if (st) for (const [k, id] of Object.entries(st.offices)) if (id === a.info.id) o.amt = f ? T.offices[k]!.f : T.offices[k]!.m;
+    if (st?.elder === a.info.id && !o.amt) o.amt = f ? T.elder.f : T.elder.m;
     const ap = a.life?.apprentice;
-    if (ap && this.s.age(a) < 17) { const m = this.ag(ap.masterId); o.lehrling = `${f ? "Lehrmädchen" : "Lehrbub"}: ${this.jobName(ap.job, a)}${m ? ` bei ${m.info.name}` : ""}${this.s.age(a) < 15 ? " (vormittags Schule)" : ""}`; }
-    if (this.isVisitor(a)) o.besuch = this.visit && this.visit.ids.includes(a.info.id) ? this.visit.name + ` (${this.visit.from})` : "Gesandter des Lehnsherrn"; // [Absturzfix] envoy has no visit
+    if (ap && this.s.age(a) < 17) { const m = this.ag(ap.masterId); o.lehrling = T.apprenticeLabel(f, this.jobName(ap.job, a), m?.info.name, this.s.age(a) < 15); }
+    if (this.isVisitor(a)) o.besuch = this.visit && this.visit.ids.includes(a.info.id) ? T.visitLabel(this.visit.name, this.visit.from) : T.envoy; // [Crashfix] envoy has no visit
     if (this.former.includes(a.info.id)) o.zugezogen = true;
     return Object.keys(o).length ? { entw: o } : {};
   }
@@ -1231,22 +1229,14 @@ export class Entwicklung {
     const d = this.detail(a).entw;
     if (!d) return undefined;
     const p: string[] = [];
-    if (d.amt) p.push(`Hat das Amt: ${d.amt}${d.amt.startsWith("Bürger") ? " – führt die Stadt, verantwortet Kasse, Bauten und Markt" : ""}`);
+    if (d.amt) p.push(T.personaOffice(d.amt, this.stadt?.mayor === a.info.id));
     if (d.lehrling) p.push(d.lehrling);
-    if (d.besuch) p.push(`Ist nur auf der Durchreise: ${d.besuch}`);
-    if (d.zugezogen) p.push("Ist mit einer Karawane gekommen und geblieben");
+    if (d.besuch) p.push(T.personaPassing(d.besuch));
+    if (d.zugezogen) p.push(T.personaStayed);
     return p.join(". ") + ".";
   }
   headline(text: string): string | undefined {
-    if (/Zeitalter/.test(text)) return "Eine neue Zeit bricht an";
-    if (/Stadtrecht/.test(text)) return "Stadtrecht für unser Dorf!";
-    if (/Bürgermeister/.test(text) && /Gewählt|Wiedergewählt/.test(text)) return "Die Stadt hat gewählt";
-    if (/Karawane/.test(text)) return "Händler am Markt";
-    if (/Wandergelehrte|erzählt .* was man anderswo weiß/.test(text)) return "Wissen aus der Fremde";
-    if (/Neues Wissen eröffnet/.test(text)) return "Neues Wissen, neue Wege";
-    if (/Gemeinwerk|Geschafft: /.test(text)) return "Gemeinsam gebaut";
-    if (/Schmuggel|am Zoll vorbei/.test(text)) return "Schmuggel am Markt";
-    return undefined;
+    return T.headlines.find(([test]) => test(text))?.[1];
   }
   /** items for the monthly / yearly report */
   berichtItems(fromDay: number, toDay: number): Record<string, { text: string; tag: "neu" | "plus" | "minus" | "info" | "weg"; prio?: number; short?: string }[]> {
@@ -1260,11 +1250,11 @@ export class Entwicklung {
     void schm;
     const vNow = this.view();
     if (vNow) {
-      push("wissen", { text: `Zeitalter: ${vNow.eraName}; ${vNow.laws} von ${vNow.lawsTotal} Naturgesetzen entdeckt${vNow.next ? `; nächstes: ${vNow.next.name}` : ""}`, tag: "info" });
-      if (vNow.projects.length) push("bauten", { text: `Gemeinwerk im Bau: ${vNow.projects.map((p) => `${p.name} ${Math.round(p.progress * 100)} %${p.missing.length ? ` (es fehlt: ${p.missing.join(", ")})` : ""}`).join("; ")}`, tag: "info" });
-      if (verkauf || zoll) push("wirtschaft", { text: `Handel mit fremden Händlern: ${Math.round(verkauf)} Taler Erlös für die Bewohner, **${Math.round(zoll)} Taler Marktzoll** (${Math.round(this.zoll * 100)} %) für die Kasse`, tag: "plus", prio: 3 });
-      if (vNow.lehrlinge.length) push("aemter", { text: `Lehrlinge unter 17: ${vNow.lehrlinge.length} (${vNow.lehrlinge.filter((l) => l.age < 15).length} davon gehen vormittags noch zur Schule)`, tag: "info" });
-      if (vNow.stadt) push("aemter", { text: `Stadt seit Tag ${vNow.stadt.since % DAYS_PER_YEAR + 1} im Jahr ${Math.floor(vNow.stadt.since / DAYS_PER_YEAR) + 1}; Bürgermeister: ${vNow.stadt.mayor ?? "–"}; Ämter: ${vNow.stadt.offices.map((o) => `${o.amt} ${o.name}`).join(", ") || "–"}`, tag: "info" });
+      push("wissen", { text: T.reportEra(vNow.eraName, vNow.laws, vNow.lawsTotal, vNow.next?.name), tag: "info" });
+      if (vNow.projects.length) push("bauten", { text: T.reportBuilding(vNow.projects.map((p) => ({ name: p.name, pct: Math.round(p.progress * 100), missing: p.missing }))), tag: "info" });
+      if (verkauf || zoll) push("wirtschaft", { text: T.reportTrade(Math.round(verkauf), Math.round(zoll), Math.round(this.zoll * 100)), tag: "plus", prio: 3 });
+      if (vNow.lehrlinge.length) push("aemter", { text: T.reportApprentices(vNow.lehrlinge.length, vNow.lehrlinge.filter((l) => l.age < 15).length), tag: "info" });
+      if (vNow.stadt) push("aemter", { text: T.reportTown(vNow.stadt.since % DAYS_PER_YEAR + 1, Math.floor(vNow.stadt.since / DAYS_PER_YEAR) + 1, vNow.stadt.mayor ?? T.nothing, vNow.stadt.offices.map((o) => `${o.amt} ${o.name}`).join(", ") || T.nothing), tag: "info" });
     }
     return out;
   }
@@ -1301,7 +1291,7 @@ export class Entwicklung {
       builtDay: d.builtDay ?? {}, asked: d.asked ?? {}, rejected: d.rejected ?? {}, zoll: d.zoll ?? TUNING.zollStart, nextCaravan: d.nextCaravan ?? -1, visit: d.visit, visits: d.visits ?? [],
       years: d.years ?? {}, stadt: d.stadt, stats: d.stats ?? {}, log: d.log ?? [], former: d.former ?? [],
     });
-    this.hofMig = !!(d as { hofMig?: boolean }).hofMig; // [Hof]
+    this.hofMig = !!(d as { hofMig?: boolean }).hofMig; // [Farmstead]
     if (this.visit && !this.visit.ids.some((id) => s.agents.get(id)?.alive)) this.visit = undefined;
     this.cache = undefined; this.viewCache = undefined;
   }

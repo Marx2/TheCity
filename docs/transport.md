@@ -1,94 +1,94 @@
-# Transport, Arbeitsplätze & Herzchen
+# Transport, Jobs & Hearts
 
-Module: `server/transport.ts` (Klasse `Transport`, `sim.transport`), `server/naehe.ts` (Klasse `Naehe`, `sim.naehe`),
-`client/three/transport3d.ts` (Karren, Herzchen, Rennofen-Glut, schwebende Ortsschilder), `client/three/models/sites.ts`
-(3D-Modelle Grubenhaus/Köhlerei/Rennofen), `client/sites.ts` (Gebäudepanel, Minikarte, „Zur Grube“-Knöpfe).
+Modules: `server/transport.ts` (class `Transport`, `sim.transport`), `server/naehe.ts` (class `Naehe`, `sim.naehe`),
+`client/three/transport3d.ts` (carts, hearts, bloomery glow, floating site signs), `client/three/models/sites.ts`
+(3D models of pit house/charcoal kiln/bloomery), `client/sites.ts` (building panel, minimap, “To the Mine” buttons).
 
-## 1. Grube, Meiler und Rennofen als echte Orte
-Wünsche: „Die Schmelze und den Bergbau kann ich auf der Karte nicht erkennen.“
+## 1. Mine, charcoal stack and bloomery as real places
+Request: “I can't make out the smelting and the mining on the map.”
 
-- **Neue Gebäudearten** (`BuildingKind`, additiv): `mine`, `kiln`, `smelter`. `Transport.ensureSites()` prüft stündlich:
-  - Meiler gebaut, aber keine Köhlerei → **„Köhlerei am Waldrand“** (`bSiteKiln`): 3×3-Fläche um den Meiler (Live: 4,24), Tür zur Straße.
-  - Grube offen, aber kein Grubenhaus → **„Erzgrube am Felsenhang“** (`bSiteMine`): 2×2 bis 3×2 freie Fläche neben dem Stollenmund (Live: 9,44, Tür 9,46 nach Süden). Der Mund und seine Seiten bleiben frei; vorher wird per A* geprüft, dass der Stollen von der Schmiede aus erreichbar bleibt.
-  - Grube offen, aber kein Ofen → **„Rennofen der Schmiede“** (`bSiteOfen`): 1 Feld neben der Schmiede (Live: 31,28), nicht vor deren Tür.
-- Um jeden Ort wird eine kleine Lichtung geschlagen (Bäume/Büsche im Umkreis 1,8–2,2 Felder weg), und ein **Karrenweg** (Erdstraße, höchstens 30 Felder, Felder werden nur gekreuzt, nicht umgewandelt) führt zur nächsten Straße (Live: 12 Felder insgesamt).
-- Danach `indexWorld()` und ein neues `init` an die Clients (wie beim Hausbau in life.ts). Die Gebäude werden mit den übrigen Gebäuden gespeichert; alte Spielstände bekommen sie beim ersten Schritt. Feste IDs → keine Doppelten nach Neustart (geprüft: Laden → Speichern → Laden: 42 Gebäude, 3 Orte).
-- **Nebel**: Alle drei liegen im alten 64×48-Dorfbrett, das immer erkundet ist. Zur Sicherheit deckt `revealSites()` die Umgebung (±4 Felder) auf, falls ein Ort doch im Nebel läge (Live: 0 Felder nötig).
-- **Rennofen in Betrieb**: Das Schmelzen (`smithy.ts` `smithTask`) findet jetzt sichtbar **draußen am Rennofen** statt („geht zum Rennofen“ / „schmilzt Erz im Rennofen …“). `SmithyView.smelting` (additiv) ist wahr, solange ein Schmied dort schmilzt. Ohne Ofen-Gebäude bleibt alles wie vorher.
+- **New building kinds** (`BuildingKind`, additive): `mine`, `kiln`, `smelter`. `Transport.ensureSites()` checks hourly:
+  - Charcoal stack built but no charcoal kiln → **“Charcoal Kiln at the Forest Edge”** (`bSiteKiln`): 3×3 area around the stack (live: 4,24), door facing the road.
+  - Mine open but no pit house → **“Ore Mine on the Rocky Slope”** (`bSiteMine`): a free 2×2 to 3×2 area next to the adit mouth (live: 9,44, door 9,46 facing south). The mouth and its sides stay clear; A* first checks that the adit remains reachable from the smithy.
+  - Mine open but no furnace → **“Bloomery of the Smithy”** (`bSiteOfen`): 1 tile next to the smithy (live: 31,28), not in front of its door.
+- A small clearing is cut around each site (trees/bushes within a radius of 1.8–2.2 tiles removed), and a **cart track** (dirt road, at most 30 tiles, tiles are only crossed, not converted) leads to the nearest road (live: 12 tiles in total).
+- Then `indexWorld()` and a new `init` go out to the clients (as with house building in life.ts). The buildings are saved with the other buildings; old saves get them on the first step. Fixed IDs → no duplicates after a restart (checked: load → save → load: 42 buildings, 3 sites).
+- **Fog**: All three lie within the old 64×48 village board, which is always explored. As a safeguard, `revealSites()` uncovers the surroundings (±4 tiles) in case a site did lie in the fog (live: 0 tiles needed).
+- **Bloomery in operation**: Smelting (`smithy.ts` `smithTask`) now visibly takes place **outside at the bloomery** (“walks to the bloomery” / “smelts ore in the bloomery …”). `SmithyView.smelting` (additive) is true while a smith is smelting there. Without a furnace building everything stays as before.
 
-**3D-Modelle** (`client/three/models/sites.ts`, Kit-basiert, gemeinsame Materialien):
-- *Erzgrube*: Kaue (Bretterhütte mit Tür, Laterne, Schild „Schlägel und Eisen“, Fenster), hohes Fördergerüst (zwei A-Böcke, Seilscheibe, rotes Fähnchen – von weitem sichtbar) über dem Schacht mit Schachtkranz, **Haspel**, deren Trommel sich dreht und den Kübel hebt, solange Bergleute in der Nähe arbeiten (`SITE_ENV.mining`), zwei Erzkästen mit rostbraunen Brocken, Hunt auf kurzem Gleis, Halde (kegelförmig, mit Bohlenrampe), Grubenholz-Stapel, Fass. Der Stollenmund am Fels kommt weiterhin aus `smithy3d.ts`.
-- *Köhlerei*: kegelförmige Köhlerhütte aus Stangen mit Rasensoden und Rauchloch, zwei überdachte Holzmieten, Kohlesäcke (einer offen), Kohlkorb, Kohlrechen, Meilerleiter, Wasserfass, Kiste. Der Meiler selbst (Holzstoß → Erdkuppel mit Rauch → Glut) bleibt in `smithy3d.ts`; dort wurden Hütte und Holzstapel entfernt (jetzt Teil des Gebäudes).
-- *Rennofen*: gebauchter Lehmschachtofen auf Steinsockel, Abstichbogen, Blasebalg mit Düse, Schlackenhaufen, Luppe auf dem Stein, Körbe mit Kohle und Erz, Bretter-Windschutz. Beim Schmelzen (`transport3d.ts`): glühende Gicht und Abstichöffnung (additiv, flackernd), Punktlicht (bleibt immer in der Szene, nur Intensität 0 → kein Shader-Neuaufbau), Rauch (`Smoke`), Funken.
+**3D models** (`client/three/models/sites.ts`, kit-based, shared materials):
+- *Ore mine*: pit house (plank hut with door, lantern, “Mallet and Pick” sign, window), tall headframe (two A-frames, pulley, red pennant – visible from afar) over the shaft with its collar, **windlass** whose drum turns and raises the bucket while miners work nearby (`SITE_ENV.mining`), two ore bins with rust-brown lumps, a hunt cart on a short track, spoil heap (conical, with plank ramp), pit-prop stack, barrel. The adit mouth in the rock still comes from `smithy3d.ts`.
+- *Charcoal kiln*: conical charcoal burner's hut made of poles with turf and smoke hole, two roofed wood stacks, charcoal sacks (one open), charcoal basket, charcoal rake, stack ladder, water barrel, crate. The charcoal stack itself (woodpile → earth dome with smoke → glow) stays in `smithy3d.ts`; the hut and woodpile were removed there (now part of the building).
+- *Bloomery*: bulging clay shaft furnace on a stone base, tapping arch, bellows with nozzle, slag heap, bloom on the stone, baskets of charcoal and ore, plank windbreak. While smelting (`transport3d.ts`): glowing throat and tap hole (additive, flickering), point light (always stays in the scene, only the intensity goes to 0 → no shader rebuild), smoke (`Smoke`), sparks.
 
-**Finden**:
-- Schwebende **Ortsschilder** über den drei Orten ab Kameradistanz 15 („⛏ Erzgrube in Betrieb“, „♨ Kohlenmeiler schwelt“, „🔥 Rennofen glüht“); glühende Orte haben einen orangen Rand. Klick → Kamera fliegt hin, Panel öffnet sich.
-- **Minikarte**: runde Symbole (Schlägel & Eisen braun, Meilerkuppel schwarz mit Rauch beim Brennen, Flamme rot/gelb beim Schmelzen) und kleine Quadrate für Karren unterwegs (Ochsenkarren gelb, Schubkarren hell).
-- Übersicht, Kasten „Schmiede & Waren“: Knöpfe **„⛏ Zur Grube“, „♨ Zum Meiler“, „🔥 Zum Rennofen“** – schließen die Übersicht, zoomen auf Distanz ≤ 17 und wählen den Ort aus.
-- **Gebäudepanel** (`#bSite`, eingefügt nach `#bHouse`): Kopfzeile „Erzgrube mit Haspel · 1 bei der Arbeit“; Gerade (aus Phase/Arbeitern), Lager (Erz / Holzkohle / Eisen), Zahl der Arbeiter, Weg der Ware; Liste der Bergleute/Köhler/Schmiede mit Absicht und „hier/unterwegs“ (anklickbar). Die allgemeine Zeile „Gerade ist niemand drinnen“ wird für diese Orte ausgeblendet.
+**Finding them**:
+- Floating **site signs** above the three sites from camera distance 15 (“⛏ Ore mine at work”, “♨ Charcoal stack smoldering”, “🔥 Bloomery glowing”); glowing sites have an orange border. Click → camera flies there, panel opens.
+- **Minimap**: round symbols (mallet & pick brown, stack dome black with smoke while burning, flame red/yellow while smelting) and small squares for carts on the move (ox cart yellow, wheelbarrow light).
+- Overview, box “Smithy & Goods”: buttons **“⛏ To the Mine”, “♨ To the Stack”, “🔥 To the Bloomery”** – they close the overview, zoom to distance ≤ 17 and select the site.
+- **Building panel** (`#bSite`, inserted after `#bHouse`): header line “Ore mine with windlass · 1 at work”; current activity (from phase/workers), storage (ore / charcoal / iron), number of workers, route of the goods; list of the miners/charcoal burners/smiths with intent and “here/on the way” (clickable). The general line “Nobody is inside right now” is hidden for these sites.
 
-## 2. Karren
-Zwei Quellen:
-1. **Schubkarren aus dem Zustand der Leute** (keine Nachricht nötig): Wer *geht* (`activity=walking`, `moving`) und Erz, Holzkohle, Holz, Korn oder Mehl trägt, schiebt im Client eine Schubkarre mit sichtbarer Ladung (Erzbrocken, Kohlesäcke, Scheite, Garben mit Band, Mehlsäcke). Das Rad dreht sich mit dem Weg. `people.ts` blendet das getragene Teil dann aus (`HAND_CART`, 2 Zeilen). Höchstens 14 gleichzeitig (die nächsten zur Kamera).
-2. **Fahrten vom Server** (`{ type: "cart"; cart: CartTrip }`, additiv): `Transport` beobachtet echte Übergaben anhand der Zähler der anderen Module (Deltas) und schickt eine Fahrt mit Weg (A*, Straßen stark bevorzugt; nur Eckpunkte) und Dauer (Ochse 0,8, Schubkarre 1,15 Felder je Dorfminute). Höchstens 7 gleichzeitig, je Route eine. Der Client lässt Ochse, Karren (zwei Speichenräder, drehend) und Fuhrknecht den Weg entlangziehen; Handfahrten schiebt ein Knecht mit Schubkarre.
+## 2. Carts
+Two sources:
+1. **Wheelbarrows from the state of the people** (no message needed): Anyone who is *walking* (`activity=walking`, `moving`) and carrying ore, charcoal, wood, grain or flour pushes a wheelbarrow with a visible load in the client (ore lumps, charcoal sacks, logs, sheaves with a band, flour sacks). The wheel turns with the distance covered. `people.ts` then hides the carried item (`HAND_CART`, 2 lines). At most 14 at a time (the ones nearest the camera).
+2. **Trips from the server** (`{ type: "cart"; cart: CartTrip }`, additive): `Transport` observes real handovers by means of the counters of the other modules (deltas) and sends a trip with a path (A*, roads strongly preferred; corner points only) and duration (ox 0.8, wheelbarrow 1.15 tiles per village minute). At most 7 at a time, one per route. The client has ox, cart (two spoked wheels, turning) and carter follow the path; on hand trips a farmhand pushes a wheelbarrow.
 
-| Anlass (echter Vorgang) | Fahrt |
+| Occasion (real event) | Trip |
 |---|---|
-| je 3 Erz gehauen (`smithy.stats.ore`) | Ochsenkarren Erz: Grube → Rennofen |
-| Holzkohle gezogen (`stats.coal`, je ~12 Körbe) | Ochsenkarren Kohlesäcke: Köhlerei → Schmiede |
-| Eisen aus der Stadt gekauft (`importIron`) | Ochsenkarren Eisen: Dorfrand → Schmiede |
-| Überschuss an Händler verkauft (`sold:*`) | Ochsenkarren Werkzeug: Schmiede → Dorfrand |
-| Nägel für Hausarbeiten entnommen (`taken:naegel` ≥ 20) | Schubkarre Nägel: Schmiede → Baustelle (houses.ts) |
-| Werkzeug ausgegeben (Werkzeug springt auf neu) | Schubkarre Werkzeug: Schmiede → Haus der Person (am Vormittag) |
-| neue Hausarbeit (houses.ts-Job, nicht Anstrich/Blumen/Zeichen/Hof) | Ochsenkarren Bauholz: Holzfällerhütte → Haus |
-| Holzfäller arbeiten im Wald (8–17 Uhr) | Ochsenkarren Stämme: Waldrand → Holzfällerhütte |
-| Erntezeit (Spätsommer/Herbst), ≥ 2 Bauern auf dem Feld | Ochsenkarren Garben: Feld → Mühle |
-| jeden Werktagmorgen | Mehl: Mühle → Bäckerei (Herbst Ochsenkarren, sonst Schubkarre) |
-| alle 3 Tage bei Werkzeug ≥ 2 | Schubkarre Werkzeug: Schmiede → Markt |
+| every 3 ore mined (`smithy.stats.ore`) | Ox cart of ore: mine → bloomery |
+| Charcoal drawn (`stats.coal`, per ~12 baskets) | Ox cart of charcoal sacks: charcoal kiln → smithy |
+| Iron bought from town (`importIron`) | Ox cart of iron: village edge → smithy |
+| Surplus sold to traders (`sold:*`) | Ox cart of tools: smithy → village edge |
+| Nails taken for house work (`taken:naegel` ≥ 20) | Wheelbarrow of nails: smithy → building site (houses.ts) |
+| Tools issued (tools jump to new) | Wheelbarrow of tools: smithy → the person's house (in the morning) |
+| new house work (houses.ts job, not paint/flowers/sign/yard) | Ox cart of timber: woodcutter's hut → house |
+| Woodcutters work in the forest (8–17 h) | Ox cart of logs: forest edge → woodcutter's hut |
+| Harvest time (late summer/autumn), ≥ 2 farmers in the field | Ox cart of sheaves: field → mill |
+| every weekday morning | Flour: mill → bakery (ox cart in autumn, otherwise wheelbarrow) |
+| every 3 days when tools ≥ 2 | Wheelbarrow of tools: smithy → market |
 
-Nur tagsüber (6:30–19 Uhr). `transport.ts` nutzt einen eigenen Zufallsgenerator (verändert die Simulation nicht).
-Client: alles instanziert (Rahmen, Rad, 8 Ladungsarten, Wagen, Räder, Ochse, Fuhrknecht → 14 Draw-Calls), eigene Dorfuhr zwischen den Ticks (Tempo, Pause), Karren, die vor dem Verbinden losgefahren sind, sieht ein neuer Client nicht.
+Daytime only (6:30–19 h). `transport.ts` uses its own random generator (does not change the simulation).
+Client: everything instanced (frame, wheel, 8 load types, wagon, wheels, ox, carter → 14 draw calls), its own village clock between ticks (speed, pause); a new client does not see carts that set out before it connected.
 
-## 3. Herzchen (`server/naehe.ts`)
-Abstrakt und jugendfrei: **Nur verheiratete Paare** (gegenseitig `spouse`), **beide mindestens 18**, beide lebend und **beide zu Hause** (`inside === homeId`), zwischen 21 und 1 Uhr (alle 30 Minuten geprüft). Nicht in Trauer, bei Seuche, verletzt oder sehr hungrig; Zuneigung ≥ 0,15, Stimmung ≥ −0,25.
-Chance je Nacht = 0,16 × Zuneigung^1,3 (0,15…0,75 → 0…1) × Alter (bis 35: 1, bis 50 fallend auf ~0,5, danach bis 0,12) × Stimmung (0,3…1,2) × Müdigkeit (0,5 bei Erschöpfung); mindestens 2 Nächte Abstand.
-Wirkung: Stimmung +0,06, Zuneigung +0,012 beidseitig, Geselligkeit gestillt, leises „love“ (0,3) – im Hausabzeichen sieht man rosa Gesichter. **Kein Chronik-Eintrag, keine Erinnerung, kein Text** (geprüft: 0 neue Chronikeinträge mit Bezug).
-Geburten: `birthMult(f)` im täglichen Geburtswurf: ×1,35 bis 4 Tage nach einem Moment, sonst ×0,85 (im Mittel etwa gleich). Ohne Speicherung (nach Neustart ×0,85 bis zum nächsten Moment).
-Client: Nachricht `{ type: "heart"; building }` → drei rosa Herz-Sprites steigen über dem Dach auf, pulsieren leicht, verblassen (≈ 5 s); Größe wächst mit der Kameradistanz.
+## 3. Hearts (`server/naehe.ts`)
+Abstract and family-friendly: **Married couples only** (mutual `spouse`), **both at least 18**, both alive and **both at home** (`inside === homeId`), between 21 and 1 h (checked every 30 minutes). Not in mourning, during a plague, injured or very hungry; affection ≥ 0.15, mood ≥ −0.25.
+Chance per night = 0.16 × affection^1.3 (0.15…0.75 → 0…1) × age (up to 35: 1, up to 50 falling to ~0.5, then down to 0.12) × mood (0.3…1.2) × fatigue (0.5 when exhausted); at least 2 nights apart.
+Effect: mood +0.06, affection +0.012 on both sides, sociability satisfied, soft “love” (0.3) – the house badge shows pink faces. **No chronicle entry, no memory, no text** (checked: 0 new chronicle entries with a connection).
+Births: `birthMult(f)` in the daily birth roll: ×1.35 up to 4 days after a moment, otherwise ×0.85 (about equal on average). Not saved (after a restart ×0.85 until the next moment).
+Client: message `{ type: "heart"; building }` → three pink heart sprites rise above the roof, pulse slightly, fade (≈ 5 s); size grows with camera distance.
 
-## Haken in gemeinsamen Dateien (alle `[Transport]`)
-- `server/sim.ts`: 2 Importe, 2 Felder (`transport`, `naehe`), 1 Zeile in `step()`, `birthMult` im Geburtswurf.
-- `shared/protocol.ts`: `BuildingKind` + `mine|kiln|smelter`, `SmithyView.smelting?`, Nachrichten `cart` und `heart`, `CartTrip`.
-- `server/smithy.ts`: Schmelzen am Rennofen (falls vorhanden), `smelting` in `view()`.
-- `client/ui3d.ts`: Import, `KIND`/`KIND_ICON`-Einträge, `updateSitePanel(b)` im Gebäudepanel, `drawSiteMarks()` in der Minikarte.
-- `client/main3d.ts`: Import, `TransportFx`, Klick/Knopf-Navigation, `case "cart"/"heart"`, `transportFx.update(...)` vor `world.frame`, `__city.transportFx`.
-- `client/three/buildings.ts`: `isSiteKind → buildSite`. `client/three/people.ts`: `HAND_CART` (Import + 2 Zeilen). `client/three/smithy3d.ts`: Hütte/Holzstapel entfernt. `client/smithy.ts`: `siteButtons()`. `client/style3d.css`: Block `[Transport]` am Ende.
+## Hooks in shared files (all `[Transport]`)
+- `server/sim.ts`: 2 imports, 2 fields (`transport`, `naehe`), 1 line in `step()`, `birthMult` in the birth roll.
+- `shared/protocol.ts`: `BuildingKind` + `mine|kiln|smelter`, `SmithyView.smelting?`, messages `cart` and `heart`, `CartTrip`.
+- `server/smithy.ts`: smelting at the bloomery (if present), `smelting` in `view()`.
+- `client/ui3d.ts`: import, `KIND`/`KIND_ICON` entries, `updateSitePanel(b)` in the building panel, `drawSiteMarks()` in the minimap.
+- `client/main3d.ts`: import, `TransportFx`, click/button navigation, `case "cart"/"heart"`, `transportFx.update(...)` before `world.frame`, `__city.transportFx`.
+- `client/three/buildings.ts`: `isSiteKind → buildSite`. `client/three/people.ts`: `HAND_CART` (import + 2 lines). `client/three/smithy3d.ts`: hut/woodpile removed. `client/smithy.ts`: `siteButtons()`. `client/style3d.css`: `[Transport]` block at the end.
 
 ## Test
-**Offline** (KI aus, 120 Tage ab Live-Stand Jahr 6 Tag 205, 92 Einwohner, 3 Seeds; `scratchpad/transport/offline.ts`):
+**Offline** (AI off, 120 days from the live state of year 6 day 205, 92 inhabitants, 3 seeds; `scratchpad/transport/offline.ts`):
 
 | | Seed 1 | Seed 2 | Seed 3 |
 |---|---|---|---|
-| Herzchen gesamt / je Nacht | 144 / 1,20 | 133 / 1,11 | 138 / 1,15 |
-| Häuser mit Herzchen / max. je Haus | 19 / 15 | 18 / 16 | 19 / 13 |
-| Uhrzeit (21 / 22 / 23 / 0 Uhr) | 4 / 33 / 55 / 52 | 6 / 35 / 46 / 46 | 9 / 36 / 56 / 37 |
-| Karren gesamt / je Tag | 621 / 5,2 | 640 / 5,3 | 619 / 5,2 |
-| Stämme / Garben / Mehl / Werkzeug / Nägel / Erz / Kohle | 308 / 148 / 104 / 42 / 10 / 7 / 2 | 315 / 156 / 104 / 42 / 11 / 7 / 5 | 313 / 143 / 104 / 42 / 7 / 7 / 3 |
-| verworfen (Deckel/Route belegt) | 47 | 71 | 65 |
-| Geburten (mit / ohne birthMult) | 1 / 1 | 1 / 1 | 3 / 3 |
-| verdächtige Chronik-Einträge | 0 (Treffer des Suchmusters stammen aus seelen.ts/drama.ts) | 0 | 0 |
+| Hearts total / per night | 144 / 1.20 | 133 / 1.11 | 138 / 1.15 |
+| Houses with hearts / max. per house | 19 / 15 | 18 / 16 | 19 / 13 |
+| Time of day (21 / 22 / 23 / 0 h) | 4 / 33 / 55 / 52 | 6 / 35 / 46 / 46 | 9 / 36 / 56 / 37 |
+| Carts total / per day | 621 / 5.2 | 640 / 5.3 | 619 / 5.2 |
+| Logs / sheaves / flour / tools / nails / ore / charcoal | 308 / 148 / 104 / 42 / 10 / 7 / 2 | 315 / 156 / 104 / 42 / 11 / 7 / 5 | 313 / 143 / 104 / 42 / 7 / 7 / 3 |
+| discarded (cap/route occupied) | 47 | 71 | 65 |
+| Births (with / without birthMult) | 1 / 1 | 1 / 1 | 3 / 3 |
+| suspicious chronicle entries | 0 (hits of the search pattern come from seelen.ts/drama.ts) | 0 | 0 |
 
-Dazu kommen die Schubkarren aus dem Tragezustand (Bauern mit Korn zur Mühle, Müller mit Mehl, Holzfäller, Bergleute mit Erz, Köhler mit Kohle) – je nach Tageszeit 0–4 gleichzeitig.
-Erz- und Kohlefahrten sind selten, weil die Kette im Live-Stand gesättigt ist (Erz 30 = Lager voll, Eisen 12 = Höchstbestand); sie folgen den echten Mengen.
-Vergleich ohne Transport/Nähe (Seed 1): gleicher Werkzeugschnitt (0,89 → 0,64 in 120 Tagen, auch ohne dieses Modul – liegt an der Ausgaberegel der Schmiede), gleiche Bevölkerung.
+On top of that come the wheelbarrows from the carrying state (farmers with grain to the mill, millers with flour, woodcutters, miners with ore, charcoal burners with charcoal) – 0–4 at a time depending on the time of day.
+Ore and charcoal trips are rare because the chain is saturated in the live state (ore 30 = storage full, iron 12 = maximum stock); they follow the real quantities.
+Comparison without Transport/Naehe (seed 1): same tool average (0.89 → 0.64 in 120 days, also without this module – due to the smithy's issuing rule), same population.
 
-**Live-Kopie** auf Port **8447** (8445 war von einem fremden Prozess `lineup-server.ts` belegt): KI aus für Screenshots, dann etwa 2 Minuten mit Jeff + LLM (87 Jeff-Entscheidungen, 7 Karren, keine Fehler aus den neuen Modulen; LLM-Timeouts vom geteilten vLLM).
-Screenshots in `/tmp/claude-1001/s/436387090875/scratchpad/transport/`: `mine3.png` (Grube), `kiln1.png`/`panel_kiln.png` (Köhlerei + Panel), `ofen1.png`, `ofen_glow.png` (Rennofen, glühend erzwungen), `far1.png` (Ortsschilder von weitem), `goto_mine.png` (Knopf „Zur Grube“ → Kamera + Panel), `dash.png` (Knöpfe), `hand3.png` (Schubkarre mit Garben), `demo1.png`/`demo2.png` (Ochsenkarren, eingespielte Testfahrten), `heart1.png` (Herzchen, eingespielt), `heart_live.png` (echtes Herzchen um Mitternacht, Live-Kopie), `minimap_zoom.png` (Minikarten-Symbole).
+**Live copy** on port **8447** (8445 was occupied by a foreign process `lineup-server.ts`): AI off for screenshots, then about 2 minutes with Jeff + LLM (87 Jeff decisions, 7 carts, no errors from the new modules; LLM timeouts from the shared vLLM).
+Screenshots in `/tmp/claude-1001/s/436387090875/scratchpad/transport/`: `mine3.png` (mine), `kiln1.png`/`panel_kiln.png` (charcoal kiln + panel), `ofen1.png`, `ofen_glow.png` (bloomery, glow forced), `far1.png` (site signs from afar), `goto_mine.png` (button “To the Mine” → camera + panel), `dash.png` (buttons), `hand3.png` (wheelbarrow with sheaves), `demo1.png`/`demo2.png` (ox carts, injected test trips), `heart1.png` (hearts, injected), `heart_live.png` (real heart at midnight, live copy), `minimap_zoom.png` (minimap symbols).
 
-## Bekannte Lücken
-- Der Fuhrknecht/Schubkarren-Knecht der Server-Fahrten ist eine anonyme Figur, kein Dorfbewohner.
-- Karren fahren durch andere Karren und Leute hindurch; an Kreuzungen wird nur weich gedreht.
-- Ein neu verbundener Client sieht laufende Fahrten nicht (nur neue).
-- Erz/Kohle-Fahrten sind bei voller Kette selten (folgen der echten Produktion).
-- `naehe.ts` speichert den letzten Moment nicht (nur Abstand und Geburtsbonus betroffen).
-- Das Grubenhaus sitzt im engen Felsenkessel bei (9,44); die Bäume südlich davon verdecken es von sehr flachen Blickwinkeln teilweise.
+## Known gaps
+- The carter/wheelbarrow farmhand of the server trips is an anonymous figure, not a villager.
+- Carts drive through other carts and people; at junctions they only turn softly.
+- A newly connected client does not see trips already under way (only new ones).
+- Ore/charcoal trips are rare when the chain is full (they follow real production).
+- `naehe.ts` does not save the last moment (only the spacing and the birth bonus are affected).
+- The pit house sits in the narrow rocky basin at (9,44); the trees south of it partly hide it from very shallow viewing angles.

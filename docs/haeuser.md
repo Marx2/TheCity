@@ -1,68 +1,68 @@
-# Häuser: individuelle Häuser & Renovierungen durch die Bewohner
+# Houses: individual houses & renovations by the residents
 
-Module: `server/houses.ts` (Klasse `Houses`, `sim.houses`), `client/three/models/house.ts` (3D-Haus), `client/houses.ts` (Panel „Hausgeschichte“).
+Modules: `server/houses.ts` (class `Houses`, `sim.houses`), `client/three/models/house.ts` (3D house), `client/houses.ts` (panel “House History”).
 
-## Individuelle Häuser (Client)
-Jedes Wohnhaus wird deterministisch aus `b.id + b.name` (Seed) und der Wohlstandsklasse `look.tier` (0 arm … 3 wohlhabend) gebaut:
-- **Dachform**: Satteldach, Walmdach, Krüppelwalm, Schleppdach (mit Anbau hinten), gewichtet nach Wohlstand (arm: Sattel/Schlepp, reich: Walm/Krüppelwalm). Dächer sind ein eigener, geschlossener Dachkörper (wenige Dreiecke) mit Schnee-Variante.
-- **Material**: Stroh/Reet (tier 0), Ziegel in 6 Rot-/Brauntönen, Schiefer (oft bei tier 3). Ein Ziegeldach-Umbau ersetzt das Stroh.
-- **Wände**: Fachwerk-Muster „Mann“, Andreaskreuz, dicht gestellte Ständer, oder Putz (Lehm, Kalk, farbiger Putz); Steinerdgeschoss bei Wohlhabenden; dunkelrotes/blaues Fachwerk bei Reichen.
-- 1–2 Stockwerke (teils mit Vorkragung), Gauben (tier ≥ 1), Schornsteinposition (links/rechts/Mitte/zwei), Fensterzahl je Seite, Türfarbe, Läden (Farbe wechselt mit jedem Anstrich).
-- **Anbauten** (aus `look.annex`): Schuppen und Stall mit Pultdach, gemauerter Anbau mit eigenem Satteldach (an den Seiten), Holzstoß an der Rückwand, Backofen im Hof (mit Rauch).
-- **Hof**: Zaun (Staketen, Flechtzaun, Steinmäuerchen), Bank, Fass, Gemüsegarten, Blumenbeet, Obstbaum, eigener Brunnen; die Teile liegen auf der Geländehöhe.
-- **Zustand** `look.condition` 0..1: Putz, Fachwerk, Läden und Dach werden grauer/dunkler, ab ~0,6 Moos auf dem Dach, unter 0,42 hängt ein Fensterladen schief, unter 0,38 fehlen Ziegel.
-- **Schmuck**: Zunftzeichen am Ausleger (Hufeisen, Brezel, Wirtshausschild, Kräuterbund, Spindel, Geweih, Mühlrad, Waage, gekreuzte Äxte, Buch), Trauerflor (schwarze Bänder über der Tür, Flor über den Fenstern), Hochzeits-/Taufkranz, Girlanden mit Wimpeln, Leiter und Eimer während Bauarbeiten (`look.work`).
+## Individual houses (client)
+Every dwelling is built deterministically from `b.id + b.name` (seed) and the wealth class `look.tier` (0 poor … 3 wealthy):
+- **Roof shape**: gable roof, hip roof, half-hip roof, lean-to roof (with an extension at the back), weighted by wealth (poor: gable/lean-to, rich: hip/half-hip). Roofs are a separate, closed roof body (few triangles) with a snow variant.
+- **Material**: straw/thatch (tier 0), brick in 6 red/brown shades, slate (often at tier 3). A brick roof conversion replaces the straw.
+- **Walls**: half-timbered patterns “man”, St. Andrew's cross, closely set studs, or plaster (clay, lime, colored plaster); stone ground floor for the wealthy; dark red/blue timber framing for the rich.
+- 1–2 stories (some with jettying), dormers (tier ≥ 1), chimney position (left/right/middle/two), number of windows per side, door color, shutters (color changes with every coat of paint).
+- **Extensions** (from `look.annex`): shed and stable with a lean-to roof, masonry extension with its own gable roof (on the sides), woodpile at the back wall, bake oven in the yard (with smoke).
+- **Yard**: fence (pickets, wattle fence, low stone wall), bench, barrel, vegetable garden, flower bed, fruit tree, own well; the parts lie at ground height.
+- **Condition** `look.condition` 0..1: plaster, timber framing, shutters and roof become grayer/darker, from ~0.6 moss on the roof, below 0.42 a shutter hangs crooked, below 0.38 tiles are missing.
+- **Decoration**: guild sign on the bracket (horseshoe, pretzel, tavern sign, herb bundle, spindle, antlers, mill wheel, scales, crossed axes, book), mourning crape (black ribbons over the door, crape over the windows), wedding/christening wreath, garlands with pennants, ladder and bucket during construction work (`look.work`).
 
-**Dreiecke** (Geometrie aller Gebäude, gemessen mit `scratchpad/haeuser/tris.ts`, ohne Schnee):
-| | Häuser gesamt | Ø je Haus | Meshes Häuser |
+**Triangles** (geometry of all buildings, measured with `scratchpad/haeuser/tris.ts`, without snow):
+| | Houses total | Avg. per house | Meshes houses |
 |---|---|---|---|
-| vorher (alte Häuser, 22) | 150 780 | 6 854 | 242 |
-| neu, Live-Stand ohne Änderungen (22) | 106 372 | 4 835 | 252 |
-| neu, nach 120 Tagen Renovierungen (23) | 122 300 | 5 317 | 270 |
-| neu, Extremfall (jedes Haus mit allem) | 207 174 | 9 008 | 322 |
-Alle Teile laufen über das bestehende `Kit` (je Material ein Mesh, gemeinsame Materialien, keine neuen Materialien).
+| before (old houses, 22) | 150 780 | 6 854 | 242 |
+| new, live state without changes (22) | 106 372 | 4 835 | 252 |
+| new, after 120 days of renovations (23) | 122 300 | 5 317 | 270 |
+| new, extreme case (every house with everything) | 207 174 | 9 008 | 322 |
+All parts go through the existing `Kit` (one mesh per material, shared materials, no new materials).
 
-## Renovierungen (Server, `server/houses.ts`)
-- Jedes Haus bekommt beim Laden einen `look` (alte Spielstände: Wohlstand aus dem Haushaltsvermögen, Baujahr für `bL*`-Häuser aus dem Richtfest-Eintrag der Chronik, Anfangszustand 0,3–1).
-- **Verfall** täglich 0,0011 (≈ 0,4/Jahr), ×1,5 arm (<60 Taler), ×1,4 nur Alte, ×1,3 bedrückt, ×2,2 leer, ×1,4 Winter, ×2 Unwetter, Stein ×0,8, Stroh ×1,15. Bei 0,5 und 0,3 Chronik („Moos …“, „verfällt zusehends“).
-- **Entscheidung** alle 20–34 Tage je Haushalt (der wohlhabendste Erwachsene): Jeff über `AIBrain.chooseLater` (eigenes `lifeBudget`, nur bis Tempo 60), sonst Regel. Optionen je nach Lage und Geld (Rücklage 25 Taler): Ausbessern (6–36 T), Anstrich (12), Blumenkästen (5), Zunftzeichen (15 + 1 Eisen), Holzstoß (6) → Schuppen (40) → Backofen (35) → Stall (65) → Anbau (110), zweites Stockwerk (170), Ziegeldach statt Stroh (80), Hof (Garten/Obstbaum/Beet/Bank 4, Brunnen 45), oder nichts. Regel: „nichts“ Gewicht 3 (×2 bedrückt, ×1,6 nur Alte); unter Zustand 0,5 erst ausbessern.
-- **Bauarbeiten** dauern 1–5 Tage; am Spätnachmittag (15–18:30 Uhr) wird ein freier Erwachsener des Haushalts sichtbar zum Haus geschickt („streicht die Fensterläden“, „zimmert am neuen Stockwerk“ …).
-- **Geld/Material**: Der Haushalt zahlt; 35 % gehen an einen Holzfäller, ein Teil an den Schmied. Nägel/Eisen kommen aus `sim.smithy.take("naegel"|"eisen", n)` (Ausbesserung 30, Schuppen 40, Stall 60, Anbau 90, Stockwerk 120, Ziegeldach 60 Nägel), sonst kosten sie 0,1 Taler je Nagel zusätzlich.
-- **Schmuck auf Zeit**: Trauerflor 21–35 Tage nach einem Todesfall im Haushalt, Hochzeitskranz 10 Tage, Taufkranz 12 Tage, Girlanden 3 Tage an Festen (erkannt am Chronikeintrag eines Festes, Wahrscheinlichkeit nach Stimmung und Wohlstand).
-- **Nachbarn** (bis 3 Häuser im Umkreis von 8 Feldern) reagieren auf Nennenswertes: Neid (ärmer, stur, wenig Gewissen → Ärger, Beziehung −, `life.envy` +, gelegentlich Chronik „tuschelt über das herausgeputzte Haus“) oder Bewunderung (Freude, Beziehung +; die Hälfte will nachziehen → nächste Entscheidung früher und mit Druck).
-- **Chronik** nur über `story()`: Kategorien `haus:` (nur Nennenswertes, höchstens alle 4 Tage), `trauerflor:`, `hauskranz:`, `verfall:`, `hausneid:`, `girlanden`. Alles landet im Logbuch des Hauses (`look.log`, letzte 8). Der Dorfbote greift die Einträge wie alle Chronikeinträge auf (keine Sonderbehandlung).
+## Renovations (server, `server/houses.ts`)
+- On loading, every house gets a `look` (old saves: wealth from the household's fortune, year of construction for `bL*` houses from the topping-out entry in the chronicle, initial condition 0.3–1).
+- **Decay** daily 0.0011 (≈ 0.4/year), ×1.5 poor (<60 coins), ×1.4 only elderly, ×1.3 depressed, ×2.2 empty, ×1.4 winter, ×2 storm, stone ×0.8, straw ×1.15. At 0.5 and 0.3 chronicle (“moss …”, “visibly falling into disrepair”).
+- **Decision** every 20–34 days per household (the wealthiest adult): Jeff via `AIBrain.chooseLater` (own `lifeBudget`, only up to speed 60), otherwise a rule. Options depending on situation and money (reserve 25 coins): repair (6–36 d), paint (12), flower boxes (5), guild sign (15 + 1 iron), woodpile (6) → shed (40) → bake oven (35) → stable (65) → extension (110), second story (170), brick roof instead of straw (80), yard (garden/fruit tree/flower bed/bench 4, well 45), or nothing. Rule: “nothing” weight 3 (×2 depressed, ×1.6 only elderly); below condition 0.5, repair first.
+- **Construction work** takes 1–5 days; in the late afternoon (15–18:30 h) a free adult of the household is visibly sent to the house (“paints the shutters”, “hammers away at the new story” …).
+- **Money/material**: The household pays; 35 % goes to a woodcutter, part to the smith. Nails/iron come from `sim.smithy.take("naegel"|"eisen", n)` (repair 30, shed 40, stable 60, extension 90, story 120, brick roof 60 nails), otherwise they cost 0.1 coins per nail extra.
+- **Temporary decoration**: mourning crape 21–35 days after a death in the household, wedding wreath 10 days, christening wreath 12 days, garlands 3 days at festivals (detected by the chronicle entry of a festival, probability by mood and wealth).
+- **Neighbors** (up to 3 houses within a radius of 8 tiles) react to anything notable: envy (poorer, stubborn, little conscience → annoyance, relationship −, `life.envy` +, occasionally chronicle “whispers about the spruced-up house”) or admiration (joy, relationship +; half want to follow suit → next decision earlier and with pressure).
+- **Chronicle** only via `story()`: categories `haus:` (only notable things, at most every 4 days), `trauerflor:`, `hauskranz:`, `verfall:`, `hausneid:`, `girlanden`. Everything lands in the house's log (`look.log`, last 8). The village messenger picks up the entries like all chronicle entries (no special treatment).
 
-### Tuning (offline, 120 Tage ab Live-Stand, ohne KI, 2 Seeds)
+### Tuning (offline, 120 days from live state, without AI, 2 seeds)
 | | Seed 1 | Seed 2 |
 |---|---|---|
-| Entscheidungen / davon „nichts“ | 113 / 59 | 118 / 68 |
-| fertige Arbeiten | 53 (Ausbessern 11, Anbau 13, Anstrich 8, Hof 7, Zeichen 6, Blumen 5, Dach 2, Stockwerk 1) | 48 |
-| ausgegeben | 1 036 Taler | 1 101 Taler |
-| Ø Zustand Start → Ende | 0,72 → 0,83 | 0,72 → 0,80 |
-| Neid / Bewunderung (vor letzter Abschwächung) | 44 / 38 | 37 / 39 |
-| `houseLook`-Nachrichten | 292 | 311 |
-Danach wurde Neid abgeschwächt (Basis 0,25 statt 0,35) und die Chronik auf Nennenswertes mit 4 Tagen Abstand begrenzt.
+| Decisions / of which “nothing” | 113 / 59 | 118 / 68 |
+| completed jobs | 53 (repair 11, extension 13, paint 8, yard 7, sign 6, flowers 5, roof 2, story 1) | 48 |
+| spent | 1 036 coins | 1 101 coins |
+| Avg. condition start → end | 0.72 → 0.83 | 0.72 → 0.80 |
+| Envy / admiration (before the last toning down) | 44 / 38 | 37 / 39 |
+| `houseLook` messages | 292 | 311 |
+Afterwards envy was toned down (base 0.25 instead of 0.35) and the chronicle limited to notable things with 4 days' spacing.
 
-## Protokoll & Live-Aktualisierung
-- `Building.look?: HouseLook` (additiv; wird mit den Gebäuden gespeichert und im `init` verschickt).
-- Neue Nachricht `{ type: "houseLook"; id; look }`: Der Client ersetzt nur dieses eine Hausmodell (`World3D.rebuildBuilding`) und aktualisiert das Panel. Kein neues `init`.
-- `SaveState.houses?` (Entscheidungstermine, laufende Arbeiten, Zähler). Alte Spielstände laden ohne beides.
+## Protocol & live update
+- `Building.look?: HouseLook` (additive; saved with the buildings and sent in `init`).
+- New message `{ type: "houseLook"; id; look }`: The client replaces only this one house model (`World3D.rebuildBuilding`) and updates the panel. No new `init`.
+- `SaveState.houses?` (decision dates, ongoing jobs, counters). Old saves load without either.
 
-## Hook-Zeilen in gemeinsamen Dateien (alle mit `[Häuser]` markiert)
-- `server/sim.ts`: Import; `SaveState.houses?`; Feld `houses`; `houses.onMarry` in `marry`; `houses.step()` in `step`; `houses.daily()` in `daily`; `houses.onBirth` in `birth`; `houses.onDeath` in `die`; `houses.save()`/`houses.load()`.
-- `shared/protocol.ts`: `Building.look?`, `HouseLook`, Nachricht `houseLook`.
-- `client/three/buildings.ts`: Häuser über `buildHouse` (mit Geländehöhe `gy`), Rest unverändert über `buildKind`.
-- `client/three/scene.ts`: Methode `rebuildBuilding(b)`.
+## Hook lines in shared files (all marked `[Houses]`)
+- `server/sim.ts`: import; `SaveState.houses?`; field `houses`; `houses.onMarry` in `marry`; `houses.step()` in `step`; `houses.daily()` in `daily`; `houses.onBirth` in `birth`; `houses.onDeath` in `die`; `houses.save()`/`houses.load()`.
+- `shared/protocol.ts`: `Building.look?`, `HouseLook`, message `houseLook`.
+- `client/three/buildings.ts`: houses via `buildHouse` (with ground height `gy`), the rest unchanged via `buildKind`.
+- `client/three/scene.ts`: method `rebuildBuilding(b)`.
 - `client/main3d.ts`: `case "houseLook"`.
-- `client/ui3d.ts`: Import `houseHtml`, eine Zeile in `updateBuildingPanel`; `client/index3d.html`: `<div id="bHouse">`; `client/style3d.css`: Block `#bHouse`.
+- `client/ui3d.ts`: import `houseHtml`, one line in `updateBuildingPanel`; `client/index3d.html`: `<div id="bHouse">`; `client/style3d.css`: block `#bHouse`.
 
-## Schnittstelle zur Schmiede
-Abgestimmt mit `docs/schmiede.md`: `sim.smithy.take("naegel", n)` / `take("eisen", 1)` (Eisen nur, wenn `have("eisen") >= 4`). Alles defensiv mit `?.` und try/catch; fehlt die Schmiede, wird in Talern bezahlt.
+## Interface to the smithy
+Coordinated with `docs/schmiede.md`: `sim.smithy.take("naegel", n)` / `take("eisen", 1)` (iron only if `have("eisen") >= 4`). All defensive with `?.` and try/catch; if the smithy is missing, payment is in coins.
 
-## Bekannte Lücken
-- Brennt ein Haus, während es neu gebaut wird, hält `drama3d` noch Verweise auf die alten Meshes (harmlos; während Brand/Ruine schickt `houses.ts` keine Änderungen).
-- Hängende Zunftzeichen stehen quer zur Wand und sind von vorn nur als Kante zu sehen (wie echte Ausleger), von schräg gut.
-- Anbauten können auf einer Seite um bis zu 0,4 Felder über das Grundstück ragen (zwischen Häusern liegt immer mindestens 1 Feld).
-- Die Wohlstandsklasse (tier) wird nur beim ersten Laden festgelegt; Reichtum ändert den Grundstil später nicht, nur Umbauten.
-- Trauer-Chronikeintrag kann am Todestag am Tageslimit von `story()` scheitern (Flor erscheint trotzdem).
-- Mit Jeff getestet: Live-Kopie auf Port 8441 (KI an, ohne Fehler) und ein Direkttest (22 fällige Haushalte auf einmal): 6 Jeff-Fragen, alle beantwortet (Ø 244 ms), 4× Arbeit, 2× „nichts“; der Rest fiel wegen des `lifeBudget` (Burst 6) auf die Regel zurück. Im Normalbetrieb sind die Termine über 20–34 Tage verteilt.
+## Known gaps
+- If a house burns while it is being rebuilt, `drama3d` still holds references to the old meshes (harmless; during fire/ruin `houses.ts` sends no changes).
+- Hanging guild signs stand at right angles to the wall and are only seen as an edge from the front (like real brackets), but look good from an angle.
+- Extensions can protrude up to 0.4 tiles beyond the plot on one side (there is always at least 1 tile between houses).
+- The wealth class (tier) is only fixed on first loading; wealth does not change the basic style later, only conversions.
+- The mourning chronicle entry may fail on the day of death because of `story()`'s daily limit (the crape appears anyway).
+- Tested with Jeff: live copy on port 8441 (AI on, no errors) and a direct test (22 households due at once): 6 Jeff questions, all answered (avg. 244 ms), 4× work, 2× “nothing”; the rest fell back to the rule because of the `lifeBudget` (burst 6). In normal operation the dates are spread over 20–34 days.

@@ -1,7 +1,7 @@
-// [Wirtschaft] 3D models of the workshops the Dorfrat can build (server/economy.ts registers them as buildings, 2×2):
-//   brickworks — Ziegelei: open drying shed with rows of green bricks, round brick kiln with chimney, stacks of fired bricks, clay pit
-//   limekiln   — Kalkbrennerei: stone shaft kiln built into a slope, lime pile, stone heap, small hut
-//   glassworks — Glashütte: low workshop with a domed glass furnace and glowing port, wood stack, sand heap
+// [Economy] 3D models of the workshops the village council can build (server/economy.ts registers them as buildings, 2×2):
+//   brickworks — brickworks: open drying shed with rows of green bricks, round brick kiln with chimney, stacks of fired bricks, clay pit
+//   limekiln   — lime kiln: stone shaft kiln built into a slope, lime pile, stone heap, small hut
+//   glassworks — glassworks: low workshop with a domed glass furnace and glowing port, wood stack, sand heap
 // Local frame as in kinds.ts: origin = footprint centre on the ground, front (+Z) faces the door, footprint W × D.
 import * as THREE from "three";
 import type { BuildingKind } from "../../../shared/protocol.ts";
@@ -24,15 +24,15 @@ function brickStack(c: BCtx, x: number, z: number, rows: number, cols: number, l
   }
 }
 
-// ---------------------------------------------------------------- Ziegelei
+// ---------------------------------------------------------------- brickworks
 function brickworks(c: BCtx, W: number, D: number) {
   const { kit, snow } = c;
-  // drying shed (Trockenschuppen): roof on posts over the back half, green bricks in rows beneath
+  // drying shed: roof on posts over the back half, green bricks in rows beneath
   const sw = W * 0.9, sd = D * 0.42, sz = -D / 2 + sd / 2 + 0.05, h = 0.5;
   for (const sx of [-1, 0, 1]) for (const zz of [-1, 1]) kit.add("timber", box(0.05, h, 0.05), { pos: [sx * sw / 2 * 0.95, h / 2, sz + zz * sd / 2], color: 0x5a3c26 });
   gableRoof(kit, snow, { key: "thatch", color: 0xb89a5a, length: sw + 0.1, span: sd + 0.1, eaveY: h, pitch: 0.7, cx: 0, cz: sz, gableKey: "wood", gableColor: 0x7a5232, gableTimber: null, overhang: 0.1, thick: 0.05 });
   for (let r = 0; r < 3; r++) brickStack(c, -sw / 2 + 0.3 + r * 0.42, sz, 2, 3, 2, 0x9a7a5a); // unfired (grey-brown)
-  // round kiln (Feldbrandofen) at the front left with a short chimney
+  // round kiln (field kiln) at the front left with a short chimney
   const kx = -W / 2 + 0.42, kz = D / 2 - 0.42;
   kit.add("brick", lathe([[0.34, 0], [0.33, 0.3], [0.27, 0.48], [0.14, 0.58], [0, 0.6]], 16), { pos: [kx, 0, kz], color: 0xa4553a });
   kit.add("paint", box(0.16, 0.16, 0.02), { pos: [kx, 0.1, kz + 0.33], color: 0x1a0f0a });
@@ -49,10 +49,10 @@ function brickworks(c: BCtx, W: number, D: number) {
   lantern(kit, F.front, 0, 0.42);
 }
 
-// ---------------------------------------------------------------- Kalkbrennerei
+// ---------------------------------------------------------------- lime kiln
 function limekiln(c: BCtx, W: number, D: number) {
   const { kit, snow } = c;
-  // stone shaft kiln (Schachtofen): square tower, tapering, with an arched draw hole at the front
+  // stone shaft kiln (shaft kiln): square tower, tapering, with an arched draw hole at the front
   const kx = 0.1, kz = -0.15;
   kit.add("stone", box(0.85, 0.7, 0.85, 0.04), { pos: [kx, 0.35, kz], color: 0x9a948a });
   kit.add("stone", box(0.68, 0.35, 0.68, 0.03), { pos: [kx, 0.87, kz], color: 0x8f897e });
@@ -74,7 +74,7 @@ function limekiln(c: BCtx, W: number, D: number) {
   for (let i = 0; i < 3; i++) kit.add("cloth", sphere(0.08, 8, 6), { pos: [0.55 - i * 0.17, 0.08, D / 2 - 0.05], scale: [0.9, 1.15, 0.85], color: 0xe6e0d0 });
 }
 
-// ---------------------------------------------------------------- Glashütte
+// ---------------------------------------------------------------- glassworks
 function glassworks(c: BCtx, W: number, D: number) {
   const { kit, snow } = c;
   // the hut: low timber walls, steep roof with a smoke hole, wide door
@@ -86,7 +86,7 @@ function glassworks(c: BCtx, W: number, D: number) {
   door(kit, F.front, -hw * 0.2, 0.3, 0.44, 0x5b3a22, 0x3f2a1d);
   kit.add("glassLit", box(0.18, 0.14, 0.02), { pos: [hw * 0.22, 0.42, hz + hd / 2 + 0.012], color: 0xffc070 }); // glowing window: the furnace inside
   c.chimneys.push(chimney(kit, snow, 0.15, hz, h, h + 0.75, "brick", 0x9a5a3e));
-  // the domed furnace outside at the side (Hafenofen) with a glowing port
+  // the domed furnace outside at the side (pot furnace) with a glowing port
   const fx = W / 2 - 0.2, fz = D / 2 - 0.3;
   kit.add("brick", lathe([[0.26, 0], [0.26, 0.18], [0.2, 0.34], [0.1, 0.42], [0, 0.44]], 14), { pos: [fx, 0, fz], color: 0xa0603e });
   kit.add("glow", sphere(0.05, 8, 6), { pos: [fx, 0.16, fz + 0.24], color: 0xffa040 });

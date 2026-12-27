@@ -1,4 +1,4 @@
-// [Bewohner] Stylised miniature villagers, rendered in batches.
+// [Residents] Stylised miniature villagers, rendered in batches.
 //  • Look: people-look.ts builds every figure from parts (face, hair, clothes by job/age/wealth/season) on 15 bones:
 //    body, spine, head, upper arms + forearms (elbows), thighs + shins (knees), eyes, mouth, brows.
 //  • Rendering: all villagers of a scene share a few skinned "chunk" meshes (24 people each, GPU skinning from one bone
@@ -8,7 +8,7 @@
 //  • Standalone use (portraits) still works: until a person is first updated inside a scene it renders as its own mesh.
 //  • Animation: procedural poses blended per frame — walk cycle with knee bend, arm swing, weight shift and bob, idle
 //    breathing / looking around / habitual stances, job gestures (hoe, sow, reap, chop, saw, hammer, knead, dig, pick,
-//    spin, preach, read, gather, count …), talking with hand gestures, leisure (dance, clap, music, kegeln, children's
+//    spin, preach, read, gather, count …), talking with hand gestures, leisure (dance, clap, music, skittles, children's
 //    games, fishing), sitting on a bench, kneeling in prayer, faces from the shown emotion.
 import * as THREE from "three";
 import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -16,10 +16,11 @@ import type { AgentInfo, AgentState, Emotion, Job } from "../../shared/protocol.
 import type { ModelCtx, PersonModel } from "./api.ts";
 import { strSeed } from "./models/kit.ts";
 import { HAND_CART } from "./models/sites.ts"; // [Transport] pushing a hand cart: load rides in the cart
-import { attachSeelenFx, type SeelenFx } from "./seelen3d.ts"; // [Engel/Dämon] faint halo / embers
-import { BONES, buildFigure, cap, cyl, lathe, lookKey, M, merge, sph, GLOSS, type BoneName, type Part } from "./people-look.ts"; // [Optik]
+import { attachSeelenFx, type SeelenFx } from "./seelen3d.ts"; // [Angel/Demon] faint halo / embers
+import { BONES, buildFigure, cap, cyl, lathe, lookKey, M, merge, sph, GLOSS, type BoneName, type Part } from "./people-look.ts"; // [Visuals]
 import { quality } from "./quality.ts";
-export { PEOPLE_ENV } from "./people-look.ts"; // [Optik]
+import { T } from "../text/three.ts";
+export { PEOPLE_ENV } from "./people-look.ts"; // [Visuals]
 
 const NB = BONES.length;
 const BI = Object.fromEntries(BONES.map((n, i) => [n, i])) as Record<BoneName, number>;
@@ -42,8 +43,8 @@ export function peopleMaterial(): THREE.MeshStandardMaterial {
         float isCloth = step(0.5, vMat) * (1.0 - step(1.5, vMat));
         float isHair = step(1.5, vMat) * (1.0 - step(2.5, vMat));
         float isGloss = step(2.5, vMat) * (1.0 - step(3.5, vMat));
-        float isGlow = step(3.5, vMat) * (1.0 - step(4.5, vMat)); // [Engel] Raffael: a faint inner light
-        float isEmber = step(4.5, vMat);                         // [Dämon] Bartimäus: a red glint in the eyes
+        float isGlow = step(3.5, vMat) * (1.0 - step(4.5, vMat)); // [Angel] Raffael: a faint inner light
+        float isEmber = step(4.5, vMat);                         // [Demon] Bartimäus: a red glint in the eyes
         // fine fabric weave and hair strands, faded out where they would shimmer
         vec2 wq = vec2(vRest.x * 0.7 + vRest.z * 0.7, vRest.y) * 950.0;
         float fw = clamp(1.6 - length(fwidth(wq)) * 0.5, 0.0, 1.0);
@@ -84,10 +85,10 @@ function mats() {
 }
 
 // ---------------------------------------------------------------- items (shared geometries)
-export type ItemKind = NonNullable<AgentState["carrying"]> | "hammer" | "axe" | "hoe" | "book" | "mug" | "loaf" | "paddle" | "cane" | "basket" | "bow" | "lantern" | "spindle" // [Leben] bow, lantern, spindle
-  | "balls" | "staff" | "slate" | "pendulum" // [Figuren] Gaukler, Philosoph, Rechenmeister, Sterndeuterin
-  | "pick" | "shovel" // [Schmiede] Keilhaue (Bergleute), Schaufel (Köhler)
-  | "sickle" | "tongs" | "fiddle" | "fbow" | "flute" | "kball" | "rod" | "bench" | "sack" | "pail" | "seedbag" | "saw" | "drum" | "sticks" | "rag"; // [Bewohner]
+export type ItemKind = NonNullable<AgentState["carrying"]> | "hammer" | "axe" | "hoe" | "book" | "mug" | "loaf" | "paddle" | "cane" | "basket" | "bow" | "lantern" | "spindle" // [Life] bow, lantern, spindle
+  | "balls" | "staff" | "slate" | "pendulum" // [Figures] juggler, philosopher, mathematician, mystic
+  | "pick" | "shovel" // [Smithy] pickaxe (miners), shovel (charcoal burners)
+  | "sickle" | "tongs" | "fiddle" | "fbow" | "flute" | "kball" | "rod" | "bench" | "sack" | "pail" | "seedbag" | "saw" | "drum" | "sticks" | "rag"; // [Residents]
 const itemGeo = new Map<ItemKind, THREE.BufferGeometry>();
 function item(kind: ItemKind): THREE.BufferGeometry {
   let g = itemGeo.get(kind);
@@ -139,21 +140,21 @@ function item(kind: ItemKind): THREE.BufferGeometry {
     case "loaf": g = merge([[cap(0.018, 0.03), 0xc0843e, M(0, 0, 0, 0, 0, Math.PI / 2)]]); break;
     case "cane": g = merge([[cyl(0.006, 0.006, 0.17, 5), 0x6b4426, M(0, -0.085, 0)], [new THREE.TorusGeometry(0.015, 0.006, 4, 8, Math.PI), 0x6b4426, M(-0.015, 0, 0)]]); break;
     case "basket": g = merge([[lathe([[0, 0], [0.05, 0], [0.06, 0.05], [0.0, 0.05]], 10), 0xb48a50], [sph(0.02, 6, 4), 0xc8342c, M(0.01, 0.05, 0)]]); break;
-    // [Leben] tools of the new trades
+    // [Life] tools of the new trades
     case "bow": g = merge([[new THREE.TorusGeometry(0.11, 0.006, 4, 12, Math.PI * 0.9), wood, M(0, 0.1, 0, 0, Math.PI / 2, Math.PI / 2 - 0.15)], [cyl(0.0015, 0.0015, 0.21, 3), 0xe8e0d0, M(0, 0.1, -0.035)]]); break;
     case "lantern": g = merge([[cyl(0.004, 0.004, 0.12, 4), wood, M(0, 0.06, 0)], [cyl(0.022, 0.026, 0.05, 6), 0x3a3530, M(0, -0.02, 0)], [sph(0.017, 8, 6), 0xffd070, M(0, -0.02, 0)]]); break;
-    // [Figuren] props of the special figures
+    // [Figures] props of the special figures
     case "balls": g = merge([[sph(0.02, 8, 6), 0xd83a2a, M(0, 0.05, 0)], [sph(0.02, 8, 6), 0x2a8ad8, M(0.03, 0.11, 0.01)], [sph(0.02, 8, 6), 0xf0c020, M(-0.03, 0.15, -0.01)]]); break;
     case "staff": g = merge([[cyl(0.007, 0.008, 0.42, 5), 0x6b4a2b, M(0, 0.05, 0)], [sph(0.014, 6, 5), 0x5a3a20, M(0, 0.26, 0)]]); break;
     case "slate": g = merge([[new THREE.BoxGeometry(0.09, 0.065, 0.008), 0x6a4a2a], [new THREE.BoxGeometry(0.08, 0.055, 0.009), 0x2a2e2e, M(0, 0, 0.001)], [new THREE.BoxGeometry(0.04, 0.003, 0.01), 0xe8e8e0, M(-0.01, 0.01, 0.002)], [new THREE.BoxGeometry(0.03, 0.003, 0.01), 0xe8e8e0, M(0.005, -0.008, 0.002)]]); break;
     case "pendulum": g = merge([[cyl(0.0012, 0.0012, 0.1, 3), 0xd8c890, M(0, -0.05, 0)], [new THREE.OctahedronGeometry(0.016), 0x9a70e0, M(0, -0.105, 0)]]); break;
-    // [Schmiede] ore basket, charcoal sack, Keilhaue, Köhlerschaufel
+    // [Smithy] ore basket, charcoal sack, pickaxe, charcoal burner's shovel
     case "ore": g = merge([[lathe([[0, 0], [0.055, 0], [0.065, 0.05], [0.0, 0.05]], 10), 0x8a6a40], [new THREE.DodecahedronGeometry(0.03), 0x7a4a30, M(-0.015, 0.055, 0)], [new THREE.DodecahedronGeometry(0.025), 0x9a5a38, M(0.022, 0.06, 0.01)], [new THREE.DodecahedronGeometry(0.02), 0x5a4a40, M(0.0, 0.07, -0.02)]]); break;
     case "charcoal": g = merge([[sph(0.07, 10, 8), 0x8a7a5a, M(0, 0, 0, 0, 0, 0, 1, 1.2, 0.85)], [cyl(0.02, 0.03, 0.03, 8), 0x6a5a40, M(0, 0.09, 0)], [new THREE.DodecahedronGeometry(0.022), 0x1a1a1a, M(0.0, 0.1, 0.0)]]); break;
     case "pick": g = merge([[cyl(0.007, 0.007, 0.2, 5), wood, M(0, 0.1, 0)], [cyl(0.008, 0.004, 0.13, 5), iron, M(0, 0.2, 0, 0, 0, Math.PI / 2)]]); break;
     case "shovel": g = merge([[cyl(0.006, 0.006, 0.28, 5), wood, M(0, 0.1, 0)], [new THREE.BoxGeometry(0.05, 0.065, 0.01), iron, M(0, 0.26, 0)]]); break;
     case "spindle": g = merge([[cyl(0.004, 0.004, 0.14, 5), wood, M(0, 0.05, 0)], [sph(0.025, 8, 6), 0xd8c8e8, M(0, 0.07, 0, 0, 0, 0, 1, 1.4, 1)], [cyl(0.02, 0.02, 0.008, 8), dark, M(0, 0.0, 0)]]); break;
-    // [Bewohner] gesture props
+    // [Residents] gesture props
     case "sickle": g = merge([[cyl(0.007, 0.007, 0.07, 5), wood, M(0, 0.03, 0)], [new THREE.TorusGeometry(0.045, 0.005, 4, 10, Math.PI * 1.1), iron, M(0.04, 0.075, 0, 0, 0, -0.3), GLOSS]]); break;
     case "tongs": g = merge([[cyl(0.004, 0.004, 0.16, 4), iron, M(-0.006, 0.08, 0, 0, 0, 0.05), GLOSS], [cyl(0.004, 0.004, 0.16, 4), iron, M(0.006, 0.08, 0, 0, 0, -0.05), GLOSS], [new THREE.BoxGeometry(0.05, 0.012, 0.02), 0xd85a20, M(0, 0.165, 0)]]); break;
     case "fiddle": g = merge([[sph(0.035, 8, 6), 0x9a4a1e, M(0, 0, 0, 0, 0, 0, 0.8, 1.25, 0.35)], [sph(0.028, 8, 6), 0x9a4a1e, M(0, 0.05, 0, 0, 0, 0, 0.75, 0.9, 0.35)], [cyl(0.006, 0.006, 0.08, 4), 0x2a1a10, M(0, 0.11, 0)]]); break;
@@ -398,19 +399,8 @@ type Gest = "idle" | "walk" | "hoe" | "sow" | "reap" | "chop" | "saw" | "hammer"
   | "gather" | "milk" | "count" | "wipe" | "bow" | "lantern" | "talk" | "trade" | "drink" | "eat" | "pray" | "mourn" | "sleep" | "lookout"
   | "dance" | "clap" | "fiddle" | "flute" | "drum" | "bowl" | "setpins" | "play" | "skip" | "marbles" | "hide" | "fish" | "sit" | "juggle"
   | "stargaze" | "chalk" | "sing" | "water";
-const KEYS: [RegExp, Gest][] = [
-  [/kegel|kugel/, "bowl"], [/tanzt|reigen|dreht sich/, "dance"], [/klatscht/, "clap"], [/fiedel|geige/, "fiddle"], [/flöte/, "flute"], [/trommel/, "drum"],
-  [/springt seil|seilspring/, "skip"], [/murmel|schnippt/, "marbles"], [/versteckt/, "hide"], [/angel/, "fish"], [/jongl/, "juggle"],
-  [/predigt/, "preach"], [/betet|gebet/, "pray"], [/trauert|weint|am grab/, "mourn"], [/singt|chor/, "sing"],
-  [/jät|pflügt|eggt|hackt (auf|den|das) (feld|acker)|lockert/, "hoe"], [/sät /, "sow"], [/ernte|mäht|schneidet korn|sichel/, "reap"],
-  [/hackt holz|spaltet|fällt|schlägt holz|axt/, "chop"], [/sägt|hobelt|zimmert/, "saw"], [/schmiede|hämmer|beschlag|amboss/, "hammer"],
-  [/knetet|backt|teig/, "knead"], [/schaufel|gräbt|sticht|meiler|lehm|kalk/, "dig"], [/erz|stollen|keilhau/, "pick"], [/spinn|webt|wolle/, "spin"],
-  [/liest|lernt|buch|unterricht|lehrt|schreibt/, "read"], [/rechnet|tafel/, "chalk"], [/kräuter|sammelt|pflückt|beeren|pilze/, "gather"],
-  [/melkt/, "milk"], [/zählt münz|münzen|feilscht|preist/, "trade"], [/zapft|spült|wischt/, "wipe"], [/holt wasser/, "water"],
-  [/werkelt|repariert|flickt|schnitzt|bastelt|übt sich im handwerk/, "tinker"], [/sterne|himmel/, "stargaze"],
-  [/sitzt|vor dem haus und plaudert|ruht sich/, "sit"], [/schaut|aussicht|späht|hält ausschau/, "lookout"],
-  [/fangen|tobt|spielt draußen|rennt|hüpft|spielt mit/, "play"],
-];
+const KEYS: [RegExp, Gest][] = T.gestKeys.map(([src, g]) => [new RegExp(src), g as Gest]);
+const ADULT_PLAY_RE = new RegExp(T.adultPlayRe), RUN_RE = new RegExp(T.runRe, "i"), STROLL_RE = new RegExp(T.strollRe), PLAY_WORD_RE = new RegExp(T.playWordRe);
 const JOB_WORK: Partial<Record<Job, Gest>> = {
   farmer: "hoe", woodcutter: "chop", smith: "hammer", baker: "knead", miller: "dig", carpenter: "saw", miner: "pick", charcoaler: "dig",
   brickmaker: "dig", limeburner: "dig", glassmaker: "flute", weaver: "spin", healer: "gather", hunter: "bow", watchman: "lantern",
@@ -430,7 +420,7 @@ function gestureOf(st: AgentState, job: Job, kid: boolean): Gest {
   const it = st.intent ? st.intent.toLowerCase() : "";
   if (st.moving) return "walk";
   for (const [re, g] of KEYS) if (re.test(it)) {
-    if (g === "play" && !kid && !/fangen|tobt/.test(it)) continue;
+    if (g === "play" && !kid && !ADULT_PLAY_RE.test(it)) continue;
     if (g === "pray" && st.activity !== "praying" && st.activity !== "idle") continue;
     return g;
   }
@@ -445,7 +435,7 @@ function gestureOf(st: AgentState, job: Job, kid: boolean): Gest {
     case "mourning": return "mourn";
     case "sleeping": return "sleep";
     case "exploring": return "lookout";
-    default: return kid && /spiel/.test(it) ? "play" : "idle";
+    default: return kid && PLAY_WORD_RE.test(it) ? "play" : "idle";
   }
 }
 
@@ -463,7 +453,7 @@ const ss = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min
 /** strike cycle: slow lift (0 → 1) then a fast blow back to 0 */
 const strike = (u: number) => { const f = fract(u); return f < 0.68 ? ss(0, 0.68, f) : 1 - ss(0.68, 0.86, f); };
 
-/** [Optik] facial expression targets: mouth curve (1 smile … -1 frown), brow tilt (+ = angry V, - = worried), brow raise, eye open */
+/** [Visuals] facial expression targets: mouth curve (1 smile … -1 frown), brow tilt (+ = angry V, - = worried), brow raise, eye open */
 const FACE: Partial<Record<Emotion, [number, number, number, number]>> = {
   joy: [1, 0, 0.002, 0.62], love: [0.8, -0.1, 0.002, 0.7], sadness: [-0.8, -0.35, 0, 0.85], grief: [-1, -0.45, 0, 0.7], shame: [-0.5, -0.3, -0.002, 0.75],
   anger: [-0.6, 0.45, -0.003, 0.9], fear: [-0.3, -0.4, 0.004, 1.22], curious: [0.25, -0.15, 0.004, 1.12],
@@ -501,11 +491,11 @@ export function createPerson(info: AgentInfo, ctx: ModelCtx): PersonModel {
   const seed = (strSeed(info.id) % 1000) / 1000;
   const habit0 = Math.floor(seed * 997) % 5;
   let mouthY0 = 0, browY0 = 0;
-  let fx: SeelenFx | null = null; // [Engel/Dämon]
+  let fx: SeelenFx | null = null; // [Angel/Demon]
 
   function setInfo(i: AgentInfo) {
     curInfo = i;
-    fx?.dispose(); fx = attachSeelenFx(i.job, root, headP, 0.15); // [Engel/Dämon]
+    fx?.dispose(); fx = attachSeelenFx(i.job, root, headP, 0.15); // [Angel/Demon]
     F = buildFigure(i, ctx.season);
     const FL = buildFigure(i, ctx.season, true);
     curKey = F.key;
@@ -591,7 +581,7 @@ export function createPerson(info: AgentInfo, ctx: ModelCtx): PersonModel {
     setInfo,
     update(st: AgentState, dt: number, t: number) {
       dt = Math.min(dt, 0.1);
-      // [Bewohner] join the scene's batch on the first update (until then: standalone mesh)
+      // [Residents] join the scene's batch on the first update (until then: standalone mesh)
       if (!batch && root.parent) {
         batch = batchFor(root.parent);
         batch.add(rec);
@@ -599,10 +589,10 @@ export function createPerson(info: AgentInfo, ctx: ModelCtx): PersonModel {
       }
       batch?.flush();
       if (batch && !rec.inView && root.visible) { skipT += dt; if (skipT < 0.5) { lastPos.copy(root.position); return; } dt = Math.min(skipT, 0.1); skipT = 0; }
-      // [Optik] age / season / wealth changed → rebuild the look (checked every ~2 s, staggered)
+      // [Visuals] age / season / wealth changed → rebuild the look (checked every ~2 s, staggered)
       keyCheck -= dt;
       if (keyCheck <= 0) { keyCheck = 2 + seed; if (lookKey(curInfo, ctx.season) !== curKey) setInfo(curInfo); }
-      fx?.update(t, dt); // [Engel/Dämon]
+      fx?.update(t, dt); // [Angel/Demon]
       // facing (the dance turns on top)
       yaw += wrap(FACING[st.facing] - yaw) * (1 - Math.exp(-10 * dt));
       // real ground speed → stride rate (no foot sliding)
@@ -614,7 +604,7 @@ export function createPerson(info: AgentInfo, ctx: ModelCtx): PersonModel {
         gest = gestureOf(st, curInfo.job, isChild);
       }
       const kid = isChild, old = isElder || stoop > 0;
-      const run = kid && st.moving && /spiel|rennt|fangen|tobt/i.test(st.intent);
+      const run = kid && st.moving && RUN_RE.test(st.intent);
       const stride = 0.21 * F.scale * Math.max(0.5, root.scale.x) * (run ? 1.35 : 1);
       phase += Math.max(st.moving ? 5 : 0, (spd / stride) * Math.PI) * walkAmt * dt;
       const p = phase, s = Math.sin(p), c = Math.cos(p);
@@ -820,7 +810,7 @@ export function createPerson(info: AgentInfo, ctx: ModelCtx): PersonModel {
       // walking: tool of the trade over the shoulder / in hand; elders with a cane
       if (st.moving) {
         hR = JOB_TOOL[curInfo.job] ?? null; hL = null;
-        if (/spaziert|schlendert/.test(st.intent)) { tgt.aLx = tgt.aRx = 0.38; tgt.eL = tgt.eR = 0.9; tgt.aLz = 0.22; tgt.aRz = -0.22; }
+        if (STROLL_RE.test(st.intent)) { tgt.aLx = tgt.aRx = 0.38; tgt.eL = tgt.eR = 0.9; tgt.aLz = 0.22; tgt.aRz = -0.22; }
       }
       if (isElder) hL = hL ?? "cane";
       // carrying: both arms busy
@@ -897,7 +887,7 @@ export function createPerson(info: AgentInfo, ctx: ModelCtx): PersonModel {
       ring.visible = on;
     },
     dispose() {
-      fx?.dispose(); // [Engel/Dämon]
+      fx?.dispose(); // [Angel/Demon]
       batch?.remove(rec);
       if (solo) { solo.removeFromParent(); solo.skeleton.dispose(); }
       for (const g of rec.geo) g.dispose();

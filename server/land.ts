@@ -1,7 +1,7 @@
 // [Land] Land & Nahrung: a bigger world around the village, fog of war, exploration that discovers
 // places with real value (fertile land, berries, mushrooms, hunting grounds, fishing spots, clay,
 // stone, ruins), clearing new fields, and a food economy that reacts to shortage (rations, grain
-// bought with the Gemeinschaftskasse, fishing/gathering, Kornspeicher motion).
+// bought with the common purse, fishing/gathering, granary motion).
 //
 // World: old saves (and fresh worlds) have a 64×48 board. `extendWorld` grows it deterministically
 // (from the world seed) to 128×96 to the east and south, so every stored tile coordinate (buildings,
@@ -12,12 +12,13 @@
 // indexWorld() (generic tile pools only cover the home range), step() → step(dt), daily() → daily(),
 // updateNeeds (farm yield × farmYield(a)), eat() → portion(), workTask() → workTask(), decide() →
 // freeTime(), leisure exploreTask → explorePool(), placeOf → placeName(), stats() → view().
-// life.ts hunter: huntPool(). Council motions use drama.extMotions / drama.motion (Dorfrat).
+// life.ts hunter: huntPool(). Council motions use drama.extMotions / drama.motion (village council).
 import { DAYS_PER_YEAR, MINUTES_PER_DAY, type LandView, type PlaceKind, type Prop, type Terrain, type WorldMap } from "../shared/protocol.ts";
 import { Rng, clamp } from "./rng.ts";
 import { astar } from "./astar.ts";
 import { riverX } from "./world.ts";
 import type { Agent, Sim } from "./sim.ts";
+import { T } from "./text/land.ts";
 
 export const LAND_W = 128, LAND_H = 96;
 export const OLD_W = 64, OLD_H = 48;
@@ -34,7 +35,7 @@ type Task = ReturnType<Sim["workTask"]>;
 
 export interface Place {
   id: string; kind: PlaceKind; name: string;
-  /** German phrase "where": "auf der Lichtung am Erlenbach" */
+  /** "where" phrase, e.g. "in the clearing by Alder Brook" (language of the world) */
   at: string;
   x: number; y: number; r: number;
   found?: number;            // absolute day of discovery
@@ -65,7 +66,7 @@ function valueNoise(rng: Rng, w: number, h: number, scale: number) {
     return top * (1 - ty) + bot * ty;
   };
 }
-/** x of the brook in the Osttal */
+/** x of the brook in the East Valley */
 export function brookX(y: number) { return 103 + 4 * Math.sin(y / 9) + 2 * Math.sin(y / 4.3 + 2); }
 const ridgeX = (y: number) => 76 + 2 * Math.sin(y / 7 + 1);
 const LAKE = { y: 80, rx: 9, ry: 5.5 };
@@ -97,7 +98,7 @@ export function extendWorld(map: WorldMap, seed: number): Place[] {
     let e = n1(x, y) * 0.6 + n2(x, y) * 0.3 + n3(x, y) * 0.1;
     const pass = Math.exp(-((y - 22) ** 2) / 20);
     if (y < 72) e += 0.36 * Math.exp(-((x - ridgeX(y)) ** 2) / 10) * (1 - 0.9 * pass) * sstep((x - 66) / 4);
-    e += 0.5 * Math.exp(-((x - 112) ** 2 + (y - 85) ** 2) / 140);     // Felsenkopf (south-east)
+    e += 0.5 * Math.exp(-((x - 112) ** 2 + (y - 85) ** 2) / 140);     // Rock Head (south-east)
     e += 0.32 * Math.exp(-((x - 12) ** 2 + (y - 74) ** 2) / 110);     // wooded hill (south-west)
     e += 0.12 * Math.exp(-((x - 88) ** 2 + (y - 4) ** 2) / 90);       // north hills
     const dr = Math.abs(x - riverX(y)); if (dr < 7) e *= 0.55 + 0.45 * dr / 7;
@@ -121,9 +122,9 @@ export function extendWorld(map: WorldMap, seed: number): Place[] {
     const i = idx(x, y);
     const dr = Math.abs(x - riverX(y)), db = x > 80 ? Math.abs(x - brookX(y)) : 99, dl = lakeD(x, y);
     let f = forestN(x, y);
-    if (x >= 60 && x < 98 && y < 20) f += 0.22;                       // Nordwald
-    if (x < 44 && y >= 50) f += 0.26;                                  // Tannenwald
-    if (x > 84 && y > 3 && y < 72 && db < 15) f -= 0.24;               // open Osttal
+    if (x >= 60 && x < 98 && y < 20) f += 0.22;                       // North Wood
+    if (x < 44 && y >= 50) f += 0.26;                                  // pine wood
+    if (x > 84 && y > 3 && y < 72 && db < 15) f -= 0.24;               // open East Valley
     if (dl < 2.3) f -= 0.16;
     if (x > 64 && x < 82 && y > 30 && y < 70) f += 0.12;               // wooded ridge
     let t: Terrain = "grass";
@@ -184,20 +185,21 @@ export function extendWorld(map: WorldMap, seed: number): Place[] {
     p.tiles = tiles.slice(0, 44);
   };
   const forestEdge = (x: number, y: number) => terrain[idx(x, y)] === "forest" && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const xx = x + dx!, yy = y + dy!; return xx >= 0 && yy >= 0 && xx < W && yy < H && open(terrain[idx(xx, yy)]!); });
-  fertile("Lichtung am Erlenbach", "auf der Lichtung am Erlenbach", [84, 8, 118, 40]);
-  fertile("Auwiese am Weiher", "auf der Auwiese am Weiher", [28, 56, 70, 74]);
-  fertile("Sonnenhang", "am Sonnenhang", [4, 50, 38, 64]);
-  fertile("Talgrund im Osttal", "im Talgrund des Osttals", [84, 44, 120, 72]);
-  add("berries", "Beerenschlag am Nordwald", "am Beerenschlag", best([64, 2, 96, 22], (x, y) => count(x, y, 3, (t, xx, yy) => forestEdge(xx, yy))), 3);
-  add("berries", "Brombeerhang", "am Brombeerhang", best([4, 50, 40, 74], (x, y) => count(x, y, 3, (t, xx, yy) => forestEdge(xx, yy))), 3);
-  add("mushrooms", "Pilzgrund im Tannenwald", "im Pilzgrund", best([2, 66, 36, 94], (x, y) => count(x, y, 3, (t) => t === "forest")), 3);
-  add("hunting", "Wildwechsel am Grat", "am Wildwechsel", best([64, 28, 84, 66], (x, y) => count(x, y, 5, (t) => t === "forest")), 5);
-  add("hunting", "Hirschsuhle im Tannenwald", "an der Hirschsuhle", best([2, 70, 40, 94], (x, y) => count(x, y, 5, (t) => t === "forest")), 5);
-  add("fishing", "Fischgrund am Weiher", "am Weiher", best([Math.round(lakeX) - 12, LAKE.y - 9, Math.round(lakeX) + 12, LAKE.y], (x, y) => (nearWater(x, y) && lakeD(x, y) < 1.6 ? 10 - Math.abs(y - (LAKE.y - LAKE.ry)) : 0), 2), 4);
-  add("fishing", "Forellenbach", "am Forellenbach", best([86, 26, 120, 60], (x, y) => (nearWater(x, y) ? 5 + count(x, y, 2, (t) => t === "water") : 0), 2), 3);
-  add("clay", "Lehmgrube", "an der Lehmgrube", best([24, 82, 74, 95], (x, y) => (nearWater(x, y) ? 3 + count(x, y, 2, (t) => t === "sand") : 0), 2), 2);
-  add("stone", "Steinbruch am Felsenkopf", "im Steinbruch", best([92, 66, 126, 94], (x, y) => count(x, y, 2.5, (t) => t === "rock") * (count(x, y, 1, (t) => t === "rock") < 4 ? 1 : 0)), 2);
-  const ruin = add("ruins", "Alte Burgruine", "bei der alten Burgruine", best([96, 52, 126, 76], (x, y) => elevation[idx(x, y)]! * 10 - (terrain[idx(x, y)] === "water" ? 99 : 0)), 2);
+  const PN = T.places;
+  fertile(PN.alder!.name, PN.alder!.at, [84, 8, 118, 40]);
+  fertile(PN.meadow!.name, PN.meadow!.at, [28, 56, 70, 74]);
+  fertile(PN.slope!.name, PN.slope!.at, [4, 50, 38, 64]);
+  fertile(PN.valley!.name, PN.valley!.at, [84, 44, 120, 72]);
+  add("berries", PN.berryThicket!.name, PN.berryThicket!.at, best([64, 2, 96, 22], (x, y) => count(x, y, 3, (t, xx, yy) => forestEdge(xx, yy))), 3);
+  add("berries", PN.bramble!.name, PN.bramble!.at, best([4, 50, 40, 74], (x, y) => count(x, y, 3, (t, xx, yy) => forestEdge(xx, yy))), 3);
+  add("mushrooms", PN.mushroom!.name, PN.mushroom!.at, best([2, 66, 36, 94], (x, y) => count(x, y, 3, (t) => t === "forest")), 3);
+  add("hunting", PN.gameTrail!.name, PN.gameTrail!.at, best([64, 28, 84, 66], (x, y) => count(x, y, 5, (t) => t === "forest")), 5);
+  add("hunting", PN.wallow!.name, PN.wallow!.at, best([2, 70, 40, 94], (x, y) => count(x, y, 5, (t) => t === "forest")), 5);
+  add("fishing", PN.pond!.name, PN.pond!.at, best([Math.round(lakeX) - 12, LAKE.y - 9, Math.round(lakeX) + 12, LAKE.y], (x, y) => (nearWater(x, y) && lakeD(x, y) < 1.6 ? 10 - Math.abs(y - (LAKE.y - LAKE.ry)) : 0), 2), 4);
+  add("fishing", PN.trout!.name, PN.trout!.at, best([86, 26, 120, 60], (x, y) => (nearWater(x, y) ? 5 + count(x, y, 2, (t) => t === "water") : 0), 2), 3);
+  add("clay", PN.clay!.name, PN.clay!.at, best([24, 82, 74, 95], (x, y) => (nearWater(x, y) ? 3 + count(x, y, 2, (t) => t === "sand") : 0), 2), 2);
+  add("stone", PN.quarry!.name, PN.quarry!.at, best([92, 66, 126, 94], (x, y) => count(x, y, 2.5, (t) => t === "rock") * (count(x, y, 1, (t) => t === "rock") < 4 ? 1 : 0)), 2);
+  const ruin = add("ruins", PN.ruin!.name, PN.ruin!.at, best([96, 52, 126, 76], (x, y) => elevation[idx(x, y)]! * 10 - (terrain[idx(x, y)] === "water" ? 99 : 0)), 2);
   if (ruin) for (let y = ruin.y - 2; y <= ruin.y + 2; y++) for (let x = ruin.x - 2; x <= ruin.x + 2; x++) if (x >= 0 && y >= 0 && x < W && y < H && terrain[idx(x, y)] === "forest") terrain[idx(x, y)] = "grass";
 
   // ---- roads: continue the old east and south roads into the new land
@@ -268,11 +270,6 @@ function unpackBits(s: string, n: number): Uint8Array {
   for (let i = 0; i < n; i++) a[i] = (b[i >> 3]! >> (i & 7)) & 1;
   return a;
 }
-
-const KIND_DE: Record<PlaceKind, string> = {
-  fertile: "fruchtbares Land", berries: "Beerensträucher", mushrooms: "einen Pilzgrund", hunting: "reiche Jagdgründe",
-  fishing: "einen Fischgrund", clay: "eine Lehmgrube", stone: "einen Steinbruch", ruins: "eine alte Ruine",
-};
 
 // ---------------------------------------------------------------- the module
 export class Land {
@@ -369,7 +366,7 @@ export class Land {
     if (this.inHome(x, y)) return undefined;
     const p = this.places.filter((p) => p.found !== undefined && Math.hypot(p.x - a.x, p.y - a.y) < p.r + 3).sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y))[0];
     if (p) return p.at;
-    return x >= 72 ? "draußen im Osttal" : y >= 60 ? "draußen im Süden" : "draußen vor dem Dorf";
+    return x >= 72 ? T.outEast : y >= 60 ? T.outSouth : T.outside;
   }
 
   private computeFactor() {
@@ -395,7 +392,7 @@ export class Land {
   }
   private exploring() { let n = 0; for (const id of this.trip.keys()) { const a = this.s.agents.get(id); if (a?.alive && a.task?.kind === "explore") n++; else this.trip.delete(id); } return n; }
 
-  /** leisure "erkundet die Gegend": sometimes a trip to the edge of the known land (tiles to wander), else undefined */
+  /** leisure "explores the area": sometimes a trip to the edge of the known land (tiles to wander), else undefined */
   explorePool(a: Agent): Pt[] | undefined {
     const s = this.s, r = s.rng;
     if (s.age(a) < 14 || a.info.job === "child" || s.age(a) > 68) return undefined;
@@ -443,29 +440,18 @@ export class Land {
     p.found = this.day(); p.by = a.info.name;
     this.cnt("found:" + p.kind);
     const first = this.places.filter((q) => q.kind === p.kind && q.found !== undefined).length === 1;
-    const f = a.info.sex === "f";
-    const text: Record<PlaceKind, string> = {
-      fertile: `${a.info.name} hat jenseits der bekannten Felder fruchtbares Land entdeckt: ${p.name}. Dort könnte man roden und neue Äcker anlegen.`,
-      berries: `${a.info.name} kommt mit vollen Händen zurück: Am ${p.name.replace(/^Beerenschlag am /, "")} wachsen Beeren in Hülle und Fülle (${p.name}).`,
-      mushrooms: `${a.info.name} hat im Wald einen Pilzgrund gefunden: ${p.name}.`,
-      hunting: `${a.info.name} hat Wildspuren entdeckt – ${p.name} verspricht reiche Jagd.`,
-      fishing: `${a.info.name} hat einen Fischgrund entdeckt: ${p.name}. Dort stehen die Fische dicht.`,
-      clay: `${a.info.name} hat eine Lehmgrube gefunden – guter Lehm für Wände und Öfen.`,
-      stone: `${a.info.name} hat am Felsenkopf festen Stein gefunden: ${p.name}.`,
-      ruins: `${a.info.name} ist auf eine alte Burgruine gestoßen. Moosbewachsene Mauern – wer mag hier einst gewohnt haben?`,
-    };
-    if (first || p.kind === "fertile" || p.kind === "ruins") s.addChron("discovery", text[p.kind], [a.info.id], 0);
-    else s.story(`ort:${p.id}`, 1, "discovery", `${a.info.name} hat ${KIND_DE[p.kind]} entdeckt: ${p.name}.`, [a.info.id], 0);
-    s.remember(a, `Habe ${KIND_DE[p.kind]} entdeckt: ${p.name}.`);
+    const kind = T.kind[p.kind];
+    if (first || p.kind === "fertile" || p.kind === "ruins") s.addChron("discovery", T.discoveredChron[p.kind](a.info.name, p.name), [a.info.id], 0);
+    else s.story(`ort:${p.id}`, 1, "discovery", T.discoveredStory(a.info.name, kind, p.name), [a.info.id], 0);
+    s.remember(a, T.discoveredMemory(kind, p.name));
     s.setEmotion(a, "joy", 0.6);
     if (p.kind === "ruins") {
       const c = Math.round(s.rng.range(15, 40));
       a.coins += c;
-      s.remember(a, `Fand in der alten Ruine ${c} alte Münzen.`);
+      s.remember(a, T.ruinCoins(c));
       s.know.observe(a, 3);
     }
-    for (const o of s.living()) if (o !== a && o.info.homeId === a.info.homeId) s.remember(o, `${a.info.name} hat ${KIND_DE[p.kind]} entdeckt (${p.name}).`);
-    void f;
+    for (const o of s.living()) if (o !== a && o.info.homeId === a.info.homeId) s.remember(o, T.discoveredHousehold(a.info.name, kind, p.name));
   }
 
   // ------------------------------------------------------------ per step
@@ -509,9 +495,9 @@ export class Land {
     return { kind, activity, duration: dur, intentWalk, intentDo, dest, wander: { tiles: this.near(dest, 3, tiles), next: 0 }, onDone, carryDo: carry, carryWalk: carry === "herbs" ? "herbs" : "tools" };
   }
   private addFood(n: number, src: string) {
-    // [Wirtschaft] food arrives as real goods (fish, berries/mushrooms/roots as gemuese, bought grain as korn); n is in rations
+    // [Economy] food arrives as real goods (fish, berries/mushrooms/roots as gemuese, bought grain as korn); n is in rations
     const ec = this.s.economy, g = src === "fisch" ? "fisch" : src === "kauf" ? "korn" : "gemuese";
-    if (src !== "kauf") n *= this.s.entw?.mult(src === "fisch" ? "fisch" : "sammeln") ?? 1; // [Entwicklung] Fischreuse, Kräuterkunde
+    if (src !== "kauf") n *= this.s.entw?.mult(src === "fisch" ? "fisch" : "sammeln") ?? 1; // [Development] fish trap, herbalism
     if (ec) ec.add(g, n / (g === "korn" ? 0.75 : g === "gemuese" ? 0.7 : 1), "land:" + src); else this.s.food += n;
     this.cnt("food:" + src, n);
   }
@@ -523,16 +509,16 @@ export class Land {
     const winter = s.season() === "winter" ? 0.6 : 1;
     if (spots.length && r.chance(0.65)) {
       const p = r.pick(spots);
-      return this.mk(a, "land_fish", this.placeTiles(p, true), dur, `geht zum Fischen ${p.at}`, `angelt ${p.at}`, (x) => {
+      return this.mk(a, "land_fish", this.placeTiles(p, true), dur, T.fishWalk(p.at), T.fishDo(p.at), (x) => {
         const n = r.range(3, 6) * winter * (r.chance(0.12) ? 0 : 1);
         this.addFood(n, "fisch");
-        if (n === 0) s.remember(x, `Kein einziger Fisch ${p.at}.`);
-        else if (r.chance(0.08)) s.story(`fang:${x.info.id}`, 20, "misc", `${x.info.name} kommt mit einem prächtigen Fang ${p.at} zurück.`, [x.info.id]);
+        if (n === 0) s.remember(x, T.noFish(p.at));
+        else if (r.chance(0.08)) s.story(`fang:${x.info.id}`, 20, "misc", T.fishCatch(x.info.name, p.at), [x.info.id]);
       }, "tools");
     }
     const river = this.near(home, 16, s.tiles.river);
     if (!river.length) return undefined;
-    return this.mk(a, "land_fish", river, dur, "geht mit der Angel an den Fluss", "fischt im Fluss", () => this.addFood(r.range(1.2, 3) * winter, "fisch"), "tools");
+    return this.mk(a, "land_fish", river, dur, T.riverWalk, T.riverDo, () => this.addFood(r.range(1.2, 3) * winter, "fisch"), "tools");
   }
 
   gatherTask(a: Agent, dur: number, leisure: boolean): Task | undefined {
@@ -546,10 +532,10 @@ export class Land {
     const pool = [...berries, ...mush];
     if (pool.length && (leisure || r.chance(0.8))) {
       const p = r.pick(pool);
-      const what = p.kind === "berries" ? "Beeren" : "Pilze";
-      return this.mk(a, "land_gather", this.placeTiles(p), dur, `geht ${what} sammeln ${p.at}`, `sammelt ${what} ${p.at}`, (x) => {
+      const what = p.kind === "berries" ? T.berries : T.mushrooms;
+      return this.mk(a, "land_gather", this.placeTiles(p), dur, T.gatherWalk(what, p.at), T.gatherDo(what, p.at), (x) => {
         this.addFood(r.range(3, 7) * (kid ? 0.6 : 1), p.kind);
-        if (r.chance(0.06)) s.story(`sammeln:${p.id}`, 10, "misc", `${x.info.name} bringt einen vollen Korb ${what} ${p.at.replace(/^(am|im|an der|auf der|bei der) /, "vom ")} heim.`, [x.info.id]);
+        if (r.chance(0.06)) s.story(`sammeln:${p.id}`, 10, "misc", T.gatherStory(x.info.name, what, p.at), [x.info.id]);
       }, "herbs");
     }
     if (leisure && !this.ration) return undefined;
@@ -557,7 +543,7 @@ export class Land {
     const forest = this.near(home, 18, s.tiles.forest);
     if (!forest.length) return undefined;
     const season = s.season();
-    return this.mk(a, "land_gather", forest, dur, "geht in den Wald, um Essbares zu suchen", "sucht Nüsse, Wurzeln und Kräuter", () => this.addFood(r.range(1, 3) * (season === "winter" ? 0.5 : 1), "wald"), "herbs");
+    return this.mk(a, "land_gather", forest, dur, T.forageWalk, T.forageDo, () => this.addFood(r.range(1, 3) * (season === "winter" ? 0.5 : 1), "wald"), "herbs");
   }
 
   private clearTask(a: Agent, dur: number): Task | undefined {
@@ -568,7 +554,7 @@ export class Land {
     const W = this.W;
     const next = c.tiles.slice(c.done, c.done + 8).map((i) => ({ x: i % W, y: (i / W) | 0 }));
     const forest = this.s.map.terrain[c.tiles[c.done]!] === "forest";
-    return this.mk(a, "land_clear", next, dur, `geht zur Rodung ${p.at}`, forest ? "rodet Bäume und gräbt Wurzelstöcke aus" : "bricht neues Land mit Hacke und Pflug um",
+    return this.mk(a, "land_clear", next, dur, T.clearWalk(p.at), forest ? T.clearForest : T.clearOpen,
       () => this.clearWork(dur), "tools");
   }
 
@@ -579,10 +565,10 @@ export class Land {
     if (!sites.length) return undefined;
     const p = r.pick(sites);
     const stone = p.kind === "stone";
-    return this.mk(a, "land_stone", this.placeTiles(p), dur, stone ? "geht zum Steinbruch" : "geht zur Lehmgrube", stone ? "bricht Steine im Steinbruch" : "sticht Lehm in der Lehmgrube", (x) => {
+    return this.mk(a, "land_stone", this.placeTiles(p), dur, stone ? T.quarryWalk : T.clayWalk, stone ? T.quarryDo : T.clayDo, (x) => {
       const c = r.range(2, 5);
       x.coins += c; s.treasury += c * 0.6; this.cnt("stoneTaler", c * 1.6);
-      s.economy?.add(stone ? "stein" : "lehm", dur / 60 * (stone ? 2.2 : 3), stone ? "steinbruch" : "lehmgrube"); // [Wirtschaft] real stone / clay
+      s.economy?.add(stone ? "stein" : "lehm", dur / 60 * (stone ? 2.2 : 3), stone ? "steinbruch" : "lehmgrube"); // [Economy] real stone / clay
     }, "tools");
   }
 
@@ -599,9 +585,9 @@ export class Land {
       if (season === "spring" && hunger && r.chance(0.3)) return this.fishTask(a, dur);
       if (this.newFields.length && season !== "winter" && r.chance(this.newFields.length / Math.max(1, s.tiles.fields.length) * 1.3)) {
         const W = this.W, tiles = this.newFields.map((i) => ({ x: i % W, y: (i / W) | 0 }));
-        const verb = season === "spring" ? "sät auf dem neuen Acker" : season === "summer" ? "jätet auf dem neuen Acker" : "erntet auf dem neuen Acker";
+        const verb = season === "spring" ? T.newFieldDo.spring : season === "summer" ? T.newFieldDo.summer : T.newFieldDo.other;
         const dest = r.pick(tiles);
-        return { kind: "land_field", activity: "working", duration: dur, intentWalk: "geht zum neuen Acker", intentDo: verb, dest, wander: { tiles: this.near(dest, 2, tiles), next: 0 }, carryDo: season === "autumn" ? "wheat" : undefined };
+        return { kind: "land_field", activity: "working", duration: dur, intentWalk: T.newFieldWalk, intentDo: verb, dest, wander: { tiles: this.near(dest, 2, tiles), next: 0 }, carryDo: season === "autumn" ? "wheat" : undefined };
       }
       return undefined;
     }
@@ -662,11 +648,11 @@ export class Land {
   }
 
   private convert() {
-    const s = this.s, c = this.clearing!, W = this.W, H = s.map.height, T = s.map.terrain;
+    const s = this.s, c = this.clearing!, W = this.W, H = s.map.height, TER = s.map.terrain;
     const p = this.places.find((q) => q.id === c.place)!;
-    const tiles = c.tiles.slice(c.converted, c.done).filter((i) => T[i] !== "water" && T[i] !== "road" && !s.blocked[i]);
+    const tiles = c.tiles.slice(c.converted, c.done).filter((i) => TER[i] !== "water" && TER[i] !== "road" && !s.blocked[i]);
     const set = new Set(tiles);
-    for (const i of tiles) T[i] = "field";
+    for (const i of tiles) TER[i] = "field";
     s.map.props = s.map.props.filter((pr) => !set.has(Math.floor(pr.y) * W + Math.floor(pr.x)));
     for (const i of tiles) s.map.props.push({ kind: "wheat", x: (i % W) + 0.5, y: ((i / W) | 0) + 0.5, v: s.rng.next() });
     s.map.props.sort((a, b) => a.y - b.y);
@@ -677,16 +663,16 @@ export class Land {
       c.road = true;
       let bestI = -1, bd = Infinity;
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-        const t = T[y * W + x];
+        const t = TER[y * W + x];
         if (t !== "road" && t !== "plaza") continue;
         const d = Math.hypot(x - p.x, y - p.y);
         if (d < bd && d > p.r) { bd = d; bestI = y * W + x; }
       }
       if (bestI >= 0) {
         let from = tiles[0] ?? p.y * W + p.x;
-        const path = astar(W, H, (i) => (s.blocked[i] ? Infinity : T[i] === "road" || T[i] === "plaza" ? 1 : T[i] === "water" ? 40 : T[i] === "field" ? 2 : T[i] === "forest" ? 6 : T[i] === "rock" ? 14 : 3), from, bestI, 1);
-        for (const i of path ?? []) if (T[i] !== "plaza" && T[i] !== "field") T[i] = "road";
-        s.map.props = s.map.props.filter((pr) => T[Math.floor(pr.y) * W + Math.floor(pr.x)] !== "road");
+        const path = astar(W, H, (i) => (s.blocked[i] ? Infinity : TER[i] === "road" || TER[i] === "plaza" ? 1 : TER[i] === "water" ? 40 : TER[i] === "field" ? 2 : TER[i] === "forest" ? 6 : TER[i] === "rock" ? 14 : 3), from, bestI, 1);
+        for (const i of path ?? []) if (TER[i] !== "plaza" && TER[i] !== "field") TER[i] = "road";
+        s.map.props = s.map.props.filter((pr) => TER[Math.floor(pr.y) * W + Math.floor(pr.x)] !== "road");
         void from;
       }
     }
@@ -696,9 +682,9 @@ export class Land {
     if (c.done >= c.tiles.length) {
       p.cleared = true;
       this.clearing = undefined;
-      s.addChron("event", `Neues Ackerland: ${p.name} ist gerodet – ${c.done} neue Felder. Im nächsten Jahr soll dort Korn wachsen.`, [], 0);
+      s.addChron("event", T.clearedChron(p.name, c.done), [], 0);
       for (const a of s.living().filter((x) => x.info.job === "farmer" || x.info.job === "woodcutter")) s.setEmotion(a, "joy", 0.4);
-    } else s.story(`rodung:${p.id}`, 6, "misc", `Die Rodung ${p.at} kommt voran: ${c.done} von ${c.tiles.length} Feldern sind urbar gemacht.`, []);
+    } else s.story(`rodung:${p.id}`, 6, "misc", T.clearingProgress(p.at, c.done, c.tiles.length), []);
     // clients rebuild the world (new fields + cart track)
     s.outbox.push(s.initMsg());
   }
@@ -712,7 +698,7 @@ export class Land {
     this.cnt("clearings");
   }
 
-  // ------------------------------------------------------------ council motions (drama Dorfrat)
+  // ------------------------------------------------------------ council motions (drama village council)
   private register() {
     const dr = this.s.drama as unknown as { extMotions?: Record<string, unknown>; motion?: (q: unknown) => void; hasMotion?: (e: string, s?: string) => boolean };
     if (this.registered || !dr?.extMotions) return;
@@ -721,7 +707,8 @@ export class Land {
     dr.extMotions["land_korn"] = {
       text: (q: { arg?: string }) => {
         const amt = Number(q.arg ?? 0);
-        return { title: `Soll die Gemeinde für etwa ${Math.round(amt * GRAIN_PRICE)} Taler Korn bei fremden Händlern kaufen?`, yes: "Ein Kornhändler wird bestellt", no: "Man kommt auch so durch den Winter", lage: `Die Vorräte reichen nur noch für etwa ${Math.round(land.reserve)} Tage. In der Gemeinschaftskasse liegen ${Math.round(land.s.treasury)} Taler.` };
+        const M = T.motionGrain;
+        return { title: M.title(Math.round(amt * GRAIN_PRICE)), yes: M.yes, no: M.no, lage: M.lage(Math.round(land.reserve), Math.round(land.s.treasury)) };
       },
       lean: (a: Agent) => (a.beliefs.Teilen ?? 0) * 0.35 + a.needs.hunger * 0.8 + (land.ration ? 0.35 : 0) + 0.1 - (a.coins > 300 ? 0.15 : 0),
       apply: (q: { arg?: string }, pass: boolean) => {
@@ -732,21 +719,22 @@ export class Land {
     dr.extMotions["land_rodung"] = {
       text: (q: { arg?: string }) => {
         const p = land.places.find((x) => x.id === q.arg);
-        return { title: `Soll das Dorf ${p ? p.name : "das neue Land"} roden und zu Äckern machen?`, yes: "Im Winter und zwischen der Feldarbeit wird gerodet", no: "Das Land bleibt, wie es ist", lage: `Auf jeden Bauern kommen ${Math.round((land.s.tiles.fields.length) / Math.max(1, land.s.living().filter((x) => x.info.job === "farmer").length))} Felder. Mehr Land gibt mehr Korn, kostet aber viel Arbeit.` };
+        const M = T.motionClear;
+        return { title: M.title(p?.name), yes: M.yes, no: M.no, lage: M.lage(Math.round((land.s.tiles.fields.length) / Math.max(1, land.s.living().filter((x) => x.info.job === "farmer").length))) };
       },
       lean: (a: Agent) => (a.beliefs.Neues ?? 0) * 0.3 + (a.info.job === "farmer" || a.info.job === "woodcutter" ? 0.25 : 0) + a.needs.hunger * 0.5 + (land.ration ? 0.3 : 0) + 0.18 - a.info.temperament.anxiety * 0.1,
       apply: (q: { arg?: string }, pass: boolean) => {
         const p = land.places.find((x) => x.id === q.arg);
         if (!pass || !p) { land.rejected["rodung"] = land.day(); return ""; }
         land.startClearing(p);
-        return land.clearing ? `Bald ziehen Holzfäller und Bauern ${p.at}.` : "";
+        return land.clearing ? T.motionClear.applied(p.at) : "";
       },
     };
   }
   private motion(kind: string, arg: string, prio: number): boolean {
     const dr = this.s.drama as unknown as { extMotions?: Record<string, unknown>; motion?: (q: unknown) => void; hasMotion?: (e: string, s?: string) => boolean };
     if (!dr?.motion || !dr.extMotions?.[kind]) return false;
-    if (dr.hasMotion?.(kind) || (kind === "land_korn" && dr.hasMotion?.("kornkauf"))) return true; // [Figuren] the Rechenmeister may have filed one already
+    if (dr.hasMotion?.(kind) || (kind === "land_korn" && dr.hasMotion?.("kornkauf"))) return true; // [Figures] the master of reckoning may have filed one already
     dr.motion({ kind: "ext", ext: kind, arg, prio });
     this.asked[kind] = this.day();
     return true;
@@ -760,17 +748,17 @@ export class Land {
     this.grain = { at: s.T + Math.round(s.rng.range(1.2, 2.2) * MINUTES_PER_DAY), amount: Math.round(cost / GRAIN_PRICE), cost, how };
     this.lastBuy = this.day();
     this.cnt("grainOrders"); this.cnt("grainTaler", cost);
-    return `${cost} Taler aus der Kasse; in ein, zwei Tagen soll der Kornwagen kommen.`;
+    return T.grainOrdered(cost);
   }
   private deliverGrain() {
     const s = this.s, g = this.grain!;
     this.grain = undefined;
-    g.amount += s.gilden?.grainExtra(g.amount, g.cost) ?? 0; // [Gilden] the Händlergilde negotiated the cart
+    g.amount += s.gilden?.grainExtra(g.amount, g.cost) ?? 0; // [Guilds] the merchants' guild negotiated the cart
     this.addFood(g.amount, "kauf");
     const market = s.buildings.find((b) => b.kind === "market");
     const helpers = s.rng.shuffle(s.living().filter((a) => s.age(a) >= 16 && !a.inside && a.task?.kind !== "sleep")).slice(0, 5);
-    if (market) for (const a of helpers) s.assign(a, { kind: "land_grain", activity: "working", duration: 40, intentWalk: "eilt zum Kornwagen", intentDo: "lädt Kornsäcke vom Wagen", dest: market.door, wander: { tiles: s.neighbourTiles(market.door, 2), next: 0 }, carryDo: "wheat" });
-    s.addChron("event", `Der Kornwagen ist da: ${g.amount} Rationen Korn für ${g.cost} Taler aus der Gemeinschaftskasse. Erleichterung im Dorf.`, helpers.map((a) => a.info.id), 0);
+    if (market) for (const a of helpers) s.assign(a, { kind: "land_grain", activity: "working", duration: 40, intentWalk: T.grainWalk, intentDo: T.grainDo, dest: market.door, wander: { tiles: s.neighbourTiles(market.door, 2), next: 0 }, carryDo: "wheat" });
+    s.addChron("event", T.grainArrived(g.amount, g.cost), helpers.map((a) => a.info.id), 0);
     for (const a of s.living()) if (a.needs.hunger > 0.4 || this.ration) s.setEmotion(a, "joy", 0.35);
   }
 
@@ -778,7 +766,7 @@ export class Land {
   daily() {
     const s = this.s, d = this.day(), doy = d % DAYS_PER_YEAR;
     this.register();
-    this.budget = Math.min(this.budget + DAILY_REVEAL * (this.s.entw?.mult("erkunden") ?? 1), DAILY_REVEAL * 4); // [Entwicklung] Nordstein
+    this.budget = Math.min(this.budget + DAILY_REVEAL * (this.s.entw?.mult("erkunden") ?? 1), DAILY_REVEAL * 4); // [Development] Nordstein
     const { farmers } = this.computeFactor();
     const living = s.living();
     const pop = living.length;
@@ -798,8 +786,8 @@ export class Land {
     else if (this.reserve < 9 || cover < (old ? 0.75 : 0.55)) lvl = 1;
     if (lvl !== old) {
       this.ration = lvl;
-      if (lvl > old) s.story(`ration:${lvl}`, 12, "event", lvl === 2 ? "Notrationen! Die Speicher sind fast leer, jeder bekommt nur noch eine Handvoll." : "Die Vorräte werden knapp – ab heute gibt es kleinere Portionen.", [], 0);
-      else if (lvl === 0) s.story("ration:0", 12, "event", "Die Rationen werden wieder aufgehoben – es gibt genug zu essen.", [], 0);
+      if (lvl > old) s.story(`ration:${lvl}`, 12, "event", lvl === 2 ? T.rationHard : T.rationLight, [], 0);
+      else if (lvl === 0) s.story("ration:0", 12, "event", T.rationEnd, [], 0);
     }
     if (this.ration) this.cnt("rationDays");
     // buy grain with the treasury (Dorfrat), emergency purchase without vote
@@ -811,19 +799,19 @@ export class Land {
       if (this.reserve < 3 && (asked >= 4 || recentlyRejected) && d - (this.asked["notkauf"] ?? -999) >= 20) {
         this.asked["notkauf"] = d;
         const r = this.orderGrain(Math.min(amount, this.cons * 20), "Not");
-        if (r) s.addChron("event", `In höchster Not schickt der Dorfrat ohne lange Abstimmung nach einem Kornhändler. ${r}`, [], 0);
+        if (r) s.addChron("event", T.emergencyBuy(r), [], 0);
       } else if (!recentlyRejected && asked >= 10) {
-        if (!this.motion("land_korn", String(Math.round(amount)), 5)) { const r = this.orderGrain(amount, "Rat"); if (r) s.addChron("event", `Die Gemeinde kauft Korn zu. ${r}`, [], 0); }
+        if (!this.motion("land_korn", String(Math.round(amount)), 5)) { const r = this.orderGrain(amount, "Rat"); if (r) s.addChron("event", T.councilBuy(r), [], 0); }
       }
     }
-    // Kornspeicher after a hungry year (drama public works)
+    // granary ("kornspeicher") after a hungry year (drama public works)
     const dr = s.drama as unknown as { rules?: { built: string[]; projects: { id: string }[] }; motion?: (q: unknown) => void };
     if (dr.rules && dr.motion && (this.famineYear[year] ?? 0) + (this.stats["grainOrders"] ?? 0) > 3 && !dr.rules.built.includes("kornspeicher")
       && !dr.rules.projects.some((p) => p.id === "kornspeicher") && s.treasury >= 400 && d - (this.asked["kornspeicher"] ?? -999) >= 45) {
       this.asked["kornspeicher"] = d;
       dr.motion({ kind: "project", project: "kornspeicher", prio: 4 });
     }
-    // clearing fertile land (Dorfrat decides)
+    // clearing fertile land (the village council decides)
     if (!this.clearing && d - (this.rejected["rodung"] ?? -999) >= 40 && d - (this.asked["land_rodung"] ?? -999) >= 12) {
       const p = this.places.filter((q) => q.kind === "fertile" && q.found !== undefined && !q.cleared).sort((a, b) => Math.hypot(a.x - CX, a.y - CY) - Math.hypot(b.x - CX, b.y - CY))[0];
       if (p && d - p.found! >= 3) {
@@ -835,7 +823,7 @@ export class Land {
       const a = s.agents.get(id);
       if (!a?.alive || a.task?.kind === "explore") continue;
       this.trip.delete(id);
-      if (n >= 18) s.story(`erkundet:${id}`, 8, "misc", `${a.info.name} ist weit über die bekannten Wege hinaus gewandert und erzählt von ${a.x >= 70 ? "den Wäldern und Wiesen im Osten" : a.y >= 54 ? "dem Land im Süden" : "neuem Land hinter dem Waldrand"}.`, [id]);
+      if (n >= 18) s.story(`erkundet:${id}`, 8, "misc", T.exploreStory(a.info.name, a.x >= 70 ? "east" : a.y >= 54 ? "south" : "other"), [id]);
     }
     void farmers;
     this.viewCache = undefined;
@@ -857,7 +845,7 @@ export class Land {
       reserveDays: Math.round(s.food / Math.max(1, s.living().length * 1.8)),
       places: this.places.filter((p) => p.found !== undefined).map((p) => ({ name: p.name, kind: p.kind, x: p.x, y: p.y })),
       ...(c && cp ? { clearing: { name: cp.name, done: c.done, total: c.tiles.length } } : {}),
-      ...(this.grain ? { grain: `Kornwagen unterwegs (${this.grain.amount} Rationen)` } : {}),
+      ...(this.grain ? { grain: T.grainCart(this.grain.amount) } : {}),
     };
     return this.viewCache;
   }

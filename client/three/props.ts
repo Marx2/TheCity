@@ -1,4 +1,4 @@
-// [Natur] Instanced vegetation and nature props.
+// [Nature] Instanced vegetation and nature props.
 //  • trees in several species: oak, beech, birch (from tree_oak), spruce and pine (from tree_pine), willows at
 //    the river, fruit trees (apple / pear / cherry) in the gardens and small orchards near houses and farms
 //  • every broadleaf crown = a few lumpy "core" volumes + clustered alpha-tested leaf cards (FLUX painted leaf
@@ -361,7 +361,7 @@ function broadleaf(sp: TreeSpec, seed: number, cardsF: number): TreeGeo {
   return { wood: wood.build(), crown: crown.build(), crownLo: crownLo.build(), woodLo: woodLo.build(), fruit: sp === SPEC.fruit ? fruitG.build() : undefined };
 }
 
-/** spruce (Fichte): conical, tiers of drooping needle branches around a cone core */
+/** spruce: conical, tiers of drooping needle branches around a cone core */
 function spruce(seed: number, cardsF: number): TreeGeo {
   const r = rng(seed);
   const wood = new GB(), woodLo = new GB(), crown = new GB(), crownLo = new GB();
@@ -411,7 +411,7 @@ function spruce(seed: number, cardsF: number): TreeGeo {
   return { wood: wood.build(), crown: crown.build(), crownLo: crownLo.build(), woodLo: woodLo.build() };
 }
 
-/** pine (Kiefer): tall bare reddish trunk, a few flat needle clusters at the top */
+/** pine: tall bare reddish trunk, a few flat needle clusters at the top */
 function pine(seed: number, cardsF: number): TreeGeo {
   const r = rng(seed);
   const wood = new GB(), woodLo = new GB(), crown = new GB(), crownLo = new GB();
@@ -856,7 +856,7 @@ export function createProps(props: Prop[], ctx: ModelCtx, env?: NaturEnv): Props
   const col = new THREE.Color(), haze = new THREE.Color(0.52, 0.58, 0.7);
   let season: Season = ctx.season;
   let known: ((x: number, y: number) => boolean) | null = null;
-  // [Wirtschaft] field states from the server (economy.ts): height and colour of the crop per tile
+  // [Economy] field states from the server (economy.ts): height and colour of the crop per tile
   let fieldState: ((x: number, y: number) => string | undefined) | null = null;
   const FIELD_SY: Record<string, number> = { b: 0.16, p: 0.01, s: 0.14, g: 0.45, h: 0.85, r: 1.1, v: 0.42, f: 0.75, x: 0.14, w: 0.3 };
   const FIELD_COL: Record<string, number> = { b: 0x9a9468, p: 0x5a4028, s: 0xa6d870, g: 0x7cb848, h: 0xb4c456, r: 0xf0cf6a, v: 0x4f8a3a, f: 0x8a7448, x: 0xd8c890, w: 0x8aaa5a };
@@ -874,7 +874,7 @@ export function createProps(props: Prop[], ctx: ModelCtx, env?: NaturEnv): Props
         const y = ctx.heightAt(it.x, it.y);
         let sc = 0.8 + it.v * 0.45, sy = sc;
         e.set((rr() - 0.5) * 0.06, rr() * 6.28, (rr() - 0.5) * 0.06);
-        const fc = kind === "wheat" ? fieldAt(it) : undefined; // [Wirtschaft]
+        const fc = kind === "wheat" ? fieldAt(it) : undefined; // [Economy]
         const ts = TREE_S[kind];
         if (ts) { sc = ts[0] + it.v * ts[1]; sy = sc * (0.92 + rr() * 0.16); }
         if (kind === "wheat") {
@@ -912,7 +912,7 @@ export function createProps(props: Prop[], ctx: ModelCtx, env?: NaturEnv): Props
         else switch (kind) {
           case "flowers": col.setHex(part.id === "flowerBlooms" ? BLOOMS[Math.floor(v * 61) % BLOOMS.length]! : season === "autumn" ? 0xb0a060 : 0xffffff); break;
           case "reed": case "cattail": col.setHex(season === "autumn" ? 0xd8c070 : season === "winter" ? 0xc8b890 : season === "spring" ? 0xc0f0a0 : 0xffffff); break;
-          case "wheat": { const fc = fieldAt(it); col.setHex(fc && FIELD_COL[fc] !== undefined ? FIELD_COL[fc]! : season === "spring" ? 0x8fc25a : season === "summer" ? 0xf0cf6a : season === "autumn" ? 0xd8c28a : 0xc8c2b0); if (fc) col.multiplyScalar(0.92 + v * 0.16); break; } // [Wirtschaft]
+          case "wheat": { const fc = fieldAt(it); col.setHex(fc && FIELD_COL[fc] !== undefined ? FIELD_COL[fc]! : season === "spring" ? 0x8fc25a : season === "summer" ? 0xf0cf6a : season === "autumn" ? 0xd8c28a : 0xc8c2b0); if (fc) col.multiplyScalar(0.92 + v * 0.16); break; } // [Economy]
           default: col.setRGB(1, 1, 1).multiplyScalar(0.88 + v * 0.24);
         }
         // [Land] unexplored land: dark, hazy silhouettes
@@ -931,7 +931,7 @@ export function createProps(props: Prop[], ctx: ModelCtx, env?: NaturEnv): Props
     if (kind === "mushroom") return season === "summer" || season === "autumn";
     if (part.id === "flowerLeaves") return season !== "winter";
     if (part.id === "flowerBlooms") return season === "spring" || season === "summer";
-    if (kind === "wheat") return fieldState ? true : season !== "winter"; // [Wirtschaft] states decide
+    if (kind === "wheat") return fieldState ? true : season !== "winter"; // [Economy] states decide
     return true;
   };
   function visibility() {
@@ -951,7 +951,7 @@ export function createProps(props: Prop[], ctx: ModelCtx, env?: NaturEnv): Props
     },
     update(_dt: number, t: number) { wind.value = t; snowU.value = season === "winter" ? 1 : 0; },
     setKnown(fn: ((x: number, y: number) => boolean) | null) { known = fn; colours(); },
-    setFields(fn: ((x: number, y: number) => string | undefined) | null) { fieldState = fn; layout(); colours(); visibility(); }, // [Wirtschaft]
+    setFields(fn: ((x: number, y: number) => string | undefined) | null) { fieldState = fn; layout(); colours(); visibility(); }, // [Economy]
     view(cam: THREE.Vector3) {
       if (!big) return;
       let changed = false;

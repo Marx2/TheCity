@@ -5,6 +5,7 @@
 //   2. Nemotron on the shared vLLM via logprob letter readout (one pass per question)
 //   3. null → the caller uses its rule-based code
 import type { Llm } from "./llm.ts";
+import { T } from "../text/jev.ts";
 
 export type Question =
   | { type: "choice"; instructions: string; criteria: Record<string, string> }
@@ -82,10 +83,10 @@ export class Jev {
     try {
       const res = await fetch(`${this.url}/`, { headers: this.headers(), signal: AbortSignal.timeout(3000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      if (!this.jeffUp) console.log("[ai] JEV erreichbar unter " + this.url + (this.model ? ` (Modell: ${this.model})` : ""));
+      if (!this.jeffUp) console.log("[ai] JEV reachable at " + this.url + (this.model ? ` (model: ${this.model})` : ""));
       this.jeffUp = true; this.jeffFails = 0;
     } catch {
-      if (this.jeffUp) console.log("[ai] JEV nicht erreichbar – weiche auf LLM-Logprobs aus");
+      if (this.jeffUp) console.log("[ai] JEV unreachable – falling back to LLM logprobs");
       this.jeffUp = false; this.jeffFails++;
       this.jeffNextCheck = Date.now() + Math.min(300_000, 30_000 * this.jeffFails);
     }
@@ -125,15 +126,14 @@ export class Jev {
   private async viaLlm(state: string, questions: Record<string, Question>, timeoutMs: number): Promise<Answers> {
     const llm = this.llm;
     if (!llm) throw new Error("no LLM backend configured");
-    const sys = "Du bist ein Entscheidungsmodell. Wende das Kriterium auf die beschriebene Person und Lage an. " +
-      "Antworte ausschließlich mit dem Buchstaben der zutreffenden Option.";
+    const sys = T.system;
     const out: Answers = {};
     const t0 = performance.now();
     await Promise.all(Object.entries(questions).map(async ([name, q]) => {
       const keys = q.type === "choice" ? Object.keys(q.criteria) : q.type === "noul" ? ["true", "false"] : q.criteria.map((_, i) => String(i));
       const descs = q.type === "choice" ? Object.values(q.criteria) : q.type === "noul" ? [q.criteria.true, q.criteria.false] : q.criteria;
       const letters = LETTERS.slice(0, keys.length);
-      const user = `${state}\n\nFrage: ${q.instructions}\n` + letters.map((L, i) => `${L}) ${descs[i]}`).join("\n") + "\n\nAntwort (nur der Buchstabe):";
+      const user = `${state}\n\n${T.question}: ${q.instructions}\n` + letters.map((L, i) => `${L}) ${descs[i]}`).join("\n") + `\n\n${T.answer}`;
       const p = await llm.letterProbs(sys, user, letters, timeoutMs);
       const probs: Record<string, number> = {};
       keys.forEach((k, i) => (probs[k] = p[letters[i]!]!));
@@ -156,14 +156,14 @@ export class Jev {
         if (e instanceof Shed) { this.stats.shed++; return null; }
         // state over the model's context (Ollaya /v1): rules for this one, backend stays up
         if (e instanceof TooLong) { this.stats.failed++; return null; }
-        // [Jeff-Timeout] a timeout means Jeff is up but the GPU is busy (Nemotron bursts): decide by rules
+        // [Jeff timeout] a timeout means Jeff is up but the GPU is busy (Nemotron bursts): decide by rules
         // instead of marking Jeff down — the Nemotron fallback would only add load where it hurts most
         if ((e as Error)?.name === "TimeoutError") { this.stats.failed++; this.stats.timeouts++; return null; }
         // a single timeout under load is not an outage: only 3 errors in a row mark Jeff down
         if (++this.jeffErrRun >= 3) {
           this.jeffUp = false; this.jeffFails++; this.jeffErrRun = 0;
           this.jeffNextCheck = Date.now() + 30_000;
-          console.log("[ai] JEV-Fehler, weiche aus:", String(e).slice(0, 160));
+          console.log("[ai] JEV error, falling back:", String(e).slice(0, 160));
         }
         this.stats.failed++;
         return null;

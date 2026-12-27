@@ -159,7 +159,7 @@ function tavern(c: BCtx, W: number, D: number) {
   const F = boxFaces(wallW, wallD, 0.1, 0, -0.1).front;
   lantern(kit, F, -0.24, 0.45);
   lantern(kit, F, 0.24, 0.45);
-  // [Gebäude] beer garden: two poles with a sagging string of lights over the tables, potted bay trees
+  // [Building] beer garden: two poles with a sagging string of lights over the tables, potted bay trees
   const px = wallW / 2 - 0.12, pz = fz + 0.7, ly = 0.8;
   for (const s of [-1, 1]) {
     kit.add("wood", cyl(0.02, 0.025, ly + 0.05, 6), { pos: [s * px, (ly + 0.05) / 2, pz], color: 0x5a3c26 });
@@ -180,7 +180,7 @@ function tavern(c: BCtx, W: number, D: number) {
 }
 
 function church(c: BCtx, W: number, D: number) {
-  // [Gebäude] plastered nave on an ashlar plinth with buttresses and stained-glass windows, apse, west tower with
+  // [Building] plastered nave on an ashlar plinth with buttresses and stained-glass windows, apse, west tower with
   // louvred belfry, four clock faces, octagonal spire with golden ball and cross
   const { kit, snow } = c;
   const white = 0xf3eee2, stoneCol = 0xe2d8c4, plinth = 0xc8bca4;
@@ -366,7 +366,7 @@ function smithy(c: BCtx, W: number, D: number) {
   const fx = ocx + 0.1, fz = -0.05 - wallD / 2 + 0.3;
   kit.add("stone", box(0.42, 0.3, 0.36, 0.02), { pos: [fx, 0.15, fz], color: 0x8c8378 });
   kit.add("glow", box(0.3, 0.03, 0.24, 0.01), { pos: [fx, 0.31, fz], color: 0xffa040 });
-  // [Gebäude] heaped glowing coals, bellows, tongs; the shared glow material flickers like a fire
+  // [Building] heaped glowing coals, bellows, tongs; the shared glow material flickers like a fire
   for (let i = 0; i < 7; i++) kit.add("glow", sphere(0.035, 5, 4), { pos: [fx + (c.rnd() - 0.5) * 0.22, 0.33, fz + (c.rnd() - 0.5) * 0.16], scale: [1, 0.6, 1], color: i % 2 ? 0xff7a20 : 0xffc060 });
   kit.add("planks", box(0.22, 0.05, 0.14, 0.01), { pos: [fx - 0.3, 0.32, fz], rot: [0, 0, 0.2], color: 0x6a4428 });
   kit.add("cloth", box(0.18, 0.06, 0.13), { pos: [fx - 0.3, 0.27, fz], rot: [0, 0, 0.2], color: 0x5a3a28 });

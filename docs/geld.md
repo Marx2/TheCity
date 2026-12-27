@@ -1,253 +1,253 @@
-# Geld: Unterhalt, Lehnsherr, Feste & Stiftungen, Verbrauchsgüter
+# Money: upkeep, liege lord, festivals & endowments, consumer goods
 
-Stand: 25.12.2026. Modul `server/geld.ts` (Klasse `Geld`, `sim.geld`), Stellschrauben in `GELD` und `KONSUM` am Anfang der Datei.
-Client: `client/geld.ts` (Reiter „Kasse“ in der Übersicht, Waren im Personen- und Hausfenster, Gott-Knöpfe „Kasse & Lehnsherr“), `client/three/geld3d.ts` (Verfall, Stiftungen, Festschmuck, Zelte der Knechte).
-Noch **nicht live**: getestet offline und auf einem eigenen Testserver (Port 8498, Kopie der Welt).
+As of: 25 Dec 2026. Module `server/geld.ts` (class `Geld`, `sim.geld`), tuning knobs in `GELD` and `KONSUM` at the top of the file.
+Client: `client/geld.ts` (the "Treasury" tab in the overview, goods in the person and house windows, God buttons "Treasury & Liege Lord"), `client/three/geld3d.ts` (decay, endowments, festival decorations, the men-at-arms' tents).
+**Not live yet**: tested offline and on a separate test server (port 8498, copy of the world).
 
-Auftrag des Besitzers: Sind alle Großprojekte gebaut, wächst die Gemeinschaftskasse ohne Ende (60 000–110 000 Taler nach 12 Jahren), und auch die Geldbeutel der Leute werden immer voller. Es fehlen Ausgaben, die jedes Jahr wiederkehren.
+The owner's brief: Once all major projects are built, the community treasury grows without end (60,000–110,000 coins after 12 years), and the people's purses keep filling up too. There are no expenses that recur every year.
 
-Alle Haken in gemeinsamen Dateien tragen den Kommentar `[Geld]`.
+All hooks in shared files carry the comment `[Money]`.
 
-## Woher das Geld kommt (Messung im alten Code)
+## Where the money comes from (measured in the old code)
 
-Ein Jahr der Basis (Seed 1, Kasse mit Zuordnung jeder Buchung zur Quellzeile):
+One baseline year (seed 1, treasury with every booking assigned to its source line):
 
-| Posten | Taler im 1. Jahr |
+| Item | Coins in year 1 |
 |---|---|
-| Verkauf von Überschuss (Holz, Bretter, Stein … über der Lagergrenze, `economy.daily`, 0,2 Taler je Stück) | +8 983 |
-| Spenden und Hauskäufe (`life.ts`) | +5 233 |
-| Steinbruch (`land.ts`) | +765 |
-| Erbe ohne Erben (`drama.ts`) | +600 |
-| Marktzoll | +46 |
-| Kornkäufe | −2 736 |
-| Großprojekte und Löhne | −3 084 |
-| Steuereintreiber (Zufallsereignis) | −1 435 |
+| Sale of surplus (wood, boards, stone … above the storage limit, `economy.daily`, 0.2 coins per piece) | +8,983 |
+| Donations and house purchases (`life.ts`) | +5,233 |
+| Quarry (`land.ts`) | +765 |
+| Inheritance without heirs (`drama.ts`) | +600 |
+| Market toll | +46 |
+| Grain purchases | −2,736 |
+| Major projects and wages | −3,084 |
+| Tax collector (random event) | −1,435 |
 
-Die Wochenabgabe stand die ganze Zeit auf 0 %. Die Kasse wächst also vor allem durch den Verkauf von Überschuss und durch Spenden – beides wächst mit dem Dorf.
+The weekly levy stood at 0% the whole time. So the treasury grows mainly through the sale of surplus and through donations – both grow with the village.
 
-## 1. Unterhalt
+## 1. Upkeep
 
-Jeder fertige Bau des Rats kostet Unterhalt aus der Kasse:
-- alle Großprojekte aus `entwicklung.ts` außer dem Ackerland,
-- die alten Ratsbauten aus `drama.ts` (Brunnen, Kornspeicher, Brücke, Palisade),
-- die Stiftungen (außer der Armenstiftung).
+Every finished council building costs upkeep from the treasury:
+- all major projects from `entwicklung.ts` except the farmland,
+- the old council buildings from `drama.ts` (well, granary, bridge, palisade),
+- the endowments (except the alms endowment).
 
-**Bauwert** = Taler + Material (Grundpreise) + Arbeitsminuten × 0,025. **Jahresunterhalt** = Bauwert × Satz × (0,7 + 0,3 × Einwohner/200, höchstens ×1,3) × `unterhaltMult`.
-Gezahlt wird jeden Monat (Tag 12 jedes 30-Tage-Abschnitts) ein Zwölftel; 30 % davon gehen als Lohn an Handwerker im Dorf.
+**Building value** = coins + material (base prices) + work minutes × 0.025. **Annual upkeep** = building value × rate × (0.7 + 0.3 × inhabitants/200, at most ×1.3) × `unterhaltMult`.
+It is paid every month (day 12 of each 30-day period) as one twelfth; 30% of it goes as wages to craftsmen in the village.
 
-| Bau | Satz | Bau | Satz |
+| Building | Rate | Building | Rate |
 |---|---|---|---|
-| Laternen (Talg, Öl) | 12 % | Spital (Pflege) | 8 % |
-| Badehaus (Feuerholz) | 7 % | Palisade | 6 % |
-| Schulhaus, Wassermühle | 5 % | Wasserleitung, Bücherei, Rathaus, Brücke | 4 % |
-| Kornhaus, Gerberei, Steinwege, Marktplatz, Stadtmauer, Brunnen, Kornspeicher | 3 % | Steinbrücke | 2 % |
-| Stiftungen | 1,5 % | | |
+| Lanterns (tallow, oil) | 12% | Infirmary (care) | 8% |
+| Bathhouse (firewood) | 7% | Palisade | 6% |
+| Schoolhouse, watermill | 5% | Aqueduct, library, town hall, bridge | 4% |
+| Great granary, tannery, stone paths, market square, town wall, well, granary | 3% | Stone bridge | 2% |
+| Endowments | 1.5% | | |
 
-**Zustand** (0–100 %):
-- bezahlt: +1 % im Monat (bis 100 %),
-- nicht bezahlt (Kasse leer): −7 % im Monat, Chronik „Die Kasse ist leer …“,
-- Schäden: je Bau und Monat 1,2 % Chance, bei Sturm 2 % je Tag; ein Schaden kostet 15–35 %.
+**Condition** (0–100%):
+- paid: +1% per month (up to 100%),
+- unpaid (treasury empty): −7% per month, chronicle "The treasury is empty …",
+- damage: per building and month a 1.2% chance, during a storm 2% per day; damage costs 15–35%.
 
-**Wirkung:** ab 70 % voll, darunter linear weniger, bei 10 % keine mehr (`geld.eff(id)`). Die Hebel der Großprojekte (`entw.recalc`) werden damit potenziert; die alten Ratsbauten (Brücke, Brunnen, Palisade) wirken unter 50 % nicht mehr. Verfallene Laternen leuchten nachts schwächer (`fx.lit`).
+**Effect:** full from 70%, below that linearly less, none at 10% (`geld.eff(id)`). The modifiers of the major projects (`entw.recalc`) are scaled by it; the old council buildings (bridge, well, palisade) stop working below 50%. Decayed lanterns shine more weakly at night (`fx.lit`).
 
-**Chronik:** unter 50 % „zeigt deutliche Spuren des Verfalls“ (mit Text je Bau, z. B. „Viele Laternen bleiben nachts dunkel“), unter 20 % „verfällt“ (alle erfahren es, Ärger).
+**Chronicle:** below 50% "shows clear signs of decay" (with text per building, e.g. "Many lanterns stay dark at night"), below 20% "is falling into ruin" (everyone learns of it, anger).
 
-**Reparatur:** unter 70 % Zustand. Kosten = Bauwert × 0,4 × (1 − Zustand).
-- Bis 60 Taler bestellt der Rat die Handwerker ohne Abstimmung (wenn die Kasse das Dreifache hat).
-- Darüber stimmt der Rat ab (Ext-Antrag `geld_reparatur`, unter 35 % mit Vorrang 4). Dafür sind Handwerker, Gemeinsinnige und alle bei voller Kasse.
-- 40 % der Reparaturkosten bleiben bei Handwerkern im Dorf.
-- Abgelehnt: frühestens nach 60 Tagen wieder.
+**Repair:** below 70% condition. Cost = building value × 0.4 × (1 − condition).
+- Up to 60 coins the council orders the craftsmen without a vote (if the treasury holds three times that).
+- Above that the council votes (ext motion `geld_reparatur`, below 35% with priority 4). In favor are craftsmen, the public-spirited and everyone when the treasury is full.
+- 40% of the repair cost stays with craftsmen in the village.
+- Rejected: returns after 60 days at the earliest.
 
-**3D:** abgenutzte Gebäude des Rats bekommen Schutthaufen, umgefallene Bretter und Moosflecken; eine verfallende Mauer Schutt entlang des Rings; verfallende Steinwege Grasbüschel und Löcher.
+**3D:** worn council buildings get rubble heaps, fallen boards and moss patches; a decaying wall gets rubble along the ring; decaying stone paths get tufts of grass and holes.
 
-## 2. Lehnsherr und Zins
+## 2. Liege lord and levy
 
-Ein Lehnsherr von außen (zufällig: Graf, Freiherr oder Landgraf von Falkenau, Rabenstein, Wolfsegg, Hohenwart, Eichberg, Lindenfels, Schwarzach oder Greifenhain) verlangt jedes Jahr am Tag 283 (nach der Ernte) den **Martinszins**:
+An outside liege lord (random: count, baron or landgrave of Falkenau, Rabenstein, Wolfsegg, Hohenwart, Eichberg, Lindenfels, Schwarzach or Greifenhain) demands the **Martinmas levy** every year on day 283 (after the harvest):
 
-Zins = (120 + 5 × Einwohner + 8 % der Kasse + 2 % des Vermögens der Leute) × 1,5 als Stadt × (1 − 0,12 × Gunst) × 6/7 mit Privileg „Zinsnachlass“ × 1,25 im Jahr nach einer Pfändung; in 12 % der Jahre kommt eine **Bede** für den Krieg des Lehnsherrn dazu (+40 %).
+Levy = (120 + 5 × inhabitants + 8% of the treasury + 2% of the people's wealth) × 1.5 as a town × (1 − 0.12 × favor) × 6/7 with the privilege "Levy reduction" × 1.25 in the year after a distraint; in 12% of years an **aid** for the liege lord's war is added (+40%).
 
-Ablauf:
-1. Der **Vogt** kommt als sichtbarer Gast (wohnt im Gasthaus, rotes Wams, geht zum Rathaus oder Markt) und verliest die Forderung: Chronik, Frist 12 Tage.
-2. Der Rat stimmt ab (Ext-Antrag `geld_zins`, Vorrang 5): **zahlen?** Dafür: Obrigkeitssinn, Angst, volle Kasse, Knechte im Dorf; dagegen: Sturheit, leere Kasse, ein früherer Beschluss „Abgabe verweigern“ (`drama.rules.refuseTax`). **Erinnerung:** Jeder Strafzins und jede Pfändung der letzten 3 Jahre (höchstens 2 zählen) macht die Ratsleute bereiter zu zahlen bzw. zu feilschen (+0,25 je Fall) – ohne das schaukelte sich der Streit mit dem Lehnsherrn in den Tests jedes Jahr weiter auf.
-3. Nein → zweite Abstimmung (`geld_zins2`): **feilschen statt verweigern?**
-   - Feilschen: Der Bürgermeister (sonst der Stadtschreiber oder ein angesehener Erwachsener) verhandelt. Erfolg 35 % + Geselligkeit × 0,3 + Gunst × 0,2 (+10 % mit Stadtschreiber): 55 % davon **Nachlass** (12–30 %), sonst **Aufschub** (60 Tage, +8 %). Misserfolg: Es wird voll gezahlt.
-   - Verweigern: Gunst −0,3, ein Privileg geht verloren, nach 18–28 Tagen kommt der Vogt wieder.
-4. Reicht die Kasse nicht, wird gezahlt, was da ist (50 Taler bleiben), der Rest wird für 60 Tage aufgeschoben (+8 %).
-5. **Strafe** (nach Verweigerung oder abgelaufenem Aufschub): Strafzins ×1,5 (nach Aufschub ×1,25) und **Einquartierung**: 1 Knecht je 40 Einwohner (mindestens 3) für 25–40 Tage. Sie essen 1,6 Rationen am Tag, die Gastgeber-Haushalte haben −0,04 Stimmung, es gibt Streit, Diebstahl, Ärger (Chronik). Der Rat stimmt erneut ab.
-6. Wird auch der Strafzins verweigert (oder ziehen die Knechte nach ihrer Zeit ab, ohne Geld): **Pfändung** – zuerst die Kasse, dann bis zu 25 % der Geldbeutel (die Reichsten zuerst), dann Korn (0,3 Taler je Scheffel). Gunst −0,2, im nächsten Jahr +25 % Zins.
+Procedure:
+1. The **bailiff** arrives as a visible guest (lodges at the inn, red doublet, goes to the town hall or market) and reads out the demand: chronicle, deadline 12 days.
+2. The council votes (ext motion `geld_zins`, priority 5): **pay?** In favor: sense of authority, fear, full treasury, men-at-arms in the village; against: stubbornness, empty treasury, an earlier decision "refuse the levy" (`drama.rules.refuseTax`). **Memory:** Every penalty levy and every distraint of the last 3 years (at most 2 count) makes the councilors more willing to pay or to haggle (+0.25 per case) – without it the dispute with the liege lord escalated further every year in the tests.
+3. No → second vote (`geld_zins2`): **haggle instead of refusing?**
+   - Haggling: The mayor (otherwise the town clerk or a respected adult) negotiates. Success 35% + sociability × 0.3 + favor × 0.2 (+10% with a town clerk): 55% of those are a **reduction** (12–30%), otherwise a **deferral** (60 days, +8%). Failure: it is paid in full.
+   - Refusing: favor −0.3, a privilege is lost, after 18–28 days the bailiff returns.
+4. If the treasury is insufficient, what is there is paid (50 coins remain), and the rest is deferred for 60 days (+8%).
+5. **Penalty** (after refusal or an expired deferral): penalty levy ×1.5 (after deferral ×1.25) and **billeting**: 1 man-at-arms per 40 inhabitants (at least 3) for 25–40 days. They eat 1.6 rations a day, the host households have −0.04 mood, there are quarrels, theft, anger (chronicle). The council votes again.
+6. If the penalty levy is also refused (or the men-at-arms leave after their time without money): **distraint** – first the treasury, then up to 25% of the purses (the richest first), then grain (0.3 coins per bushel). Favor −0.2, +25% levy next year.
 
-**Gunst und Privilegien:** pünktlich +0,1, nach Feilschen +0,03, verspätet −0,05. Vor jeder neuen Forderung rückt die Gunst um 30 % zurück Richtung 0,1 (`gunstErholung`) – Groll verblasst, Wohlwollen auch. Nach mindestens 2 pünktlichen Jahren in Folge, mit Gunst ≥ 0,35 und frühestens 500 Tage nach dem letzten Privileg (Chance 50 %) gewährt der Lehnsherr ein Privileg:
+**Favor and privileges:** on time +0.1, after haggling +0.03, late −0.05. Before each new demand, favor moves 30% back toward 0.1 (`gunstErholung`) – grudges fade, and so does goodwill. After at least 2 consecutive on-time years, with favor ≥ 0.35 and at the earliest 500 days after the last privilege (chance 50%), the liege lord grants a privilege:
 
-| Privileg | Wirkung |
+| Privilege | Effect |
 |---|---|
-| Marktprivileg | Karawanen ×1,15, Preise ×1,05 |
-| Holzrecht im Grafenwald | Holzschlag ×1,1 |
-| Jagdrecht | Jagd ×1,2 |
-| Zinsnachlass | Zins × 6/7 |
-| Freizügigkeit | Zuzug ×1,1 |
+| Market privilege | Caravans ×1.15, prices ×1.05 |
+| Wood right in the count's forest | Logging ×1.1 |
+| Hunting right | Hunting ×1.2 |
+| Levy reduction | Levy × 6/7 |
+| Freedom of movement | Immigration ×1.1 |
 
-Das alte Zufallsereignis „Steuereintreiber“ aus `drama.ts` kommt nicht mehr vom Schicksal; der Gott-Knopf „Steuereintreiber“ ruft jetzt den Vogt.
+The old random event "Tax collector" from `drama.ts` no longer comes from fate; the God button "Tax collector" now summons the bailiff.
 
-## 3. Feste und Stiftungen
+## 3. Festivals and endowments
 
-**Rücklage** = 1 200 + 12 × Einwohner + die Hälfte der Kosten aller gerade möglichen Großprojekte (höchstens 3 000). Erst darüber gibt die Kasse Geld für Feste aus, damit Bauten Vorrang haben.
+**Reserve** = 1,200 + 12 × inhabitants + half the cost of all currently possible major projects (at most 3,000). Only above it does the treasury spend money on festivals, so that buildings take priority.
 
-**Feste** (Ext-Antrag `geld_fest`, Vorrang 3):
-- Vorgeschlagen, wenn die Kasse über 1,3 × Rücklage liegt, frühestens 35 Tage nach dem letzten Vorschlag, höchstens 4 im Jahr. Chance je Tag 4 % × (Kasse/Rücklage − 1): je reicher, desto öfter.
-- **Pracht** = 0,8 + (Kasse/Rücklage − 1,3) × 0,6, zwischen 1 und 4. Kosten = (Grund + je Kopf × Einwohner) × Pracht.
-- Nach dem Fest muss mindestens 0,8 × Rücklage bleiben.
+**Festivals** (ext motion `geld_fest`, priority 3):
+- Proposed when the treasury is above 1.3 × reserve, at the earliest 35 days after the last proposal, at most 4 per year. Chance per day 4% × (treasury/reserve − 1): the richer, the more often.
+- **Splendor** = 0.8 + (treasury/reserve − 1.3) × 0.6, between 1 and 4. Cost = (base + per head × inhabitants) × splendor.
+- After the festival at least 0.8 × reserve must remain.
 
-| Fest | Grund + je Kopf | Jahreszeit | Besonderes |
+| Festival | Base + per head | Season | Special |
 |---|---|---|---|
-| Jahrmarkt | 350 + 2,5 | Frühling–Herbst | lockt eine Händlerkarawane an |
-| Kirmes | 250 + 1,5 | Sommer, Herbst | Gläubige sind eher dafür |
-| Großes Erntefest | 300 + 2 | Herbst | Festmahl (1,6 Rationen je Kopf), Bauern dafür |
-| Schützenfest | 250 + 1,5 | Frühling, Sommer | ein Schützenkönig (Ruf) |
-| Lichtermarkt | 200 + 1,5 | Winter | jede Familie bekommt Kerzen |
+| Annual fair | 350 + 2.5 | Spring–autumn | attracts a merchant caravan |
+| Parish fair | 250 + 1.5 | Summer, autumn | The faithful are more in favor |
+| Great Harvest Festival | 300 + 2 | Autumn | Feast (1.6 rations per head), farmers in favor |
+| Marksmen's festival | 250 + 1.5 | Spring, summer | a marksmen's king (reputation) |
+| Festival of lights market | 200 + 1.5 | Winter | every family receives candles |
 
-Wirkung: Freude (Freude-Speicher aus `life.ts`, mit Pracht stärker), 20 Tage +0,015 × Pracht^0,3 Stimmung, Spannung im Dorf sinkt, `festivalUntil` (Tanz, Gespräche über das Fest), Essen aus dem Lager.
-Geld: 40 % bleiben im Dorf (Wirt 45 %, Bäcker 30 %, gesellige Spielleute 25 %), der Rest geht an fahrende Leute. Dazu geben die Leute selbst aus (bis 4 % ihres Geldes).
-3D: Wimpelketten und ein Bänderbaum auf dem Platz, solange das Fest läuft.
+Effect: joy (joy store from `life.ts`, stronger with splendor), 20 days of +0.015 × splendor^0.3 mood, tension in the village drops, `festivalUntil` (dancing, talk about the festival), food from the store.
+Money: 40% stays in the village (innkeeper 45%, baker 30%, sociable minstrels 25%), the rest goes to traveling people. In addition people spend money themselves (up to 4% of their money).
+3D: Bunting strings and a ribbon tree on the square while the festival lasts.
 
-**Stiftungen** (Ext-Antrag `geld_stiftung`, je einmal): ab 2,2 × Rücklage, frühestens 150 Tage nach dem letzten Vorschlag. Kosten × (1 + Einwohner/300).
+**Endowments** (ext motion `geld_stiftung`, once each): from 2.2 × reserve, at the earliest 150 days after the last proposal. Cost × (1 + inhabitants/300).
 
-| Stiftung | Taler (Grund) | braucht | Wirkung | 3D |
+| Endowment | Coins (base) | requires | Effect | 3D |
 |---|---|---|---|---|
-| buntes Kirchenfenster | 1 200 | Kirche | Stimmung +0,006, Gewissensunruhe −0,08 | Rosenfenster, leuchtet nachts |
-| neue Kirchenglocke | 1 000 | Kirche | +0,004, −0,05 | Glockenstuhl neben der Kirche |
-| Denkmal auf dem Platz | 1 500 | – | +0,006, ehrt den angesehensten Toten | Bronzefigur auf Sockel |
-| Brunnen mit Figur | 800 | – | +0,005 | Brunnenbecken mit Figur |
-| Uhr am Rathaus | 1 400 | Rathaus | +0,003, Fleiß ×1,02 | Uhr an der Rathausfront |
-| Armenstiftung | 1 500 | – | Fonds: jede Woche bis 5 Taler an die 12 Ärmsten | – |
+| stained-glass church window | 1,200 | Church | Mood +0.006, pangs of conscience −0.08 | Rose window, glows at night |
+| new church bell | 1,000 | Church | +0.004, −0.05 | Bell frame next to the church |
+| Monument on the square | 1,500 | – | +0.006, honors the most respected dead person | Bronze figure on a plinth |
+| Fountain with a figure | 800 | – | +0.005 | Fountain basin with a figure |
+| Clock on the town hall | 1,400 | Town hall | +0.003, diligence ×1.02 | Clock on the town hall front |
+| Alms endowment | 1,500 | – | Fund: every week up to 5 coins to the 12 poorest | – |
 
-Der Antragsteller (Pfarrer bei kirchlichen Stiftungen, sonst Bürgermeister oder ein Reicher) gewinnt Ruf.
+The proposer (the priest for church endowments, otherwise the mayor or a rich person) gains reputation.
 
-## 4. Verbrauchsgüter
+## 4. Consumer goods
 
-Händlerkarawanen verkaufen jetzt Waren, die Haushalte immer wieder kaufen (ersetzt den pauschalen „Luxuskauf“ der Reichen in `entw.marketDay`).
+Merchant caravans now sell goods that households buy again and again (replaces the wealthy's flat "luxury purchase" in `entw.marketDay`).
 
-| Ware | Grundpreis | Verbrauch je Tag | Stimmung | Gesundheit | Gewohnheit |
+| Good | Base price | Consumption per day | Mood | Health | Habit |
 |---|---|---|---|---|---|
-| Salz | 0,5 | 0,025 je Kopf | +0,008 | Sterberisiko ×0,985 | schwach |
-| Gewürze | 4 | 0,006 je Kopf | +0,02 | – | mittel |
-| Zucker & Honig | 1,4 | 0,012 je Kopf | +0,016 | – | mittel |
-| Rauchkraut | 1,2 | 0,025 je Raucher | +0,018 | ×1,03 | stark |
-| Wein | 0,9 | 0,035 je Erwachsenem | +0,022 | ×1,01 | mittel |
-| Kräutertee | 0,7 | 0,015 je Kopf | +0,006 | ×0,975 | schwach |
-| Kerzen & Lampenöl | 0,45 | 0,12 je Haushalt (Winter ×1,8, Sommer ×0,5) | +0,016 (Winter ×1,8) | – | schwach |
-| feine Seife | 1 | 0,008 je Kopf | +0,006 | ×0,975 | schwach |
-| Tuch & Bänder | 9 | hält ~250 Tage | +0,015 | – | Ruf +0,03 |
-| Schmuck | 70 | hält ~4 Jahre | +0,025 | – | Ruf +0,08, Neid |
+| Salt | 0.5 | 0.025 per head | +0.008 | Mortality risk ×0.985 | weak |
+| Spices | 4 | 0.006 per head | +0.02 | – | medium |
+| Sugar & honey | 1.4 | 0.012 per head | +0.016 | – | medium |
+| Smoking herb | 1.2 | 0.025 per smoker | +0.018 | ×1.03 | strong |
+| Wine | 0.9 | 0.035 per adult | +0.022 | ×1.01 | medium |
+| Herbal tea | 0.7 | 0.015 per head | +0.006 | ×0.975 | weak |
+| Candles & lamp oil | 0.45 | 0.12 per household (winter ×1.8, summer ×0.5) | +0.016 (winter ×1.8) | – | weak |
+| fine soap | 1 | 0.008 per head | +0.006 | ×0.975 | weak |
+| Cloth & ribbons | 9 | lasts ~250 days | +0.015 | – | Reputation +0.03 |
+| Jewelry | 70 | lasts ~4 years | +0.025 | – | Reputation +0.08, envy |
 
-**Wer was mag** (`like`, 0–1, fest je Person): aus Charakter und einem Zufallswert je Person.
-- Salz und Kerzen braucht jeder.
-- Gewürze: Neugier.
-- Honig: Kinder.
-- Rauchkraut: gesellige, furchtlose Erwachsene, nur etwa jeder Vierte.
-- Wein: Geselligkeit (der Pfarrer weniger).
-- Kräutertee: Ängstliche und Ältere.
-- Seife: Eitelkeit und Gewissen.
-- Bänder und Schmuck: **Eitelkeit** (aus Geselligkeit, wenig Gewissen und einem Zufallswert).
+**Who likes what** (`like`, 0–1, fixed per person): from character and a random value per person.
+- Salt and candles everyone needs.
+- Spices: curiosity.
+- Honey: children.
+- Smoking herb: sociable, fearless adults, only about one in four.
+- Wine: sociability (the priest less).
+- Herbal tea: the anxious and the elderly.
+- Soap: vanity and conscience.
+- Ribbons and jewelry: **vanity** (from sociability, little conscience and a random value).
 
-**Vorrat je Haushalt** (Wohnhaus): Jeden Tag wird verbraucht, was die Mitglieder mögen. Wer seine Ware hat, bekommt Stimmung und Gesundheit (summiert, Stimmung −0,06 bis +0,08 je Person), und die **Gewohnheit** wächst. Fehlt die Ware bei starker Gewohnheit, gibt es **Verlangen** (bis −0,05 Stimmung je Ware, Chronik „kaut nervös auf der kalten Pfeife“).
+**Stock per household** (dwelling): Every day, what the members like is consumed. Whoever has their goods gets mood and health (summed, mood −0.06 to +0.08 per person), and the **habit** grows. If the good is missing with a strong habit, there is **craving** (up to −0.05 mood per good, chronicle "chews nervously on the cold pipe").
 
-**Einkauf** (der Erwachsene mit dem meisten Geld zahlt aus dem eigenen Beutel):
-- An jedem Markttag einer Karawane prüft jeder Haushalt alle Waren mit weniger als 14 Tagen Vorrat und kauft bis auf 45 Tage auf.
-- Budget je Einkauf: 7 % + 8 % × Eitelkeit des Geldbeutels.
-- Kaufchance aus Vorliebe, Gewohnheit, Preis gegenüber dem Grundpreis und Geldnot; Salz fast immer.
-- **Qualität:** Wer mehr Geld hat, kauft feinere Ware: Preis × (0,6 + Geld/250, zwischen 0,7 und 3) × (0,85 + 0,3 × Eitelkeit). Feinere Ware bringt etwas mehr Stimmung. So wachsen die Ausgaben mit dem Wohlstand.
-- Bänder und Schmuck kaufen Eitle mit genug Geld (Schmuck ab 220 Taler). Mit KI fragt das Modul Jeff für bis zu 2 Schmuckkäufe am Tag (70 % Jeff, 30 % Regel).
+**Shopping** (the adult with the most money pays from their own purse):
+- On every market day of a caravan, each household checks all goods with less than 14 days of stock and buys up to 45 days.
+- Budget per purchase: 7% + 8% × vanity of the purse.
+- Purchase chance from preference, habit, price relative to the base price and need for money; salt almost always.
+- **Quality:** Whoever has more money buys finer goods: price × (0.6 + money/250, between 0.7 and 3) × (0.85 + 0.3 × vanity). Finer goods give slightly more mood. This way spending grows with prosperity.
+- Vain people with enough money buy ribbons and jewelry (jewelry from 220 coins). With the AI on, the module asks Jeff for up to 2 jewelry purchases a day (70% Jeff, 30% rule).
 
-**Preise:** Jede Karawane bringt eigene Preise (×0,75–1,35 je Ware); sind bei mehr als 60 % der Haushalte die Vorräte knapp, verlangen die Händler 15 % mehr. Je mehr sie verkaufen, desto teurer wird es (Sättigung).
+**Prices:** Each caravan brings its own prices (×0.75–1.35 per good); if stocks are short in more than 60% of households, the merchants charge 15% more. The more they sell, the more expensive it gets (saturation).
 
-**Krämer:** Der reichste Händler des Dorfes wird Krämer (Chronik „richtet einen Krämerladen ein“). Bei jeder Karawane kauft er mit bis zu 45 % seines Geldes Ware für die Zeit dazwischen (85 % des Marktpreises). Alle 4 Tage (wenn keine Karawane da ist) verkauft er an die Haushalte mit 35 % Aufschlag. Sein Gewinn bleibt im Dorf; was er den Händlern zahlt, fließt ab.
+**Shopkeeper:** The village's richest merchant becomes the shopkeeper (chronicle "sets up a shop"). With every caravan he buys goods with up to 45% of his money for the time in between (85% of the market price). Every 4 days (when no caravan is present) he sells to the households at a 35% markup. His profit stays in the village; what he pays the merchants flows out.
 
-**Wohin das Geld geht:** in den Geldbeutel der Händler. Ziehen sie weiter, verschwindet es aus dem Dorf.
+**Where the money goes:** into the merchants' purses. When they move on, it disappears from the village.
 
-## Oberfläche und Berichte
+## UI and reports
 
-- **Übersicht → Reiter „Kasse“:**
-  - Kasse, Rücklage, Unterhalt im Jahr,
-  - Einnahmen und Ausgaben dieses Jahres (Wochenabgabe, Marktzoll, Verkauf von Überschuss, Spenden, Übriges / Bauten & Löhne, Unterhalt, Reparaturen, Zins, Strafen & Pfändung, Feste, Stiftungen, Korn, Armenhilfe, Ämter, Übriges) und die Summen des Vorjahres,
-  - Lehnsherr (Gunst, pünktliche Jahre, Verweigerungen, offene Forderung mit Frist, Knechte, Vogt, Privilegien, Zahlungen der letzten Jahre),
-  - Zustand und Unterhalt jedes Baus (Balken), Reparaturkosten,
-  - Feste und Stiftungen,
-  - Verbrauchsgüter (Ausgaben je Ware dieses und letztes Jahr, aktueller Preis, Krämer, Gewohnheiten).
-- **Personenfenster:** „Im Haus“, „Mag“, „Gewohnheit“, „Besitzt“; beim Vogt ein Abzeichen.
-- **Hausfenster:** Vorräte des Haushalts (z. B. „Salz 23 T. · Wein reichlich“); bei Ratsbauten Zustand, Unterhalt und Reparaturkosten.
-- **Monats- und Jahresbericht** (`berichtItems`):
-  - Rat: Zinsforderung, Zahlung, Feilschen, Verweigerung, Einquartierung, Pfändung, Privilegien, Festbeschlüsse,
-  - Bauten: Verfall, Schäden, Reparaturen, Stiftungen,
-  - Wirtschaft: Ausgaben der Kasse (Unterhalt, Reparaturen, Zins, Feste, Stiftungen), Verbrauchsgüter, Krämer,
-  - Volk: Feste.
-- **Zeitung:** „Der Vogt ist da“, „Der Zins wird verweigert“, „Knechte des Lehnsherrn einquartiert“, „Pfändung im Dorf!“, „Ein Privileg vom Lehnsherrn“, „Das Dorf feiert“, „Eine Stiftung für alle“, „Es bröckelt“, „Ein Krämerladen öffnet“.
-- **Persona** (Jeff, Dialoge): Gewohnheiten, Schmuck, Einquartierung, der Vogt.
-- **Gott-Modus**, Gruppe „Kasse & Lehnsherr“: Vogt des Lehnsherrn (bzw. nächste Stufe), Fest aus der Kasse, Sturmschaden.
+- **Overview → "Treasury" tab:**
+  - Treasury, reserve, annual upkeep,
+  - Income and expenses of this year (weekly levy, market toll, sale of surplus, donations, other / buildings & wages, upkeep, repairs, levy, penalties & distraint, festivals, endowments, grain, alms, offices, other) and last year's totals,
+  - Liege lord (favor, on-time years, refusals, open demand with deadline, men-at-arms, bailiff, privileges, payments of recent years),
+  - Condition and upkeep of every building (bars), repair costs,
+  - Festivals and endowments,
+  - Consumer goods (spending per good this and last year, current price, shopkeeper, habits).
+- **Person window:** "In the house", "Likes", "Habit", "Owns"; a badge for the bailiff.
+- **House window:** the household's stocks (e.g. "Salt 23 d · Wine plentiful"); for council buildings condition, upkeep and repair costs.
+- **Monthly and annual report** (`berichtItems`):
+  - Council: levy demand, payment, haggling, refusal, billeting, distraint, privileges, festival decisions,
+  - Buildings: decay, damage, repairs, endowments,
+  - Economy: treasury expenses (upkeep, repairs, levy, festivals, endowments), consumer goods, shopkeeper,
+  - People: festivals.
+- **Newspaper:** "The Bailiff Is Here", "The Levy Is Refused", "Liege Lord's Men Billeted", "Distraint in the Village!", "A Privilege from the Liege Lord", "The Village Celebrates", "An Endowment for All", "Things Are Crumbling", "A Shop Opens".
+- **Persona** (Jeff, dialogues): habits, jewelry, billeting, the bailiff.
+- **God mode**, group "Treasury & Liege Lord": Liege lord's bailiff (or the next step), festival from the treasury, storm damage.
 
-## Speichern
+## Saving
 
-`world.json` bekommt den Schlüssel `geld` (`GeldSave`, alle Felder optional). Alte Spielstände ohne `geld`:
-- alle Bauten in gutem Zustand,
-- ein neuer Lehnsherr, erste Forderung am nächsten Tag 283 (mindestens 20 Tage später),
-- jeder Haushalt hat am ersten Tag 10–25 Tage Salz, Kerzen und Honig,
-- keine Gewohnheiten.
+`world.json` gets the key `geld` (`GeldSave`, all fields optional). Old saves without `geld`:
+- all buildings in good condition,
+- a new liege lord, first demand on the next day 283 (at least 20 days later),
+- every household has 10–25 days of salt, candles and honey on the first day,
+- no habits.
 
-Der Vogt ist ein normaler Gast mit Wohnort Gasthaus; ist er nach dem Laden nicht mehr da, wird er vergessen.
+The bailiff is a normal guest with the inn as his residence; if he is gone after loading, he is forgotten.
 
-## Stellschrauben (`GELD` in `server/geld.ts`)
+## Tuning knobs (`GELD` in `server/geld.ts`)
 
-| Name | Wert | Bedeutung |
+| Name | Value | Meaning |
 |---|---|---|
-| `unterhalt`, `unterhaltStiftung`, `unterhaltMult` | s. Tabelle, 1,5 %, 1 | Jahresunterhalt als Anteil am Bauwert |
-| `verfallMonat` / `pflegeMonat` | 0,07 / 0,01 | Zustand ohne / mit Unterhalt |
-| `schadenMonat` / `schadenSturm` | 0,012 / 0,02 | Schadenschance je Monat / Sturmtag |
-| `repAb` / `repFaktor` / `repKlein` | 0,7 / 0,4 / 60 | Reparatur ab, Kostenfaktor, ohne Abstimmung bis |
-| `zinsTag` / `zinsFrist` | 282 / 12 | Tag der Forderung (0-basiert), Frist |
-| `zinsGrund` / `zinsKopf` / `zinsKasse` / `zinsVermoegen` / `zinsStadt` | 120 / 5 / 0,08 / 0,02 / 1,5 | Zinsformel |
-| `gunstErholung` | 0,3 | Gunst rückt je Jahr um diesen Anteil Richtung 0,1 |
-| `strafe` / `aufschub` / `aufschubTage` | 1,5 / 1,08 / 60 | Strafzins, Aufschubzins |
-| `knechtJe` / `knechtTage` | 40 / 25–40 | Einquartierung |
-| `bedeChance` / `bedeAufschlag` | 0,12 / 0,4 | Sondersteuer |
-| `ruecklageGrund` / `ruecklageKopf` | 1 200 / 12 | Rücklage |
-| `festAb` / `stiftungAb` | 1,3 / 2,2 | Feste / Stiftungen ab Kasse ÷ Rücklage |
-| `festAbstand` / `festProJahr` / `festPrachtMax` / `festLokal` | 35 / 4 / 4 / 0,4 | Feste |
-| `stiftungAbstand` | 150 | Tage zwischen Stiftungsvorschlägen |
-| `vorratZiel` / `vorratNach` | 45 / 14 | Vorrat in Tagen nach dem Kauf / Nachkauf darunter |
-| `budget` / `budgetEitel` | 0,07 / 0,08 | Anteil des Geldbeutels je Einkauf |
-| `qualGrund` / `qualTaler` / `qualMax` | 0,6 / 250 / 3 | Qualität (Preisfaktor) nach Geldbeutel |
-| `kraemerAufschlag` / `kraemerTage` | 1,35 / 4 | Krämer |
-| `moodMax` / `moodMin` | 0,08 / −0,06 | Stimmung aus Waren je Person |
-| `jeffKaufTag` | 2 | KI-Fragen zu Schmuckkäufen pro Tag |
+| `unterhalt`, `unterhaltStiftung`, `unterhaltMult` | see table, 1.5%, 1 | Annual upkeep as a share of the building value |
+| `verfallMonat` / `pflegeMonat` | 0.07 / 0.01 | Condition without / with upkeep |
+| `schadenMonat` / `schadenSturm` | 0.012 / 0.02 | Damage chance per month / storm day |
+| `repAb` / `repFaktor` / `repKlein` | 0.7 / 0.4 / 60 | Repair threshold, cost factor, up to without a vote |
+| `zinsTag` / `zinsFrist` | 282 / 12 | Day of the demand (0-based), deadline |
+| `zinsGrund` / `zinsKopf` / `zinsKasse` / `zinsVermoegen` / `zinsStadt` | 120 / 5 / 0.08 / 0.02 / 1.5 | Levy formula |
+| `gunstErholung` | 0.3 | Favor moves by this share toward 0.1 each year |
+| `strafe` / `aufschub` / `aufschubTage` | 1.5 / 1.08 / 60 | Penalty levy, deferral levy |
+| `knechtJe` / `knechtTage` | 40 / 25–40 | Billeting |
+| `bedeChance` / `bedeAufschlag` | 0.12 / 0.4 | Special tax |
+| `ruecklageGrund` / `ruecklageKopf` | 1,200 / 12 | Reserve |
+| `festAb` / `stiftungAb` | 1.3 / 2.2 | Festivals / endowments from treasury ÷ reserve |
+| `festAbstand` / `festProJahr` / `festPrachtMax` / `festLokal` | 35 / 4 / 4 / 0.4 | Festivals |
+| `stiftungAbstand` | 150 | Days between endowment proposals |
+| `vorratZiel` / `vorratNach` | 45 / 14 | Stock in days after purchase / restock below |
+| `budget` / `budgetEitel` | 0.07 / 0.08 | Share of the purse per purchase |
+| `qualGrund` / `qualTaler` / `qualMax` | 0.6 / 250 / 3 | Quality (price factor) by purse |
+| `kraemerAufschlag` / `kraemerTage` | 1.35 / 4 | Shopkeeper |
+| `moodMax` / `moodMin` | 0.08 / −0.06 | Mood from goods per person |
+| `jeffKaufTag` | 2 | AI queries about jewelry purchases per day |
 
-## Testergebnisse
+## Test results
 
-Offline-Läufe ohne KI auf einer Kopie der Live-Welt (Jahr 15, Tag 292, 152 Bewohner, Kasse 11 602 Taler, Vermögen der Leute 38 949 Taler), je 5 Seeds × 12 Dorfjahre, alter Code (Basis) gegen neuen Code. Mittel über die Seeds, in Klammern Spannweite.
+Offline runs without AI on a copy of the live world (year 15, day 292, 152 inhabitants, treasury 11,602 coins, people's wealth 38,949 coins), each 5 seeds × 12 village years, old code (baseline) against new code. Mean over the seeds, range in parentheses.
 
-| Jahr | Kasse Basis | Kasse neu | Vermögen Basis | Vermögen neu | Einwohner B / N | Stimmung B / N | Nahrung B / N |
+| Year | Treasury baseline | Treasury new | Wealth baseline | Wealth new | Inhabitants B / N | Mood B / N | Food B / N |
 |---|---|---|---|---|---|---|---|
-| 1 | 13 593 | 8 813 | 58 799 | 57 647 | 161 / 161 | 0,56 / 0,60 | 19 912 / 28 097 |
-| 3 | 26 975 | 14 129 | 88 764 | 81 635 | 178 / 179 | 0,58 / 0,68 | 40 229 / 25 003 |
-| 5 | 42 609 | 14 970 | 94 656 | 89 504 | 208 / 206 | 0,52 / 0,59 | 50 378 / 40 929 |
-| 8 | 70 292 | 16 761 | 87 706 | 78 690 | 259 / 254 | 0,55 / 0,63 | 40 980 / 35 926 |
-| 10 | 69 363 | 17 012 | 97 815 | 87 966 | 266 / 270 | 0,69 / 0,74 | 36 279 / 44 782 |
-| 12 | 71 576 (61–86 k) | 14 548 (3,2–20 k) | 111 938 | 99 245 | 266 / 269 | 0,60 / 0,66 | 46 719 / 48 916 |
+| 1 | 13,593 | 8,813 | 58,799 | 57,647 | 161 / 161 | 0.56 / 0.60 | 19,912 / 28,097 |
+| 3 | 26,975 | 14,129 | 88,764 | 81,635 | 178 / 179 | 0.58 / 0.68 | 40,229 / 25,003 |
+| 5 | 42,609 | 14,970 | 94,656 | 89,504 | 208 / 206 | 0.52 / 0.59 | 50,378 / 40,929 |
+| 8 | 70,292 | 16,761 | 87,706 | 78,690 | 259 / 254 | 0.55 / 0.63 | 40,980 / 35,926 |
+| 10 | 69,363 | 17,012 | 97,815 | 87,966 | 266 / 270 | 0.69 / 0.74 | 36,279 / 44,782 |
+| 12 | 71,576 (61–86 k) | 14,548 (3.2–20 k) | 111,938 | 99,245 | 266 / 269 | 0.60 / 0.66 | 46,719 / 48,916 |
 
-**Ergebnis:**
-- Die **Kasse** pendelt sich ab Jahr 3 bei etwa 13–18 k Taler ein (Basis: wächst auf 70 k). Kein Seed ging pleite; der tiefste Stand war 365 Taler (Seed 2, Jahr 9, nach Strafzins und Pfändung), danach erholte sich die Kasse wieder.
-- Das **Vermögen der Leute** liegt rund 10 % unter der Basis und wächst langsamer (Jahr 5→12: +11 % statt +18 %); pro Kopf 369 statt 421 Taler. Es wächst noch mit der Einwohnerzahl – ganz flach ist es nicht.
-- **Stimmung** im Mittel höher als in der Basis (Feste, Waren), **Einwohner** und **Nahrung** gleich (im Rahmen des Rauschens).
-- **Lehnsherr** in 12 Jahren je Seed: 2–4 Verweigerungen, 2–3 Einquartierungen, 0–1 Pfändungen, 3–8 Mal gefeilscht; Gunst am Ende −0,34 bis +0,08. Privilegien wurden in keinem Lauf erreicht (s. Lücken).
-- **Zustand der Bauten:** im Mittel 96–98 %, das schlechteste Bauwerk am Ende 70–78 %.
-- Ohne die „Erinnerung“ an Strafen (erste Testrunde) verweigerte der Rat 6–14 Mal, die Gunst sank überall auf −1 und Strafzinsen fraßen 8–13 k im Jahr – deshalb `pain()` und `gunstErholung`.
+**Result:**
+- The **treasury** levels off from year 3 at about 13–18 k coins (baseline: grows to 70 k). No seed went bankrupt; the lowest level was 365 coins (seed 2, year 9, after a penalty levy and distraint), after which the treasury recovered.
+- The **people's wealth** is about 10% below the baseline and grows more slowly (year 5→12: +11% instead of +18%); per head 369 instead of 421 coins. It still grows with the population – it is not completely flat.
+- **Mood** is higher on average than in the baseline (festivals, goods), **inhabitants** and **food** are the same (within the noise).
+- **Liege lord** over 12 years per seed: 2–4 refusals, 2–3 billetings, 0–1 distraints, haggled 3–8 times; favor at the end −0.34 to +0.08. Privileges were not reached in any run (see gaps).
+- **Condition of the buildings:** 96–98% on average, the worst building at the end 70–78%.
+- Without the "memory" of penalties (first test round) the council refused 6–14 times, favor sank to −1 everywhere and penalty levies ate up 8–13 k a year – hence `pain()` and `gunstErholung`.
 
-Ausgaben je Jahr (Mittel, Jahre 3–12 des Laufs): Unterhalt 400–970 Taler (wächst mit den Bauten), Reparaturen 0–260, Zins 3–7,4 k, Strafzins 0–4,3 k, Feste 5–8,3 k (das Maximum von 4 im Jahr wird ab Jahr 2 erreicht), Stiftungen 1,4–2,9 k in den Jahren 1–6 (danach ist alles gestiftet). Verbrauchsgüter: die Leute kaufen bei den Händlern 4,3–9,9 k und beim Krämer 3,9–10,3 k im Jahr; der Krämer kauft dafür 1,4–3,5 k bei den Händlern ein. 40 % der Festausgaben (1,8–4,2 k) und 30 % des Unterhalts bleiben als Lohn im Dorf.
+Expenses per year (mean, years 3–12 of the run): upkeep 400–970 coins (grows with the buildings), repairs 0–260, levy 3–7.4 k, penalty levy 0–4.3 k, festivals 5–8.3 k (the maximum of 4 per year is reached from year 2), endowments 1.4–2.9 k in years 1–6 (after that everything is endowed). Consumer goods: people buy 4.3–9.9 k from the merchants and 3.9–10.3 k from the shopkeeper per year; the shopkeeper in turn buys 1.4–3.5 k from the merchants. 40% of the festival spending (1.8–4.2 k) and 30% of the upkeep stay in the village as wages.
 
-Weitere Tests: Live-Welt-Kopie lädt (alter Spielstand ohne `geld`-Feld; der Lehnsherr wird neu angelegt), Speichern und Laden: `geld` ist nach dem Laden identisch, in allen 10 Läufen ohne Fehler; Typprüfung sauber; Screenshots unter `docs/geld-shots/`.
+Further tests: live-world copy loads (old save without the `geld` field; the liege lord is created anew), saving and loading: `geld` is identical after loading, in all 10 runs without errors; type check clean; screenshots under `docs/geld-shots/`.
 
-## Bekannte Lücken
+## Known gaps
 
-- Privilegien sind sehr selten (Gunst ≥ 0,35 und 2 pünktliche Jahre in Folge wurden in den Tests nie erreicht). Bei Bedarf die Schwelle auf 0,25 senken.
-- Das Vermögen der Leute wächst noch langsam mit der Einwohnerzahl.
-- Die Zeile „Übriges“ im Kassenbuch ist ein Rest (alles, was keinem bekannten Zähler zugeordnet werden konnte).
-- Drama-Bauten (Brunnen, Kornspeicher, Brücke, Palisade) verfallen in der Wirkung, zeigen im 3D aber keine Verfallsspuren.
-- Die Lage der Fensterrose an der Kirche ist ungefähr.
+- Privileges are very rare (favor ≥ 0.35 and 2 consecutive on-time years were never reached in the tests). If needed, lower the threshold to 0.25.
+- The people's wealth still grows slowly with the population.
+- The line "other" in the ledger is a remainder (everything that could not be assigned to a known counter).
+- Drama buildings (well, granary, bridge, palisade) decay in effect but show no signs of decay in 3D.
+- The position of the rose window on the church is approximate.

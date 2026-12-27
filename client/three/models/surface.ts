@@ -1,4 +1,4 @@
-// [Gebäude] Shared building materials.
+// [Building] Shared building materials.
 // • ONE "surface" material for every opaque building part (walls, timber, roofs, stone, brick, paint, metal, foliage,
 //   snow): albedo + normal maps live in two texture arrays (one layer per surface type), the layer / roughness /
 //   metalness / normal strength come per vertex (attribute aSurf). → a building is 1 draw call for its body
@@ -146,7 +146,7 @@ export function surfaceMaterial(): THREE.MeshStandardMaterial {
 const glassU = {
   uNight: { value: 0 },
   uTime: { value: 0 },
-  uGlint: { value: 0 }, // [Optik2] clear glass glints (law „Farnasche macht klares Glas“)
+  uGlint: { value: 0 }, // [Visuals2] clear glass glints (law "fern ash makes clear glass")
   uZenith: { value: new THREE.Color(0x6f9fd8) },
   uHorizon: { value: new THREE.Color(0xdce9f2) },
   uGround: { value: new THREE.Color(0x3a3a2c) },
@@ -181,7 +181,7 @@ export function glassMaterial(): THREE.MeshStandardMaterial {
           float streak = smoothstep( 0.0, 0.08, s ) * ( 1.0 - smoothstep( 0.12, 0.22, s ) ) + 0.5 * smoothstep( 0.42, 0.46, s ) * ( 1.0 - smoothstep( 0.48, 0.52, s ) );
           float day = 1.0 - smoothstep( 0.15, 0.8, uNight );
           outgoingLight += sky * ( fres * 0.75 + streak * 0.35 ) * day;
-          // [Optik2] clear glass: sun glints wander over the panes
+          // [Visuals2] clear glass: sun glints wander over the panes
           float glint = pow( max( 0.0, sin( uTime * 0.9 + vWin.b * 37.0 + ( vWPos.x - vWPos.z ) * 1.7 ) ), 24.0 );
           outgoingLight += vec3( 1.0, 0.96, 0.85 ) * ( glint * 2.4 + fres * 0.3 + streak * 0.25 ) * uGlint * day;
           // warm interior light: each window switches on at its own night level, flickers like a fire
@@ -203,7 +203,7 @@ export function glassMaterial(): THREE.MeshStandardMaterial {
         }
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => "city-glass-v2"; // [Optik2] v2: glints
+  m.customProgramCacheKey = () => "city-glass-v2"; // [Visuals2] v2: glints
   glassMat = m;
   return m;
 }
@@ -211,5 +211,5 @@ export function glassMaterial(): THREE.MeshStandardMaterial {
 /** Day/night for all building glass (shared uniforms). */
 export function setGlassNight(n: number) { glassU.uNight.value = n; }
 export function setGlassTime(t: number) { glassU.uTime.value = t; }
-/** [Optik2] 0 = old glass, 1 = clear glass with glints */
+/** [Visuals2] 0 = old glass, 1 = clear glass with glints */
 export function setGlassGlint(v: number) { glassU.uGlint.value = v; }

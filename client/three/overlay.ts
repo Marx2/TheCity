@@ -2,6 +2,7 @@
 // Crisp text and vector icons at any zoom; pooled elements, positions updated per frame.
 import * as THREE from "three";
 import type { Emotion } from "../../shared/protocol.ts";
+import { T } from "../text/three.ts";
 
 export const EMO_COLOR: Record<Emotion, string> = {
   calm: "#9fb7c9", joy: "#f6c945", sadness: "#6f9fd8", anger: "#e2574c", fear: "#a487d6",
@@ -22,13 +23,13 @@ const FACE: Record<Emotion, string> = {
 };
 
 export function emoIcon(e: Emotion): string {
-  // [Oberfläche] coin-like token: dark rim, coloured face, soft top highlight
+  // [UI] coin-like token: dark rim, coloured face, soft top highlight
   return `<svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="12" r="11.2" fill="#2a1c12"/><circle cx="12" cy="12" r="10" fill="${EMO_COLOR[e]}"/>` +
     `<ellipse cx="12" cy="7.6" rx="6.8" ry="4" fill="#fff" opacity=".28"/><circle cx="12" cy="12" r="10" fill="none" stroke="rgba(255,255,255,.35)" stroke-width=".8"/>` +
     `<g fill="#33241a" stroke="#33241a" stroke-linecap="round">${FACE[e]}</g></svg>`;
 }
 
-/** [Oberfläche] optional resolver for the building hover label (icon svg + kind name), set by the HUD */
+/** [UI] optional resolver for the building hover label (icon svg + kind name), set by the HUD */
 let bLabel: (id: string) => { icon: string; kind: string } | null = () => null;
 export function setBuildingLabel(fn: typeof bLabel) { bLabel = fn; }
 
@@ -41,8 +42,8 @@ interface Item {
   sayKey: string;
   nameKey: string;
   x: number; y: number; vis: boolean;
-  s: number;          // [Oberfläche] distance scale
-  fade: number;       // [Oberfläche] timer id of a fading-out bubble (0 = none)
+  s: number;          // [UI] distance scale
+  fade: number;       // [UI] timer id of a fading-out bubble (0 = none)
 }
 
 export interface OverlayInput {
@@ -102,7 +103,7 @@ export class Overlay {
     // project + choose
     const proj: { inp: OverlayInput; x: number; y: number; d: number; s: number }[] = [];
     for (const inp of list) {
-      const cd = cam.position.distanceTo(inp.pos); // [Oberfläche] labels shrink a little with distance
+      const cd = cam.position.distanceTo(inp.pos); // [UI] labels shrink a little with distance
       v.copy(inp.pos).project(cam);
       if (v.z > 1 || v.x < -1.1 || v.x > 1.1 || v.y < -1.1 || v.y > 1.1) continue;
       const x = (v.x * 0.5 + 0.5) * w, y = (-v.y * 0.5 + 0.5) * h;
@@ -115,7 +116,7 @@ export class Overlay {
     let nb = 0, ne = 0;
     // simple bubble de-overlap: keep placed rects
     const rects: [number, number, number, number][] = [];
-    const emoPts: number[] = []; // [Oberfläche] declutter: no two emotion tokens closer than ~20 px
+    const emoPts: number[] = []; // [UI] declutter: no two emotion tokens closer than ~20 px
     for (const p of proj) {
       const { inp } = p;
       const wantBubble = !!inp.say && (nb < maxBubbles || inp.priority > 0);
@@ -148,7 +149,7 @@ export class Overlay {
           it.bubble.innerHTML = `<span class="ov-txt">${emo ? `<span class="ov-bemo">${emoIcon(emo)}</span>` : ""}${escHtml(sk.slice(bar + 1))}</span>`;
           it.bubble.style.display = "";
           it.bubble.classList.remove("pop"); void it.bubble.offsetWidth; it.bubble.classList.add("pop");
-        } else if (had && it.bubble.style.display !== "none") { // [Oberfläche] fade out instead of vanishing
+        } else if (had && it.bubble.style.display !== "none") { // [UI] fade out instead of vanishing
           it.bubble.classList.add("out");
           const b = it.bubble;
           it.fade = window.setTimeout(() => { b.style.display = "none"; b.classList.remove("out"); it.fade = 0; }, 320);
@@ -198,7 +199,7 @@ export class Overlay {
       if (!bb) {
         const el = document.createElement("div");
         el.className = "ov-bb";
-        el.title = "Wer ist drinnen? – klicken";
+        el.title = T.whoIsInside;
         const id = b.id;
         el.addEventListener("pointerdown", (e) => { e.stopPropagation(); this.onBuildingClick(id); });
         this.host.appendChild(el);
@@ -225,7 +226,7 @@ export class Overlay {
       if (!this.bname) { this.bname = document.createElement("div"); this.bname.className = "ov-bname"; this.host.appendChild(this.bname); }
       v.copy(hover.pos).project(cam);
       const x = (v.x * 0.5 + 0.5) * w, y = (-v.y * 0.5 + 0.5) * h;
-      if (this.bname.dataset.id !== hover.id || this.bname.dataset.name !== hover.name) { // [Oberfläche] icon + name + kind
+      if (this.bname.dataset.id !== hover.id || this.bname.dataset.name !== hover.name) { // [UI] icon + name + kind
         this.bname.dataset.id = hover.id; this.bname.dataset.name = hover.name;
         const lab = bLabel(hover.id);
         this.bname.innerHTML = (lab ? lab.icon : "") + `<span>${escHtml(hover.name)}</span>` + (lab && lab.kind !== hover.name ? `<small>${escHtml(lab.kind)}</small>` : "");

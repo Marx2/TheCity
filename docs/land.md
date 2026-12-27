@@ -1,140 +1,140 @@
-# Land & Nahrung
+# Land & Food
 
-Auftrag: „gebe die Möglichkeit mehr Land zu erkunden, ich glaube dass die niedrigen Vorräte daran liegen“.
-Live-Stand beim Start: Jahr 5, Frühling, 70 Bewohner, Vorräte rund 29, nach einem Hochwasser.
+Brief: "give the possibility to explore more land, I believe the low stores are due to that".
+Live state at the start: year 5, spring, 70 inhabitants, stores around 29, after a flood.
 
-## 1. Diagnose (Originalcode, offline, KI aus, 360 Tage ab Live-Spielstand)
+## 1. Diagnosis (original code, offline, AI off, 360 days from the live save)
 
-So wurde die Nahrung vorher erzeugt:
+How food was produced before:
 
-- Bauern erzeugten `0.03 × Saisonfaktor` pro Minute, solange sie draußen arbeiteten. Die Saisonfaktoren:
+- Farmers produced `0.03 × season factor` per minute while working outdoors. The season factors:
 
-  | Frühling | Sommer | Herbst | Winter |
+  | Spring | Summer | Autumn | Winter |
   |---|---|---|---|
   | 0.4 | 1.2 | 2.6 | 0 |
 
-  Dazu kamen +15 % je bekanntem Nahrungsgesetz. **Die Zahl der Feldkacheln spielte keine Rolle.** Es gab 332 Felder für 15 Bauern, also rund 22 je Bauer.
-- Bäcker erzeugten etwa 7 pro Tag.
-- Verbrauch: etwa 1,75 Rationen pro Person und Tag. Babys kosten zusätzlich etwa 17–20 pro Tag (11 Kinder unter 3 Jahren).
-- Verderb: 0,2 % des Vorrats pro Tag, im Winter also etwa 40 pro Tag.
+  On top came +15% per known food law. **The number of field tiles played no role.** There were 332 fields for 15 farmers, so about 22 per farmer.
+- Bakers produced about 7 per day.
+- Consumption: about 1.75 rations per person per day. Babies cost an additional 17–20 per day (11 children under 3 years).
+- Spoilage: 0.2% of the stock per day, so about 40 per day in winter.
 
-Tagesbilanz je Saison:
+Daily balance per season:
 
-| Saison | Bauern-Ertrag/Tag | Netto/Tag |
+| Season | Farmer yield/day | Net/day |
 |---|---|---|
-| Frühling | 72 | −58 |
-| Sommer | 200 | +49 |
-| Herbst | 379 | +241 |
+| Spring | 72 | −58 |
+| Summer | 200 | +49 |
+| Autumn | 379 | +241 |
 | Winter | 0 | −125 |
 
-**Land war nicht der Engpass.** Die Ursachen der niedrigen Vorräte:
+**Land was not the bottleneck.** The causes of the low stores:
 
-- Die Bevölkerung wuchs von 50 auf 70 (31 Kinder). Die Zahl der Bauern stieg nur von 13 auf 15.
-- Im Winter wird nichts erzeugt, im Frühling nur 0,4.
-- Die Ernte aus Jahr 4 brachte etwa 12 000 Rationen. Bei damals 59–65 Bewohnern und weniger Wissen reichte das nicht für Winter und Frühling, die etwa 20 000 brauchen.
-- Das Hochwasser an Tag 72 verschärfte die Lage.
+- The population grew from 50 to 70 (31 children). The number of farmers rose only from 13 to 15.
+- In winter nothing is produced, in spring only 0.4.
+- The harvest of year 4 brought about 12,000 rations. With 59–65 inhabitants at the time and less knowledge, that was not enough for winter and spring, which need about 20,000.
+- The flood on day 72 made things worse.
 
-Offline (alter Code) fiel der Vorrat bis Ende Frühling auf etwa 36 und es gab 15 Hungertage. Gleichzeitig lagen rund 6800 Taler ungenutzt in der Gemeinschaftskasse.
+Offline (old code) the stock fell to about 36 by the end of spring and there were 15 hungry days. At the same time about 6800 coins lay unused in the community treasury.
 
-## 2. Was gebaut wurde
+## 2. What was built
 
-### Server: `server/land.ts` (neu, Klasse `Land`)
+### Server: `server/land.ts` (new, class `Land`)
 
-**Größere Welt**
+**Larger world**
 
-- Die Karte wächst von 64×48 auf **128×96** (`extendWorld`). Der alte Bereich behält alle Koordinaten (Offset 0) und wird unverändert übernommen. Gebäude, Agenten, Felder und Straßen bleiben also gültig.
-- Die neue Wildnis entsteht deterministisch aus dem Seed:
-  - Grat mit Pass nach Osten
-  - Osttal mit Bach
-  - Weiher südlich am Fluss
-  - Felsenkopf (SO), Hügel im SW und Norden
-  - Nordwald und Tannenwald
-- Die Straßen werden per A* von den alten Ost- und Süd-Enden bis zum Kartenrand fortgesetzt.
+- The map grows from 64×48 to **128×96** (`extendWorld`). The old area keeps all coordinates (offset 0) and is taken over unchanged. Buildings, agents, fields and roads therefore remain valid.
+- The new wilderness is generated deterministically from the seed:
+  - Ridge with a pass to the east
+  - East valley with a brook
+  - Pond south of the river
+  - Rocky outcrop (SE), hills in the SW and north
+  - North forest and fir forest
+- The roads are continued by A* from the old east and south ends to the map edge.
 
-**Orte (14 beim Live-Seed)**
+**Places (14 with the live seed)**
 
-| Art | Orte | Nutzen |
+| Kind | Places | Use |
 |---|---|---|
-| Fruchtbares Land | Lichtung am Erlenbach, Auwiese am Weiher, Sonnenhang, Talgrund im Osttal | rodbar zu Äckern, je max. 44 Felder |
-| Beeren | Beerenschlag am Nordwald, Brombeerhang | Sammeln |
-| Pilze | Pilzgrund im Tannenwald | Sammeln |
-| Jagd | Wildwechsel am Grat, Hirschsuhle im Tannenwald | Jagdgründe für life.ts-Jäger, Ertrag ×1,4 |
-| Fischgründe | Fischgrund am Weiher, Forellenbach | Fischen |
-| Lehm und Stein | Lehmgrube, Steinbruch | Taler für Arbeiter und Kasse |
-| Ruine | Alte Burgruine | einmaliger Fund von 15–40 Talern, Beobachtung |
+| Fertile land | Clearing at Alder Brook, Pond meadow, Sunny slope, East valley floor | can be cleared into fields, max. 44 fields each |
+| Berries | Berry thicket at the north forest, Blackberry slope | Gathering |
+| Mushrooms | Mushroom grounds in the fir forest | Gathering |
+| Hunting | Game trail at the ridge, Stag wallow in the fir forest | Hunting grounds for life.ts hunters, yield ×1.4 |
+| Fishing grounds | Fishing ground at the pond, Trout brook | Fishing |
+| Clay and stone | Clay pit, Quarry | Coins for workers and treasury |
+| Ruin | Old castle ruin | one-time find of 15–40 coins, observation |
 
-**Nebel / Erkundung**
+**Fog / exploration**
 
-- Die bekannte Fläche wird als Bitmaske (`known`, base64) gespeichert. Anfangs bekannt sind das alte Brett und ein ausgefranster Rand.
-- Erkundet wird über die bestehende Aktivität „erkundet die Gegend“:
-  - `explorePool` liefert Ziele an der Nebelgrenze.
-  - Jäger, Holzfäller, Sammler und Fischer decken unterwegs ebenfalls Land auf.
-- Ein rollendes Budget (13 Kacheln pro Tag, Obergrenze 52) hält das Tempo auf **rund 53 % nach einem Jahr**.
-- Funde kommen in die Chronik:
-  - `addChron` für den ersten Ort jeder Art, für fruchtbares Land und für die Ruine
-  - sonst `story`
+- The known area is stored as a bitmask (`known`, base64). Initially known are the old board and a ragged edge.
+- Exploration happens through the existing activity "explores the area":
+  - `explorePool` supplies targets at the fog boundary.
+  - Hunters, woodcutters, gatherers and fishers also uncover land on the way.
+- A rolling budget (13 tiles per day, cap 52) keeps the pace at **about 53% after one year**.
+- Finds go into the chronicle:
+  - `addChron` for the first place of each kind, for fertile land and for the ruin
+  - otherwise `story`
 
-**Felder zählen jetzt**
+**Fields count now**
 
-- Der Bauernertrag wird multipliziert mit `1.582·(1−exp(−(Felder/Bauern)/22))`, mit abnehmendem Ertrag. Beim alten Stand (332/15) ergibt das ≈ 1,0, die Dorfbalance bleibt also erhalten.
-- Mehr Bauern ohne mehr Land bringen weniger je Kopf.
-- Bei voller Rodung von 2–3 Orten (+82–125 Felder) steigt der Faktor auf 1,04–1,15.
+- Farmer yield is multiplied by `1.582·(1−exp(−(fields/farmers)/22))`, with diminishing returns. At the old state (332/15) this gives ≈ 1.0, so the village balance is preserved.
+- More farmers without more land bring less per head.
+- With full clearing of 2–3 places (+82–125 fields) the factor rises to 1.04–1.15.
 
-**Rodung**
+**Clearing**
 
-- Der Dorfrat stimmt über die externe Motion `land_rodung` ab. Ohne Drama-Modul beginnt die Rodung direkt.
-- Holzfäller und Bauern roden: 950 Arbeitsminuten pro offene Kachel, 1900 pro Waldkachel.
-- Bauern roden vor allem im Winter und Frühling.
-- Je 8 Kacheln werden zu Feldern mit Weizen; die erste Charge bekommt einen Karrenweg zur nächsten Straße.
-- Der Abschluss steht in der Chronik („Neues Ackerland: …“).
+- The village council votes on the external motion `land_rodung`. Without the drama module, clearing starts directly.
+- Woodcutters and farmers clear: 950 work minutes per open tile, 1900 per forest tile.
+- Farmers clear mainly in winter and spring.
+- Every 8 tiles become fields with wheat; the first batch gets a cart track to the nearest road.
+- The completion is in the chronicle ("New farmland: …").
 
-**Neue Tätigkeiten**
+**New activities**
 
-- **Fischen**: im Winter für Bauern; in Hungerzeiten öfter.
-- **Beeren und Pilze sammeln**: saisonal, auch für Kinder ab 9 und in der Freizeit.
-- **Stein und Lehm**: für Holzfäller und Schmiede.
+- **Fishing**: in winter for farmers; more often in times of hunger.
+- **Gathering berries and mushrooms**: seasonal, also for children from 9 and in free time.
+- **Stone and clay**: for woodcutters and the smithy.
 
-**Hungerhilfe**
+**Famine relief**
 
-- **Rationierung**:
+- **Rationing**:
 
-  | Stufe | Auslöser | Portion | Hunger |
+  | Level | Trigger | Portion | Hunger |
   |---|---|---|---|
-  | 1 | Reserve < 9 Tage oder Deckung bis Sommer < 55 % | 0,75 | 0,05 |
-  | 2 | Reserve < 4 Tage | 0,55 | 0,1 |
+  | 1 | Reserve < 9 days or coverage until summer < 55% | 0.75 | 0.05 |
+  | 2 | Reserve < 4 days | 0.55 | 0.1 |
 
-- **Kornkauf**:
-  - Der Dorfrat stimmt über die Motion `land_korn` ab (prio 5). Preis 0,4 Taler je Ration.
-  - Der Kornwagen kommt nach 1–2 Tagen.
-  - In höchster Not (Reserve < 3 Tage) kauft der Rat ohne Abstimmung.
-  - Der „Rechenmeister“ aus figures.ts bestellt über dieselbe Motion. Es gibt also nie einen Doppelkauf.
-- **Kornspeicher**: Nach wiederholter Not stellt der Rat einen Antrag über das bestehende Projekt `kornspeicher` aus drama.
+- **Grain purchase**:
+  - The village council votes on the motion `land_korn` (prio 5). Price 0.4 coins per ration.
+  - The grain wagon arrives after 1–2 days.
+  - In the highest need (reserve < 3 days) the council buys without a vote.
+  - The "arithmetic master" from figures.ts orders through the same motion. So there is never a double purchase.
+- **Granary**: After repeated shortages the council makes a motion for the existing project `kornspeicher` from drama.
 
-### Hook-Zeilen in gemeinsamen Dateien
+### Hook lines in shared files
 
-Alle Hook-Zeilen sind mit `[Land]` markiert.
+All hook lines are marked `[Land]`.
 
 **`server/sim.ts`**
 
-| Stelle | Hook |
+| Place | Hook |
 |---|---|
-| Feld / initFresh | Feld `land`; `initFresh` ruft `land.load()` |
+| Field / initFresh | Field `land`; `initFresh` calls `land.load()` |
 | `load` | `land.load(s.land)` |
 | `save` | `land: land.save()` |
-| `indexWorld` | Nebel-Kacheln werden ausgefiltert, Felder ausgenommen |
+| `indexWorld` | Fog tiles are filtered out, fields excepted |
 | `step` / `daily` | `land.step()` / `land.daily()` |
-| Bauernertrag | `× land.farmYield(a)` |
+| Farmer yield | `× land.farmYield(a)` |
 | `eat()` | `land.portion()` |
 | `workTask` | `land.workTask` |
 | `decide` | `land.freeTime` |
-| Erkundung | `land.explorePool` |
+| Exploration | `land.explorePool` |
 | `placeOf` | `land.placeName` |
 | `stats` | `land: land.view()` |
 
-**Weitere Dateien**
+**Other files**
 
-- `server/life.ts`: Der Jäger nutzt `land.huntPool(a)` mit Ertragsbonus.
-- `shared/protocol.ts` (nur Zusätze):
+- `server/life.ts`: The hunter uses `land.huntPool(a)` with a yield bonus.
+- `shared/protocol.ts` (additions only):
   - `WorldMap.known?`
   - `Stats.land?`
   - `LandView`, `PlaceKind`
@@ -143,83 +143,83 @@ Alle Hook-Zeilen sind mit `[Land]` markiert.
 ### Client
 
 - **`client/three/terrain3d.ts`**:
-  - Die Bekannt-Textur `uKnown` erzeugt dunklen, bläulichen Dunst über unbekanntem Land.
-  - Auch die Minimap zeigt den Nebel.
+  - The known texture `uKnown` produces a dark, bluish haze over unknown land.
+  - The minimap also shows the fog.
   - `setKnown`/`isKnown`.
-  - Ohne `known` (alter Server) gilt alles als bekannt.
-- **`client/three/water.ts`**: Dunst auf dem Wasser.
+  - Without `known` (old server) everything counts as known.
+- **`client/three/water.ts`**: Haze on the water.
 - **`client/three/props.ts`**:
-  - Instanzierte Props in Chunks von 20×20 Kacheln.
-  - Ab etwa 28 Einheiten Kamera-Abstand werden Low-Poly-Varianten (LOD) gezeigt, nur bei großer Karte.
-  - Props im Nebel werden abgedunkelt.
+  - Instanced props in chunks of 20×20 tiles.
+  - From about 28 units of camera distance low-poly variants (LOD) are shown, only on a large map.
+  - Props in the fog are darkened.
 - **`client/three/scene.ts`, `camera.ts`, `api.ts`**:
-  - `setKnown`, LOD-Update pro Frame.
-  - Maximaler Zoom skaliert mit der Kartengröße.
-- **`client/main3d.ts`**: Nachricht `fog`.
-- **`client/land.ts`** (neu):
-  - Übersichts-Box „Land & Nahrung“: erkundet %, Felder, Ertrag je Bauer, Reichweite der Vorräte, Rationen, Rodung, entdeckte Orte.
-  - Orts-Rauten auf der Minimap.
-  - Eingebunden in `ui3d.ts` und `style3d.css`.
+  - `setKnown`, LOD update per frame.
+  - Maximum zoom scales with the map size.
+- **`client/main3d.ts`**: message `fog`.
+- **`client/land.ts`** (new):
+  - Overview box "Land & Food": explored %, fields, yield per farmer, range of the stores, rations, clearing, discovered places.
+  - Place diamonds on the minimap.
+  - Integrated in `ui3d.ts` and `style3d.css`.
 
-## 3. Bilanz vorher/nachher
+## 3. Balance before/after
 
-Alle Läufe: offline, KI aus, 360 Tage ab Live-Spielstand (Jahr 5 Tag 76).
+All runs: offline, AI off, 360 days from the live save (year 5 day 76).
 
-| Lauf | Hungertage (Vorrat < Bevölkerung) | Vorrat Ende | Bevölkerung | Erkundet | Kornkäufe |
+| Run | Hungry days (stock < population) | Stock at end | Population | Explored | Grain purchases |
 |---|---|---|---|---|---|
-| alt, Seed 0 | 15 | 18,4k | 70→86 | – | – |
-| alt, Seed 1 | 15 (1 Hungertod) | 9,7k | 70→96 | – | – |
-| alt, Seed 2 | 15 | 19,1k | 70→89 | – | – |
-| neu, Seed 0 | 1 | 9,4k | 70→87 | 53,5 % | 2 |
-| neu, Seed 1 | 1 | 16,6k | 70→90 | 53,2 % | 2 |
-| neu, Seed 2 | 1 | 18,3k | 70→85 | 53,9 % | 2 |
-| neu + Missernte (Tag 185), Seed 0 | 1 | 5,8k | 87 | 53 % | 6 |
-| alt + Missernte, Seed 0 | 15 | 11,1k | – | – | – |
+| old, seed 0 | 15 | 18.4k | 70→86 | – | – |
+| old, seed 1 | 15 (1 death from hunger) | 9.7k | 70→96 | – | – |
+| old, seed 2 | 15 | 19.1k | 70→89 | – | – |
+| new, seed 0 | 1 | 9.4k | 70→87 | 53.5% | 2 |
+| new, seed 1 | 1 | 16.6k | 70→90 | 53.2% | 2 |
+| new, seed 2 | 1 | 18.3k | 70→85 | 53.9% | 2 |
+| new + failed harvest (day 185), seed 0 | 1 | 5.8k | 87 | 53% | 6 |
+| old + failed harvest, seed 0 | 15 | 11.1k | – | – | – |
 
-**Neu, ohne Krise:**
+**New, without crisis:**
 
-- Der erste Kornwagen kommt sofort, als Notkauf ohne Abstimmung: 2520 Rationen für 1008 Taler. Danach gibt es nur 2–3 Rationstage.
-- Saisonverlauf: Vorrat etwa 2,2k am Sommeranfang, 27–31k am Winteranfang, 15–22k Ende Winter. Es bleibt also eine Winterreserve.
-- Zusätzliche Nahrung pro Jahr:
+- The first grain wagon arrives immediately, as an emergency purchase without a vote: 2520 rations for 1008 coins. After that there are only 2–3 ration days.
+- Seasonal course: stock about 2.2k at the start of summer, 27–31k at the start of winter, 15–22k at the end of winter. So a winter reserve remains.
+- Additional food per year:
 
-  | Quelle | Rationen pro Jahr |
+  | Source | Rations per year |
   |---|---|
-  | Fisch | 1,6–1,9k |
-  | Beeren | 1,4–1,6k |
-  | Pilze | 0,7–1,1k |
-  | Kornkauf | 4,5k |
+  | Fish | 1.6–1.9k |
+  | Berries | 1.4–1.6k |
+  | Mushrooms | 0.7–1.1k |
+  | Grain purchase | 4.5k |
 
-- Gerodet werden 2 Orte, also +82–84 Felder; der Ertragsfaktor liegt bei 1,03–1,13.
-- Keine Hungertoten.
+- 2 places are cleared, so +82–84 fields; the yield factor is 1.03–1.13.
+- No deaths from hunger.
 
-**Mit Missernte:** Der Rat kauft mehrmals Korn (etwa 4900 Taler). Es gibt trotzdem nur einen Hungertag.
+**With failed harvest:** The council buys grain several times (about 4900 coins). There is still only one hungry day.
 
-## 4. Leistung (headless Chromium, 1400×900)
+## 4. Performance (headless Chromium, 1400×900)
 
-| Ansicht | vorher (64×48) | nachher (128×96) |
+| View | before (64×48) | after (128×96) |
 |---|---|---|
-| Dorf nah (26,23, Abstand 14) | 17,6 fps, 2,78 M Dreiecke, 420 Aufrufe | 19,7 fps, 3,09 M Dreiecke, 578 Aufrufe |
-| Rodung nah (34,62, Abstand 22) | – | 14,5 fps, 3,31 M Dreiecke |
-| Übersicht Abstand 85 | 12,7 fps, 3,10 M Dreiecke | 12,8 fps, 2,13 M Dreiecke |
-| ganze Karte, Abstand 120 | 14,0 fps (alte Karte) | 9,2–10,4 fps, 2,35 M Dreiecke, ~1100–1350 Aufrufe |
+| Village close (26,23, distance 14) | 17.6 fps, 2.78 M triangles, 420 calls | 19.7 fps, 3.09 M triangles, 578 calls |
+| Clearing close (34,62, distance 22) | – | 14.5 fps, 3.31 M triangles |
+| Overview distance 85 | 12.7 fps, 3.10 M triangles | 12.8 fps, 2.13 M triangles |
+| whole map, distance 120 | 14.0 fps (old map) | 9.2–10.4 fps, 2.35 M triangles, ~1100–1350 calls |
 
-Nah und mittel bleibt die Leistung gleich gut. Nur die Gesamtansicht der viermal so großen Karte ist langsamer, weil es dort mehr Draw-Calls durch Chunks gibt.
+Close and medium range, performance stays equally good. Only the overall view of the map, now four times as large, is slower, because there are more draw calls from chunks.
 
 ## 5. Tests
 
-- Laden ist deterministisch: zweimal laden ergibt identisches Terrain, Props und Orte.
-- Der alte Bereich bleibt unverändert: 0 geänderte Kacheln, alle 1926 alten Props sind erhalten.
-- Gebäude und Agentenpositionen sind identisch.
-- Speichern und Neuladen erhalten Nebel, Orte und Rodung.
-- Eine neue Welt (`initFresh`) läuft.
-- Testserver mit KI (Port 8451, 60×): keine Fehler, Nebel-Nachrichten kommen an.
-- `tsc` ist sauber.
+- Loading is deterministic: loading twice gives identical terrain, props and places.
+- The old area stays unchanged: 0 changed tiles, all 1926 old props are preserved.
+- Buildings and agent positions are identical.
+- Saving and reloading preserve fog, places and clearing.
+- A new world (`initFresh`) runs.
+- Test server with AI (port 8451, 60×): no errors, fog messages arrive.
+- `tsc` is clean.
 
-## 6. Bekannte Lücken
+## 6. Known gaps
 
-- Nach jeder Rodungs-Charge wird `init` neu gesendet. Das ist selten, aber ein vollständiges Karten-Update.
-- Der Nord- und Westrand der Karte bleibt der alte Rand. Gewachsen ist sie nach Osten und Süden, damit sich keine Koordinaten verschieben.
-- Das Erkundungsbudget wird nicht gespeichert. Nach einem Neustart beginnt es mit 30.
-- Der 2D-Client ist ungetestet.
-- Die Ruine besteht nur aus Steinprops.
-- In `land.ts` stehen noch `rv:*`-Debug-Zähler in den Statistiken (harmlos).
+- After each clearing batch `init` is resent. This is rare, but it is a complete map update.
+- The north and west edge of the map remains the old edge. It grew to the east and south so that no coordinates shift.
+- The exploration budget is not saved. After a restart it starts at 30.
+- The 2D client is untested.
+- The ruin consists only of stone props.
+- `land.ts` still has `rv:*` debug counters in the statistics (harmless).

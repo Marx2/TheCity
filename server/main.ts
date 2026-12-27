@@ -1,52 +1,47 @@
 // TheCity server: serves the client and runs the simulation, streaming it over WebSocket.
-// Run:  bun run server/main.ts [--fresh] [--port N] [--data DIR] [--no-ai]
+// Run:  bun run server/main.ts [--fresh] [--port N] [--data DIR] [--lang en|de] [--no-ai]
+// Language: chosen once when a world is created (--lang / THECITY_LANG, default en), stored in the save,
+//     fixed afterwards. See server/config.ts.
 // AI: --no-ai / THECITY_AI=0 disables all. Each *_URL: unset = local default below,
 //     explicitly empty (e.g. Compose default) = that backend disabled, "off" (dialogue only)
 //     = disabled. If all three URLs are empty, no AIBrain is created at all.
-import { mkdirSync, existsSync, readFileSync, writeFileSync, renameSync } from "node:fs";
-import { createHash, timingSafeEqual } from "node:crypto"; // [Passwort-Härtung]
+import { ROOT, args, DATA, SAVE, FRESH_FLAG, port, savedWorld, saveError, WORLD_LANG } from "./config.ts"; // must stay the first import: it fixes the world language
+import { mkdirSync, existsSync, readFileSync, writeFileSync, renameSync, unlinkSync } from "node:fs";
+import { createHash, timingSafeEqual } from "node:crypto"; // [password hardening]
 import { join, normalize, resolve } from "node:path";
 import {
-  PORT, WS_PATH, TICKS_PER_SECOND, REAL_SECONDS_PER_VILLAGE_MINUTE,
+  WS_PATH, TICKS_PER_SECOND, REAL_SECONDS_PER_VILLAGE_MINUTE,
   type ClientMsg, type GodEvent,
 } from "../shared/protocol.ts";
 import { Sim, type SaveState } from "./sim.ts";
 import { AIBrain } from "./ai/brain.ts";
 import { DRAMA_GODS } from "./drama.ts";
-import { FIG_GODS } from "./figures.ts"; // [Figuren]
-import { SEELEN_GODS } from "./seelen.ts"; // [Engel/Dämon]
-import { WESEN_GODS } from "./wesen.ts"; // [Wesen]
-import { GILDEN_GODS } from "./gilden.ts"; // [Gilden]
-import { ENTW_GODS } from "./entwicklung.ts"; // [Entwicklung]
-import { GELD_GODS } from "./geld.ts"; // [Geld]
-import { listReports, readReport, toMarkdown } from "./monatsbericht.ts";
-import { CAPTURE } from "./ai/llm.ts"; // [LLM-Erfassung] // [Monatsbericht]
+import { FIG_GODS } from "./figures.ts"; // [Figures]
+import { SEELEN_GODS } from "./seelen.ts"; // [Angel/Demon]
+import { WESEN_GODS } from "./wesen.ts"; // [Being]
+import { GILDEN_GODS } from "./gilden.ts"; // [Guilds]
+import { ENTW_GODS } from "./entwicklung.ts"; // [Development]
+import { GELD_GODS } from "./geld.ts"; // [Money]
+import { listReports, readReport, toMarkdown } from "./monatsbericht.ts"; // [Monthly report]
+import { CAPTURE } from "./ai/llm.ts"; // [LLM capture]
 
-const ROOT = resolve(import.meta.dir, "..");
 const CLIENT = join(ROOT, "client");
-const args = process.argv.slice(2);
-const dataArg = args.indexOf("--data");
-const DATA = dataArg >= 0 ? resolve(args[dataArg + 1]!) : join(ROOT, "data");
-const SAVE = join(DATA, "world.json");
-const FRESH_FLAG = join(DATA, "FRESH"); // [Neustart] marker file: start a fresh village once
-const fresh = args.includes("--fresh") || existsSync(FRESH_FLAG);
-const portArg = args.indexOf("--port");
-const port = portArg >= 0 ? Number(args[portArg + 1]) : (Number(process.env.PORT) || PORT);
 
 // ---------------------------------------------------------------- simulation
 const sim = new Sim();
-if (!fresh && existsSync(SAVE)) {
+if (savedWorld) {
   try {
-    sim.load(JSON.parse(readFileSync(SAVE, "utf8")) as SaveState);
-    console.log(`[sim] Spielstand geladen: Jahr ${sim.time().year}, Tag ${sim.time().day}, ${sim.living().length} Bewohner`);
+    sim.load(savedWorld as unknown as SaveState);
+    console.log(`[sim] Save loaded (language ${WORLD_LANG}): year ${sim.time().year}, day ${sim.time().day}, ${sim.living().length} inhabitants`);
   } catch (e) {
-    console.error("[sim] Spielstand defekt, starte neu:", e);
+    console.error("[sim] Save is corrupt, starting a new village:", e);
     sim.initFresh();
   }
 } else {
+  if (saveError) console.error("[sim] Save is corrupt, starting a new village:", saveError);
   sim.initFresh();
-  console.log(`[sim] Neues Dorf mit ${sim.living().length} Bewohnern`);
-  if (existsSync(FRESH_FLAG)) { try { require("node:fs").unlinkSync(FRESH_FLAG); } catch {} } // [Neustart]
+  console.log(`[sim] New village (language ${WORLD_LANG}) with ${sim.living().length} inhabitants`);
+  if (existsSync(FRESH_FLAG)) { try { unlinkSync(FRESH_FLAG); } catch {} } // [Restart]
 }
 sim.outbox.length = 0; // init carries everything so far
 
@@ -92,15 +87,15 @@ if (aiOn) {
     dialogApiKey,
   });
   setInterval(() => console.log("[ai] " + sim.ai!.statsLine()), 60_000);
-  console.log(`[ai] KI aktiv (JEV: ${jevUrl ? "ja" : "aus"}, LLM: ${llmUrl ? "ja" : "aus"}, Dialog: ${dialogUrl ? "ja" : "aus"})`);
+  console.log(`[ai] AI active (JEV: ${jevUrl ? "on" : "off"}, LLM: ${llmUrl ? "on" : "off"}, dialogue: ${dialogUrl ? "on" : "off"})`);
 } else console.log(aiMasterOff
-  ? "[ai] KI aus (--no-ai/THECITY_AI) – nur Regeln und Satzvorlagen"
-  : "[ai] KI aus – keine LLM-URLs gesetzt (leere *_URL) – nur Regeln und Satzvorlagen");
-// [Monatsbericht] report files in DATA/reports; first start writes the Rückblick (after AI init: may ask Nemotron)
+  ? "[ai] AI off (--no-ai/THECITY_AI) - rules and sentence templates only"
+  : "[ai] AI off - no LLM URLs set (empty *_URL) - rules and sentence templates only");
+// [Monthly report] report files in DATA/reports; first start writes the retrospective (after AI init: may ask the LLM)
 const REPORTS = join(DATA, "reports");
-CAPTURE.file = join(DATA, "llm-capture.jsonl"); // [LLM-Erfassung]
+CAPTURE.file = join(DATA, "llm-capture.jsonl"); // [LLM capture]
 sim.bericht.dir = REPORTS; sim.bericht.dialogLog = join(DATA, "dialogues.jsonl");
-try { sim.bericht.start(); } catch (e) { console.error("[bericht] Rückblick fehlgeschlagen:", e); }
+try { sim.bericht.start(); } catch (e) { console.error("[report] retrospective failed:", e); }
 
 function save() {
   try {
@@ -108,26 +103,33 @@ function save() {
     const tmp = SAVE + ".tmp";
     writeFileSync(tmp, JSON.stringify(sim.save()));
     renameSync(tmp, SAVE);
-  } catch (e) { console.error("[sim] Speichern fehlgeschlagen:", e); }
+  } catch (e) { console.error("[sim] Saving failed:", e); }
 }
 
 // ---------------------------------------------------------------- client build
 async function buildClient(file = "main3d.ts"): Promise<Response> {
   const entry = join(CLIENT, file);
-  if (!existsSync(entry)) return new Response(`// client/${file} fehlt noch`, { status: 503, headers: { "content-type": "text/javascript" } });
+  if (!existsSync(entry)) return new Response(`// client/${file} is missing`, { status: 503, headers: { "content-type": "text/javascript" } });
   try {
     const out = await Bun.build({ entrypoints: [entry], target: "browser", sourcemap: "inline", minify: false });
     if (!out.success) {
       const msg = out.logs.map((l) => String(l)).join("\n");
-      console.error("[build] Fehler:\n" + msg);
-      return new Response(`console.error(${JSON.stringify("Build-Fehler:\n" + msg)})`, { status: 503, headers: { "content-type": "text/javascript" } });
+      console.error("[build] Error:\n" + msg);
+      return new Response(`console.error(${JSON.stringify("Build error:\n" + msg)})`, { status: 503, headers: { "content-type": "text/javascript" } });
     }
     return new Response(await out.outputs[0]!.text(), { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" } });
   } catch (e) {
     const msg = e instanceof AggregateError ? e.errors.map(String).join("\n") : String(e);
-    console.error("[build] Fehler:\n" + msg);
-    return new Response(`console.error(${JSON.stringify("Build-Fehler:\n" + msg)})`, { status: 503, headers: { "content-type": "text/javascript" } });
+    console.error("[build] Error:\n" + msg);
+    return new Response(`console.error(${JSON.stringify("Build error:\n" + msg)})`, { status: 503, headers: { "content-type": "text/javascript" } });
   }
+}
+
+/** serve an HTML page with the world language injected before any script runs (shared/i18n.ts reads it) */
+async function serveHtml(path: string, edit: (html: string) => string = (h) => h): Promise<Response> {
+  let html = edit(await Bun.file(path).text());
+  html = html.replace(/<html[^>]*>/i, `<html lang="${WORLD_LANG}">`).replace(/<head>/i, `<head>\n<script>window.__THECITY_LANG__=${JSON.stringify(WORLD_LANG)};</script>`);
+  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
 }
 
 function serveFile(path: string, type?: string): Response {
@@ -136,8 +138,8 @@ function serveFile(path: string, type?: string): Response {
 }
 
 // ---------------------------------------------------------------- server
-// [Gottpasswort] god mode needs the password in data/god-password.txt (read on every request; missing file = god mode locked)
-// [Passwort-Härtung] the submitted value is only ever hashed and compared: never parsed, evaluated, fetched,
+// [God password] god mode needs the password in data/god-password.txt (read on every request; missing file = god mode locked)
+// [Password hardening] the submitted value is only ever hashed and compared: never parsed, evaluated, fetched,
 // rendered, logged or handed to an LLM — a link or an instruction as "password" is just a wrong password.
 // Constant-time comparison; per-IP lockout with growing wait after repeated wrong attempts.
 const PW_MAX_LEN = 256, PW_FREE_TRIES = 5, PW_LOCK_BASE_MS = 30_000, PW_LOCK_MAX_MS = 15 * 60_000;
@@ -161,13 +163,13 @@ function pwFail(ip: string, now: number): false {
   f.n++; f.last = now;
   if (f.n >= PW_FREE_TRIES) {
     f.until = now + Math.min(PW_LOCK_MAX_MS, PW_LOCK_BASE_MS * 2 ** (f.n - PW_FREE_TRIES));
-    console.log(`[passwort] ${f.n} Fehlversuche von ${ip.replace(/[^0-9a-fA-F:.]/g, "")} – gesperrt für ${Math.round((f.until - now) / 1000)} s`);
+    console.log(`[password] ${f.n} failed attempts from ${ip.replace(/[^0-9a-fA-F:.]/g, "")} - locked for ${Math.round((f.until - now) / 1000)} s`);
   }
   pwFails.set(ip, f);
   if (pwFails.size > 10_000) pwFails.clear(); // memory bound
   return false;
 }
-const GODS: GodEvent[] = ["harvest_fail", "stranger", "storm", "festival", "plague", "new_priest", "found_purse", ...DRAMA_GODS, ...FIG_GODS /* [Figuren] */, ...SEELEN_GODS /* [Engel/Dämon] */, ...WESEN_GODS /* [Wesen] */, ...GILDEN_GODS /* [Gilden] */, ...ENTW_GODS /* [Entwicklung] */, ...GELD_GODS /* [Geld] */];
+const GODS: GodEvent[] = ["harvest_fail", "stranger", "storm", "festival", "plague", "new_priest", "found_purse", ...DRAMA_GODS, ...FIG_GODS /* [Figures] */, ...SEELEN_GODS /* [Angel/Demon] */, ...WESEN_GODS /* [Being] */, ...GILDEN_GODS /* [Guilds] */, ...ENTW_GODS /* [Development] */, ...GELD_GODS /* [Money] */];
 
 const server = Bun.serve<{ ip: string }, never>({
   hostname: "0.0.0.0",
@@ -176,19 +178,18 @@ const server = Bun.serve<{ ip: string }, never>({
     const url = new URL(req.url);
     const p = url.pathname;
     if (p === WS_PATH) {
-      if (srv.upgrade(req, { data: { ip: srv.requestIP(req)?.address ?? "?" } })) return undefined; // [Passwort-Härtung] ip for lockout
-      return new Response("WebSocket erwartet", { status: 400 });
+      if (srv.upgrade(req, { data: { ip: srv.requestIP(req)?.address ?? "?" } })) return undefined; // [Password hardening] ip for lockout
+      return new Response("WebSocket expected", { status: 400 });
     }
     // 3D client is the default; the old 2D client stays reachable at /2d
     if (p === "/" || p === "/index.html") {
       const f = join(CLIENT, "index3d.html");
-      if (!existsSync(f)) return new Response("client/index3d.html fehlt noch", { status: 503 });
-      return serveFile(f, "text/html; charset=utf-8");
+      if (!existsSync(f)) return new Response("client/index3d.html is missing", { status: 503 });
+      return serveHtml(f);
     }
     if (p === "/2d") {
       const f = join(CLIENT, "index.html");
-      const html = (await Bun.file(f).text()).replace('src="/main.js"', 'src="/main2d.js"');
-      return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+      return serveHtml(f, (html) => html.replace('src="/main.js"', 'src="/main2d.js"'));
     }
     if (p === "/main.js") return buildClient("main3d.ts");
     if (p === "/main2d.js") return buildClient("main.ts");
@@ -200,27 +201,27 @@ const server = Bun.serve<{ ip: string }, never>({
     if (p.startsWith("/assets/")) {
       const rel = normalize(decodeURIComponent(p.slice("/assets/".length)));
       const f = resolve(CLIENT, "assets", rel);
-      if (!f.startsWith(join(CLIENT, "assets") + "/") || !existsSync(f)) return new Response("nicht gefunden", { status: 404 });
+      if (!f.startsWith(join(CLIENT, "assets") + "/") || !existsSync(f)) return new Response("not found", { status: 404 });
       return serveFile(f);
     }
-    // [Monatsbericht] read-only: GET /reports (index, newest first), /reports/<id> (JSON), /reports/<id>.md (markdown)
-    if (p === "/reports") { // [Wesenbericht] the live report about the being is always listed first
+    // [Monthly report] read-only: GET /reports (index, newest first), /reports/<id> (JSON), /reports/<id>.md (markdown)
+    if (p === "/reports") { // [Being report] the live report about the being is always listed first
       const wb = sim.wesen.bericht();
       return Response.json([{ id: wb.id, kind: wb.kind, title: wb.title, year: wb.year, month: 0, dateLabel: wb.dateLabel, toDay: wb.toDay, ai: false }, ...listReports(REPORTS)], { headers: { "cache-control": "no-store" } });
     }
-    if (p === "/reports/wesen" || p === "/reports/wesen.json") return Response.json(sim.wesen.bericht(), { headers: { "cache-control": "no-store" } }); // [Wesenbericht]
-    if (p === "/reports/wesen.md") return new Response(toMarkdown(sim.wesen.bericht()).replace(/\n## Worüber das Dorf spricht[\s\S]*?\n(?=-# )/, "\n"), { headers: { "content-type": "text/markdown; charset=utf-8", "cache-control": "no-store" } });
+    if (p === "/reports/wesen" || p === "/reports/wesen.json") return Response.json(sim.wesen.bericht(), { headers: { "cache-control": "no-store" } }); // [Being report]
+    if (p === "/reports/wesen.md") return new Response(toMarkdown(sim.wesen.bericht(), { omitGossip: true }), { headers: { "content-type": "text/markdown; charset=utf-8", "cache-control": "no-store" } });
     if (p.startsWith("/reports/")) {
       const raw = decodeURIComponent(p.slice("/reports/".length)), md = raw.endsWith(".md");
       const txt = readReport(REPORTS, md ? raw.slice(0, -3) : raw.replace(/\.json$/, ""), md);
-      return txt === null ? new Response("nicht gefunden", { status: 404 })
+      return txt === null ? new Response("not found", { status: 404 })
         : new Response(txt, { headers: { "content-type": md ? "text/markdown; charset=utf-8" : "application/json; charset=utf-8", "cache-control": "no-store" } });
     }
-    if (p === "/health") return Response.json({ ok: true, time: sim.time(), population: sim.living().length, ai: sim.ai?.status() ?? { enabled: false } });
-    return new Response("nicht gefunden", { status: 404 });
+    if (p === "/health") return Response.json({ ok: true, lang: WORLD_LANG, time: sim.time(), population: sim.living().length, ai: sim.ai?.status() ?? { enabled: false } });
+    return new Response("not found", { status: 404 });
   },
   websocket: {
-    maxPayloadLength: 16 * 1024, // [Passwort-Härtung] client messages are tiny
+    maxPayloadLength: 16 * 1024, // [Password hardening] client messages are tiny
     open(ws) {
       ws.subscribe("world");
       ws.send(JSON.stringify(sim.initMsg()));
@@ -228,26 +229,26 @@ const server = Bun.serve<{ ip: string }, never>({
     message(ws, raw) {
       let msg: ClientMsg;
       try { msg = JSON.parse(String(raw)); } catch { return; }
-      if (!msg || typeof msg !== "object" || typeof (msg as { type?: unknown }).type !== "string") return; // [Passwort-Härtung]
+      if (!msg || typeof msg !== "object" || typeof (msg as { type?: unknown }).type !== "string") return; // [Password hardening]
       const ip = ws.data?.ip ?? "?";
       switch (msg.type) {
         case "setSpeed": {
-          if (!godPwOk(msg.pw, ip)) { ws.send(JSON.stringify({ type: "godAuth", ok: false, ctx: "speed" })); console.log("[tempo] abgelehnt (Passwort)"); break; } // [Tempopasswort]
+          if (!godPwOk(msg.pw, ip)) { ws.send(JSON.stringify({ type: "godAuth", ok: false, ctx: "speed" })); console.log("[speed] rejected (password)"); break; } // [Speed password]
           const s = Number(msg.speed);
           if (Number.isFinite(s)) sim.speed = Math.max(0, Math.min(3600, s));
           break;
         }
         case "inspect": {
-          const d = typeof msg.id === "string" && msg.id.length < 64 ? sim.detail(msg.id) : undefined; // [Passwort-Härtung]
+          const d = typeof msg.id === "string" && msg.id.length < 64 ? sim.detail(msg.id) : undefined; // [Password hardening]
           if (d) ws.send(JSON.stringify({ type: "agentDetail", detail: d }));
           break;
         }
-        case "godAuth": { // [Gottpasswort]
+        case "godAuth": { // [God password]
           ws.send(JSON.stringify({ type: "godAuth", ok: godPwOk(msg.pw, ip) }));
           break;
         }
         case "god": {
-          if (!godPwOk(msg.pw, ip)) { ws.send(JSON.stringify({ type: "godAuth", ok: false })); console.log("[god] abgelehnt (Passwort)"); break; } // no client text in the log // [Gottpasswort]
+          if (!godPwOk(msg.pw, ip)) { ws.send(JSON.stringify({ type: "godAuth", ok: false })); console.log("[god] rejected (password)"); break; } // no client text in the log // [God password]
           if (GODS.includes(msg.event)) { console.log(`[god] ${msg.event}`); sim.god(msg.event); }
           break;
         }
@@ -263,7 +264,7 @@ setInterval(() => {
   const now = performance.now();
   const dtReal = Math.min(1, (now - last) / 1000); // cap after stalls
   last = now;
-  const minutes = (dtReal / REAL_SECONDS_PER_VILLAGE_MINUTE) * sim.nightSpeed(); // [Nachtraffer] quiet nights run fast
+  const minutes = (dtReal / REAL_SECONDS_PER_VILLAGE_MINUTE) * sim.nightSpeed(); // [Night fast-forward] quiet nights run fast
   sim.advance(minutes, Date.now());
   for (const m of sim.outbox.splice(0)) server.publish("world", JSON.stringify(m));
   server.publish("world", JSON.stringify(sim.tickMsg()));
@@ -271,7 +272,7 @@ setInterval(() => {
 
 setInterval(save, 60_000);
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
-  process.on(sig, () => { save(); console.log(`[sim] gespeichert, beende (${sig})`); process.exit(0); });
+  process.on(sig, () => { save(); console.log(`[sim] saved, exiting (${sig})`); process.exit(0); });
 }
 
-console.log(`[server] TheCity läuft auf http://0.0.0.0:${server.port}  (WebSocket ${WS_PATH})`);
+console.log(`[server] TheCity running on http://0.0.0.0:${server.port}  (WebSocket ${WS_PATH}, language ${WORLD_LANG})`);

@@ -1,8 +1,8 @@
 // TheCity — "Transport": the work sites of the production chain become real buildings, and carts move goods.
 //
-//  • Sites (once, then saved with the buildings): Grubenhaus with Haspel next to the Erzgrube ("mine"),
-//    Köhlerei around the Kohlenmeiler ("kiln"), Schmelzofen beside the smithy ("smelter"); each gets a dirt
-//    track (Karrenweg) to the nearest road so carts and people can find it.
+//  • Sites (once, then saved with the buildings): pit house with a windlass next to the ore mine ("mine"),
+//    charcoal kiln around the charcoal stack ("kiln"), smelting furnace beside the smithy ("smelter"); each gets a dirt
+//    track (cart track) to the nearest road so carts and people can find it.
 //  • Carts: observes the real transfers of the simulation (ore mined, charcoal drawn, tools handed out,
 //    nails taken for house work, iron bought/sold, harvest, flour, timber) and emits small `cart` messages.
 //    The client animates them along the road-preferring path. Hand carts of villagers who carry ore,
@@ -12,13 +12,14 @@
 import type { Building, BuildingKind, CartTrip } from "../shared/protocol.ts";
 import type { Sim } from "./sim.ts";
 import { astar } from "./astar.ts";
+import { T } from "./text/transport.ts";
 
 interface Pt { x: number; y: number }
 type Load = CartTrip["load"];
 
 const MAX_ACTIVE = 7;               // concurrent carts (server side)
 const SPEED = { hand: 1.15, ox: 0.8 }; // tiles per village minute
-const MAX_TRACK = 30;               // longest Karrenweg that is carved
+const MAX_TRACK = 30;               // longest cart track that is carved
 export const SITE_KINDS: BuildingKind[] = ["mine", "kiln", "smelter"];
 
 /** tiny local rng (mulberry32) so visuals never shift the simulation's random sequence */
@@ -83,7 +84,7 @@ export class Transport {
     return !!astar(W, this.s.map.height, this.s.walkCost, from.y * W + from.x, to.y * W + to.x, 1);
   }
 
-  /** create missing site buildings (Erzgrube open → Grubenhaus + Schmelzofen; Meiler built → Köhlerei) */
+  /** create missing site buildings (ore mine open → pit house + smelting furnace; charcoal stack built → charcoal kiln) */
   ensureSites() {
     const s = this.s, sm = this.sm;
     if (!sm) return;
@@ -127,7 +128,7 @@ export class Transport {
     const road = this.nearestRoad({ x: m.x, y: m.y });
     const door = this.sideDoor(x, y, w, h, road ?? { x: m.x, y: m.y + 3 });
     if (!door) return undefined;
-    const b: Building = { id: "bSiteKiln", kind: "kiln", name: "Köhlerei am Waldrand", x, y, w, h, door };
+    const b: Building = { id: "bSiteKiln", kind: "kiln", name: T.kilnName, x, y, w, h, door };
     this.addBuilding(b);
     return b;
   }
@@ -160,7 +161,7 @@ export class Transport {
     // the hut faces south (towards the usual camera view and away from the rock face) when that side is free
     const door = this.sideDoor(best.x, best.y, best.w, best.h, { x: best.x + best.w / 2 - 0.5, y: best.y + best.h + 6 });
     if (!door) return undefined;
-    const b: Building = { id: "bSiteMine", kind: "mine", name: p.name || "Erzgrube", x: best.x, y: best.y, w: best.w, h: best.h, door };
+    const b: Building = { id: "bSiteMine", kind: "mine", name: p.name || T.mineName, x: best.x, y: best.y, w: best.w, h: best.h, door };
     this.addBuilding(b);
     return b;
   }
@@ -188,7 +189,7 @@ export class Transport {
     // door (where the smith stands): a free side tile, not inside the smithy, nearest to the smithy door
     const door = this.sideDoor(best.x, best.y, 1, 1, sb.door);
     if (!door) return undefined;
-    const b: Building = { id: "bSiteOfen", kind: "smelter", name: "Schmelzofen der Schmiede", x: best.x, y: best.y, w: 1, h: 1, door };
+    const b: Building = { id: "bSiteOfen", kind: "smelter", name: T.smelterName, x: best.x, y: best.y, w: 1, h: 1, door };
     this.addBuilding(b);
     return b;
   }
@@ -199,7 +200,7 @@ export class Transport {
     for (let i = 0; i < T.length; i++) if (T[i] === "road" || T[i] === "plaza") { const d = Math.hypot((i % W) - c.x, ((i / W) | 0) - c.y); if (d < bd) { bd = d; best = i; } }
     return best < 0 ? undefined : { x: best % W, y: (best / W) | 0 };
   }
-  /** Karrenweg: a dirt road from the site door to the nearest road (fields are crossed, not converted) */
+  /** Cart track: a dirt road from the site door to the nearest road (fields are crossed, not converted) */
   private carveTrack(b: Building) {
     const s = this.s, W = s.map.width, T = s.map.terrain;
     const road = this.nearestRoad(b.door);
@@ -296,27 +297,27 @@ export class Transport {
     const workday = !s.isSunday();
     // ore: an ox cart for every ~3 units hewn
     if (mine && ofen && day && (this.acc.ore ?? 0) >= 3) {
-      if (this.send("ox", "ore", mine.door, ofen.door, "Erz von der Grube zum Schmelzofen")) this.acc.ore = Math.max(0, this.acc.ore! - 3);
+      if (this.send("ox", "ore", mine.door, ofen.door, T.oreCart)) this.acc.ore = Math.max(0, this.acc.ore! - 3);
     }
-    // charcoal drawn from the Meiler: sacks to the smithy
+    // charcoal drawn from the charcoal stack: sacks to the smithy
     if (kiln && smithy && day && (this.acc.coal ?? 0) >= 6) {
-      if (this.send("ox", "charcoal", kiln.door, smithy.door, "Holzkohle vom Meiler zur Schmiede")) this.acc.coal = Math.max(0, this.acc.coal! - 12);
+      if (this.send("ox", "charcoal", kiln.door, smithy.door, T.charcoalCart)) this.acc.coal = Math.max(0, this.acc.coal! - 12);
     }
     // iron bought from the town
     if (smithy && day && (this.acc.importIron ?? 0) >= 1) {
       const edge = this.chance(0.5) ? s.tiles.eastEdge : s.tiles.westEdge;
-      if (this.send("ox", "iron", edge, smithy.door, "Eisen aus der Stadt")) this.acc.importIron = 0;
+      if (this.send("ox", "iron", edge, smithy.door, T.ironCart)) this.acc.importIron = 0;
     }
     // surplus sold to travelling traders
     if (smithy && day && (this.acc.sold ?? 0) >= 1) {
       const edge = this.chance(0.5) ? s.tiles.eastEdge : s.tiles.westEdge;
-      if (this.send("ox", "tools", smithy.door, edge, "Waren der Schmiede für die Händler")) this.acc.sold = 0;
+      if (this.send("ox", "tools", smithy.door, edge, T.toolsSoldCart)) this.acc.sold = 0;
     }
     // nails for house work: smithy → the house being worked on
     if (smithy && day && (this.acc.nails ?? 0) >= 20) {
       const jobs = ((s.houses as unknown as { jobs?: { house: string }[] }).jobs ?? []);
       const hb = jobs.length ? s.bById.get(jobs[jobs.length - 1]!.house) : undefined;
-      if (!hb || this.send("hand", "nails", smithy.door, hb.door, `Nägel für ${hb.name}`, "nails:" + hb.id)) this.acc.nails = 0;
+      if (!hb || this.send("hand", "nails", smithy.door, hb.door, T.nailsCart(hb.name), "nails:" + hb.id)) this.acc.nails = 0;
     }
     if (!day || !workday) return;
     const h = s.hour();
@@ -326,7 +327,7 @@ export class Transport {
       const cutters = s.living().filter((a) => a.info.job === "woodcutter" && !a.inside && a.phase === "do" && a.task?.kind === "work" && s.map.terrain[Math.floor(a.y) * s.map.width + Math.floor(a.x)] === "forest");
       if (cutters.length && this.chance(0.07 * Math.min(3, cutters.length))) {
         const a = this.pick(cutters);
-        this.send("ox", "logs", s.nearestWalkable(Math.floor(a.x), Math.floor(a.y)), wc.door, "Stämme aus dem Wald zur Holzfällerhütte", "logs:wald");
+        this.send("ox", "logs", s.nearestWalkable(Math.floor(a.x), Math.floor(a.y)), wc.door, T.logsCart, "logs:wald");
       }
     }
     // grain: harvest carts from the fields to the mill (late summer + autumn)
@@ -336,7 +337,7 @@ export class Transport {
       const farmers = s.living().filter((a) => a.info.job === "farmer" && !a.inside && a.phase === "do" && s.map.terrain[Math.floor(a.y) * s.map.width + Math.floor(a.x)] === "field");
       if (farmers.length >= 2 && this.chance(dIn >= 180 ? 0.14 : 0.06)) {
         const a = this.pick(farmers);
-        this.send("ox", "grain", s.nearestWalkable(Math.floor(a.x), Math.floor(a.y)), mill.door, "Garben vom Feld zur Mühle", "grain:" + Math.floor(this.rnd() * 2));
+        this.send("ox", "grain", s.nearestWalkable(Math.floor(a.x), Math.floor(a.y)), mill.door, T.grainCart, "grain:" + Math.floor(this.rnd() * 2));
       }
     }
   }
@@ -350,27 +351,27 @@ export class Transport {
     if (smithy) for (const [id, q] of Object.entries(tools)) {
       if (q >= 0.99 && (this.toolSnap[id] ?? 1) < 0.99) {
         const a = s.agents.get(id), hb = a?.alive ? s.bById.get(a.info.homeId) : undefined;
-        if (hb) this.later(8 * 60 + Math.floor(this.rnd() * 6 * 60), "hand", "tools", smithy.door, hb.door, `neues Werkzeug für ${a!.info.name}`, "tools:" + hb.id);
+        if (hb) this.later(8 * 60 + Math.floor(this.rnd() * 6 * 60), "hand", "tools", smithy.door, hb.door, T.newToolCart(a!.info.name), "tools:" + hb.id);
       }
     }
     this.toolSnap = { ...tools };
     // flour: mill → bakery every working morning
     const mill = this.byKind("mill"), bakery = this.byKind("bakery");
     const dIn = s.dayAbs() % 360;
-    if (mill && bakery && !s.isSunday() && (dIn >= 170 || this.chance(0.6))) this.later(7 * 60 + Math.floor(this.rnd() * 3 * 60), dIn >= 180 && dIn < 270 ? "ox" : "hand", "flour", mill.door, bakery.door, "Mehlsäcke von der Mühle zur Bäckerei", "flour");
-    // timber for new house work (Häuser): one ox cart of logs from the woodcutter
+    if (mill && bakery && !s.isSunday() && (dIn >= 170 || this.chance(0.6))) this.later(7 * 60 + Math.floor(this.rnd() * 3 * 60), dIn >= 180 && dIn < 270 ? "ox" : "hand", "flour", mill.door, bakery.door, T.flourCart, "flour");
+    // timber for new house work [Houses]: one ox cart of logs from the woodcutter
     const wc = this.byKind("woodcutter");
     const jobs = ((s.houses as unknown as { jobs?: { house: string; kind?: string }[] }).jobs ?? []);
     for (const j of jobs) {
       if (this.jobSnap.has(j.house)) continue;
       this.jobSnap.add(j.house);
       const hb = s.bById.get(j.house);
-      if (wc && hb && !/anstrich|blumen|zeichen|hof/i.test(j.kind ?? "")) this.later(7 * 60 + Math.floor(this.rnd() * 5 * 60), "ox", "logs", wc.door, hb.door, `Bauholz für ${hb.name}`, "logs:" + hb.id);
+      if (wc && hb && !/anstrich|blumen|zeichen|hof/i.test(j.kind ?? "")) this.later(7 * 60 + Math.floor(this.rnd() * 5 * 60), "ox", "logs", wc.door, hb.door, T.timberCart(hb.name), "logs:" + hb.id);
     }
     for (const id of [...this.jobSnap]) if (!jobs.some((j) => j.house === id)) this.jobSnap.delete(id);
     // tools / spear heads to the market on market days (every 3rd day) when there is stock
     const market = this.byKind("market");
-    if (smithy && market && s.dayAbs() % 3 === 0 && (sm.goods?.werkzeug ?? 0) >= 2) this.later(9 * 60 + Math.floor(this.rnd() * 3 * 60), "hand", "tools", smithy.door, market.door, "Werkzeug zum Markt", "tools:markt");
+    if (smithy && market && s.dayAbs() % 3 === 0 && (sm.goods?.werkzeug ?? 0) >= 2) this.later(9 * 60 + Math.floor(this.rnd() * 3 * 60), "hand", "tools", smithy.door, market.door, T.marketToolsCart, "tools:markt");
   }
 
   /** for the debug/offline scripts */

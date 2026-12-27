@@ -1,7 +1,9 @@
-// [Suche] find a villager (or a building) by name: topbar button, "/" or Ctrl+F.
+// [Search] find a villager (or a building) by name: topbar button, "/" or Ctrl+F.
 // Picking a person selects them, flies the camera there and turns on "follow".
 import { S } from "./state.ts";
 import { job } from "./labels.ts";
+import { LANG, LOCALE } from "../shared/i18n.ts";
+import { T } from "./text/suche.ts";
 
 type Hit = { kind: "agent" | "building" | "dead"; id: string; name: string; sub: string; score: number };
 
@@ -9,14 +11,14 @@ const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,
 
 export function initSuche(opts: { onAgent: (id: string) => void; onBuilding: (id: string) => void; icon: string }) {
   const btn = document.createElement("button");
-  btn.id = "sucheBtn"; btn.className = "tb"; btn.title = "Person oder Gebäude suchen ( / )";
-  btn.innerHTML = opts.icon + `<span class="tl">Suchen</span>`;
+  btn.id = "sucheBtn"; btn.className = "tb"; btn.title = T.btnTitle;
+  btn.innerHTML = opts.icon + `<span class="tl">${T.btnLabel}</span>`;
   const top = document.getElementById("topbar")!, spacer = top.querySelector(".spacer");
   spacer ? spacer.after(btn) : top.appendChild(btn);
 
   const box = document.createElement("div");
   box.id = "suche";
-  box.innerHTML = `<input id="sucheIn" type="search" placeholder="Name, Beruf oder Haus …" autocomplete="off" spellcheck="false"><div id="sucheList"></div><div class="sucheHint">↑ ↓ wählen · Enter springen · Esc schließen</div>`;
+  box.innerHTML = `<input id="sucheIn" type="search" placeholder="${T.placeholder}" autocomplete="off" spellcheck="false"><div id="sucheList"></div><div class="sucheHint">${T.hint}</div>`;
   document.body.appendChild(box);
   const inp = box.querySelector("input")!, list = box.querySelector("#sucheList") as HTMLElement;
   let hits: Hit[] = [], cur = 0;
@@ -38,27 +40,27 @@ export function initSuche(opts: { onAgent: (id: string) => void; onBuilding: (id
       if (!words.every((w) => hay.includes(w))) continue;
       const nm = fold(info.name), last = nm.split(" ").pop() ?? "";
       const score = nm.startsWith(f) ? 0 : last.startsWith(words[0]!) ? 1 : nm.includes(f) ? 2 : 3;
-      out.push({ kind: "agent", id, name: info.name, sub: `${jb}, ${year - info.birthYear} J.`, score });
+      out.push({ kind: "agent", id, name: info.name, sub: T.subAgent(jb, year - info.birthYear), score });
     }
-    for (const d of S.dead.values()) { // [Suche] the departed: shown greyed, click goes to the graveyard
+    for (const d of S.dead.values()) { // [Search] the departed: shown greyed, click goes to the graveyard
       if (S.agents.has(d.id)) continue;
       const jb = job(d.job, d.sex) ?? "";
       if (!words.every((w) => fold(`${d.name} ${jb}`).includes(w))) continue;
-      const left = /zogen|ausgewandert|verlassen|fort$/i.test(d.cause); // moved away, not dead
-      out.push({ kind: "dead", id: d.id, name: (left ? "↗ " : "† ") + d.name, sub: left ? `${d.cause}, Jahr ${d.deathYear}` : `gest. Jahr ${d.deathYear}, ${d.age} J.${d.cause ? " – " + d.cause : ""}`, score: 5 + (fold(d.name).startsWith(f) ? 0 : 1) });
+      const left = T.leftCause.test(d.cause); // moved away, not dead
+      out.push({ kind: "dead", id: d.id, name: (left ? "↗ " : "† ") + d.name, sub: left ? T.subLeft(d.cause, d.deathYear) : T.subDead(d.deathYear, d.age, d.cause), score: 5 + (fold(d.name).startsWith(f) ? 0 : 1) });
     }
     for (const b of S.buildings) {
       const nm = (b as { name?: string }).name; if (!nm) continue;
       const hay = fold(nm);
       if (!words.every((w) => hay.includes(w))) continue;
-      out.push({ kind: "building", id: b.id, name: nm, sub: "Gebäude", score: 4 });
+      out.push({ kind: "building", id: b.id, name: nm, sub: T.building, score: 4 });
     }
-    return out.sort((x, y) => x.score - y.score || x.name.localeCompare(y.name, "de")).slice(0, 16);
+    return out.sort((x, y) => x.score - y.score || x.name.localeCompare(y.name, LOCALE[LANG])).slice(0, 16);
   }
   function render() {
     hits = search(inp.value); cur = 0;
-    if (!inp.value.trim()) { list.innerHTML = `<div class="sucheEmpty">${S.agents.size} Bewohner – tippe einen Namen</div>`; return; }
-    if (!hits.length) { list.innerHTML = `<div class="sucheEmpty">Niemand gefunden.</div>`; return; }
+    if (!inp.value.trim()) { list.innerHTML = `<div class="sucheEmpty">${T.typeName(S.agents.size)}</div>`; return; }
+    if (!hits.length) { list.innerHTML = `<div class="sucheEmpty">${T.nobody}</div>`; return; }
     list.innerHTML = "";
     hits.forEach((h, i) => {
       const row = document.createElement("div");

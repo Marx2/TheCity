@@ -1,7 +1,7 @@
-// [Optik2] Inauguration of finished council projects (EntwView.fx.einweihung / fx.fest from server/entwicklung.ts):
+// [Visuals2] Inauguration of finished council projects (EntwView.fx.einweihung / fx.fest from server/entwicklung.ts):
 //   • garlands: two posts wound with fir green in front of the new building, a fir garland with flowers arching over the
 //     door and strings of red/gold/white pennants from the posts to the eaves; they fade over 7 days (pennants drop away,
-//     colours bleach), works without a building (Steinwege, Laternen, Mauer …) get them on the plaza
+//     colours bleach), works without a building (stone paths, lanterns, wall …) get them on the plaza
 //   • while the inauguration runs (fx.fest.on): flower petals and confetti drifting down over the gathering crowd
 //     (the villagers walk there by themselves, server side).
 // Garland meshes are rebuilt only when their key changes; the petals are one Points object animated in the shader.
@@ -64,7 +64,7 @@ export class EinweihungFx {
 
   update(buildings: Building[], v: EntwView | undefined, t: number) {
     const fx = v?.fx;
-    // works without a building (Steinwege, Laternen, Mauer, Brücke …) share one set of garlands on the plaza
+    // works without a building (stone paths, lanterns, wall, bridge …) share one set of garlands on the plaza
     const list: { id: string; days: number }[] = [];
     let plaza = Infinity;
     for (const e of fx?.einweihung ?? []) { if (e.id === "felder") continue; if (BLD[e.id]) list.push(e); else plaza = Math.min(plaza, e.days); }
@@ -192,7 +192,7 @@ export class EinweihungFx {
   }
 }
 
-/** [Optik2] where the camera flies for a project of the Entwicklung tab (building, plaza, bridge, fields, wall) */
+/** [Visuals2] where the camera flies for a project of the Development tab (building, plaza, bridge, fields, wall) */
 export function entwTarget(id: string, buildings: Building[], map: { width: number; height: number; terrain: string[] } | null | undefined, v: EntwView | undefined,
   bridges?: { x0: number; x1: number; z0: number; z1: number }[]): { b?: Building; x: number; z: number; dist: number; yaw?: number } | undefined {
   const kind = BLD[id];

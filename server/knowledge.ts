@@ -1,10 +1,12 @@
-// TheCity — "Wissen als Prozess".
+// TheCity — [Knowledge & Chronicle] knowledge as a process.
 // Villagers observe things, form hypotheses (true natural laws of this world AND plausible
 // superstitions), tell others, test them, get convinced or reject them, teach their children.
 // Only TRUE ideas that living villagers are convinced of have an effect on the world.
 import type { Agent, Sim } from "./sim.ts";
 import { clamp } from "./rng.ts";
-import { TREE, TUNING } from "./wissensbaum.ts"; // [Entwicklung] tech tree: new laws in tiers with prerequisites
+import { TREE, TUNING } from "./wissensbaum.ts"; // [Development] tech tree: new laws in tiers with prerequisites
+import { T } from "./text/knowledge.ts";
+import type { ExpPlace } from "./text/knowledge.ts";
 
 export type Where = "forest" | "river" | "field" | "meadow" | "hills" | "smithy" | "home" | "well";
 export type Effect = "health" | "food" | "wealth";
@@ -12,11 +14,11 @@ export type Effect = "health" | "food" | "wealth";
 export interface Hyp {
   id: string;
   truth: boolean;
-  /** statement, e.g. "Fieberkraut vom Waldrand senkt das Fieber – aber nur nach Regen." */
+  /** statement, e.g. "Feverwort from the forest edge lowers the fever – but only after rain." */
   text: string;
   /** short label */
   short: string;
-  /** verb-final clause for "ob …" / "dass …" */
+  /** declarative clause for "whether …" / "that …" */
   clause: string;
   /** what made someone think of it */
   anlass: string;
@@ -26,74 +28,47 @@ export interface Hyp {
   test: string;
   /** a convinced villager sometimes practises it (time; coins for some) */
   practice?: { intent: string; coins?: number };
-  /** [Entwicklung] tier in the Wissensbaum (undefined = 1) and laws that must be discovered first */
+  /** [Development] tier in the knowledge tree (undefined = 1) and laws that must be discovered first */
   tier?: number;
   requires?: string[];
 }
 
+const H = T.hyps;
 export const HYPS: Hyp[] = [
   // ---------------------------------------------------------------- true laws of this world
-  { id: "fieberkraut", truth: true, effect: "health", where: ["forest"],
-    text: "Fieberkraut vom Waldrand senkt das Fieber – aber nur, wenn man es nach Regen pflückt.", short: "Fieberkraut hilft nur nach Regen",
-    clause: "Fieberkraut nach Regen gegen Fieber hilft", anlass: "Nach dem Regen sah das Kraut am Waldrand frischer aus und roch stärker.",
-    test: "pflückt Fieberkraut nach dem Regen und kocht einen Sud", practice: { intent: "sammelt Fieberkraut nach dem Regen" } },
-  { id: "brache", truth: true, effect: "food", where: ["field"],
-    text: "Ein Feld, das ein Jahr ruht, trägt danach fast doppelt.", short: "Ruhende Felder tragen doppelt",
-    clause: "ein Feld nach einem Brachjahr doppelt trägt", anlass: "Das Feld, das letztes Jahr brachlag, steht viel dichter als die anderen.",
-    test: "vergleicht die Ähren auf dem alten Brachfeld mit den anderen" },
-  { id: "blaupilz", truth: true, effect: "health", where: ["river"],
-    text: "Die blauen Pilze am Bachufer lindern den Husten.", short: "Blaupilze lindern Husten",
-    clause: "die blauen Pilze vom Bachufer den Husten lindern", anlass: "Wer von den blauen Pilzen am Bach gegessen hatte, hustete weniger.",
-    test: "sammelt blaue Pilze am Bach und gibt sie einem Hustenden", practice: { intent: "sammelt blaue Pilze am Bach" } },
-  { id: "eichenrinde", truth: true, effect: "wealth", where: ["smithy", "forest"],
-    text: "In Eichenrindensud gehärtetes Eisen bricht nicht.", short: "Eichenrinde härtet Eisen",
-    clause: "Eisen nicht bricht, wenn man es in Eichenrindensud härtet", anlass: "Das Eisen, das zufällig im Eichenrindensud lag, ist nicht gesprungen.",
-    test: "härtet ein Eisen in Eichenrindensud und biegt es" },
-  { id: "mondsaat", truth: true, effect: "food", where: ["field"],
-    text: "Bei zunehmendem Mond gesätes Korn keimt schneller.", short: "Mondsaat keimt schneller",
-    clause: "Korn schneller keimt, wenn man es bei zunehmendem Mond sät", anlass: "Was bei zunehmendem Mond gesät wurde, stand früher grün auf dem Acker.",
-    test: "sät eine Reihe bei zunehmendem Mond und eine bei abnehmendem" },
-  { id: "quellwasser", truth: true, effect: "health", where: ["hills"],
-    text: "Wasser aus der Bergquelle macht Kinder kräftiger.", short: "Bergquellwasser stärkt Kinder",
-    clause: "Wasser aus der Bergquelle Kinder kräftiger macht", anlass: "Die Kinder, die oben an der Quelle Wasser tranken, sind kräftiger als die anderen.",
-    test: "holt Wasser von der Bergquelle für die Kinder", practice: { intent: "holt Wasser von der Bergquelle" } },
+  { id: "fieberkraut", truth: true, effect: "health", where: ["forest"], text: H.fieberkraut.text, short: H.fieberkraut.short, clause: H.fieberkraut.clause, anlass: H.fieberkraut.anlass,
+    test: H.fieberkraut.test, practice: { intent: H.fieberkraut.intent } },
+  { id: "brache", truth: true, effect: "food", where: ["field"], text: H.brache.text, short: H.brache.short, clause: H.brache.clause, anlass: H.brache.anlass,
+    test: H.brache.test },
+  { id: "blaupilz", truth: true, effect: "health", where: ["river"], text: H.blaupilz.text, short: H.blaupilz.short, clause: H.blaupilz.clause, anlass: H.blaupilz.anlass,
+    test: H.blaupilz.test, practice: { intent: H.blaupilz.intent } },
+  { id: "eichenrinde", truth: true, effect: "wealth", where: ["smithy", "forest"], text: H.eichenrinde.text, short: H.eichenrinde.short, clause: H.eichenrinde.clause, anlass: H.eichenrinde.anlass,
+    test: H.eichenrinde.test },
+  { id: "mondsaat", truth: true, effect: "food", where: ["field"], text: H.mondsaat.text, short: H.mondsaat.short, clause: H.mondsaat.clause, anlass: H.mondsaat.anlass,
+    test: H.mondsaat.test },
+  { id: "quellwasser", truth: true, effect: "health", where: ["hills"], text: H.quellwasser.text, short: H.quellwasser.short, clause: H.quellwasser.clause, anlass: H.quellwasser.anlass,
+    test: H.quellwasser.test, practice: { intent: H.quellwasser.intent } },
   // ---------------------------------------------------------------- plausible, but false
-  { id: "hufeisen", truth: false, where: ["home"],
-    text: "Ein Hufeisen über der Tür hält das Fieber vom Haus fern.", short: "Hufeisen hält Fieber fern",
-    clause: "ein Hufeisen über der Tür das Fieber fernhält", anlass: "Im Haus mit dem Hufeisen über der Tür war den ganzen Winter niemand krank.",
-    test: "nagelt ein Hufeisen über die Tür und wartet ab", practice: { intent: "rückt das Hufeisen über der Tür zurecht", coins: 0.5 } },
-  { id: "rotbeeren", truth: false, where: ["forest"],
-    text: "Rote Beeren vom Waldrand heilen den Husten.", short: "Rote Beeren heilen Husten",
-    clause: "rote Beeren vom Waldrand den Husten heilen", anlass: "Nach ein paar roten Beeren vom Waldrand hustete der Kleine weniger.",
-    test: "sammelt rote Beeren und gibt sie einem Hustenden", practice: { intent: "sammelt rote Beeren am Waldrand" } },
-  { id: "brunnen", truth: false, where: ["well"],
-    text: "Wer den Brunnen dreimal umrundet, bleibt gesund.", short: "Dreimal um den Brunnen hält gesund",
-    clause: "gesund bleibt, wer den Brunnen dreimal umrundet", anlass: "Die alte Frau, die jeden Morgen um den Brunnen geht, ist nie krank.",
-    test: "geht jeden Morgen dreimal um den Brunnen", practice: { intent: "geht dreimal um den Brunnen" } },
-  { id: "kraehen", truth: false, where: ["field", "meadow"],
-    text: "Krähen am Morgen bringen Unglück.", short: "Morgenkrähen bringen Unglück",
-    clause: "Krähen am Morgen Unglück bringen", anlass: "Am Morgen saßen Krähen auf dem Zaun – und mittags brach der Pflug.",
-    test: "achtet auf die Krähen am Morgen und auf das Unglück danach", practice: { intent: "scheucht die Krähen vom Feld" } },
-  { id: "salz", truth: false, where: ["home"],
-    text: "Salz auf der Schwelle hält Seuchen ab.", short: "Salz auf der Schwelle gegen Seuchen",
-    clause: "Salz auf der Schwelle Seuchen abhält", anlass: "Bei der letzten Seuche blieb das Haus mit dem Salz vor der Tür verschont.",
-    test: "streut Salz auf die Schwelle", practice: { intent: "streut Salz auf die Schwelle", coins: 1 } },
-  { id: "eichenlaub", truth: false, where: ["field", "meadow"],
-    text: "Eichenlaub im Stall gibt mehr Milch.", short: "Eichenlaub gibt mehr Milch",
-    clause: "Eichenlaub im Stall mehr Milch gibt", anlass: "Seit Eichenlaub im Stall liegt, gibt die Kuh mehr Milch.",
-    test: "legt Eichenlaub in den Stall und misst die Milch", practice: { intent: "trägt Eichenlaub in den Stall" } },
-  { id: "freitag", truth: false, where: ["smithy"],
-    text: "Eisen, das am Freitag geschmiedet wird, bricht.", short: "Freitagseisen bricht",
-    clause: "am Freitag geschmiedetes Eisen bricht", anlass: "Die Sense, die am Freitag geschmiedet wurde, ist gleich gesprungen.",
-    test: "schmiedet am Freitag ein Stück und prüft es" },
-  { id: "vollmondernte", truth: false, where: ["field"],
-    text: "Korn, das bei Vollmond geerntet wird, hält sich länger.", short: "Vollmondernte hält länger",
-    clause: "bei Vollmond geerntetes Korn sich länger hält", anlass: "Das Korn von der Vollmondnacht ist im Speicher nicht verdorben.",
-    test: "erntet ein Stück bei Vollmond und lagert es getrennt" },
+  { id: "hufeisen", truth: false, where: ["home"], text: H.hufeisen.text, short: H.hufeisen.short, clause: H.hufeisen.clause, anlass: H.hufeisen.anlass,
+    test: H.hufeisen.test, practice: { intent: H.hufeisen.intent, coins: 0.5 } },
+  { id: "rotbeeren", truth: false, where: ["forest"], text: H.rotbeeren.text, short: H.rotbeeren.short, clause: H.rotbeeren.clause, anlass: H.rotbeeren.anlass,
+    test: H.rotbeeren.test, practice: { intent: H.rotbeeren.intent } },
+  { id: "brunnen", truth: false, where: ["well"], text: H.brunnen.text, short: H.brunnen.short, clause: H.brunnen.clause, anlass: H.brunnen.anlass,
+    test: H.brunnen.test, practice: { intent: H.brunnen.intent } },
+  { id: "kraehen", truth: false, where: ["field", "meadow"], text: H.kraehen.text, short: H.kraehen.short, clause: H.kraehen.clause, anlass: H.kraehen.anlass,
+    test: H.kraehen.test, practice: { intent: H.kraehen.intent } },
+  { id: "salz", truth: false, where: ["home"], text: H.salz.text, short: H.salz.short, clause: H.salz.clause, anlass: H.salz.anlass,
+    test: H.salz.test, practice: { intent: H.salz.intent, coins: 1 } },
+  { id: "eichenlaub", truth: false, where: ["field", "meadow"], text: H.eichenlaub.text, short: H.eichenlaub.short, clause: H.eichenlaub.clause, anlass: H.eichenlaub.anlass,
+    test: H.eichenlaub.test, practice: { intent: H.eichenlaub.intent } },
+  { id: "freitag", truth: false, where: ["smithy"], text: H.freitag.text, short: H.freitag.short, clause: H.freitag.clause, anlass: H.freitag.anlass,
+    test: H.freitag.test },
+  { id: "vollmondernte", truth: false, where: ["field"], text: H.vollmondernte.text, short: H.vollmondernte.short, clause: H.vollmondernte.clause, anlass: H.vollmondernte.anlass,
+    test: H.vollmondernte.test },
 ];
-HYPS.push(...TREE); // [Entwicklung] Wissensbaum (server/wissensbaum.ts)
+HYPS.push(...TREE); // [Development] knowledge tree (server/wissensbaum.ts)
 export const HYP = new Map(HYPS.map((h) => [h.id, h]));
-/** [Entwicklung] can anybody think of this yet? (all prerequisites discovered by the village) */
+/** [Development] can anybody think of this yet? (all prerequisites discovered by the village) */
 export function prereqsMet(h: Hyp | undefined, discovered: readonly string[]): boolean {
   return !!h && (!h.requires?.length || h.requires.every((r) => discovered.includes(r)));
 }
@@ -107,11 +82,11 @@ export interface Idea {
   from?: string;       // agent id it was learned from (undefined = own observation)
   since: number;       // absolute village minute
   lastTest?: number;   // absolute village minute of the last own test
-  /** public experiments ("Versuch vor Zeugen") this person has witnessed on this idea */
+  /** public experiments (before witnesses) this person has witnessed on this idea */
   seen?: number;
 }
 
-/** stance in the "what is true?" split of the village */
+/** stance in the "what is true?" split of the village (wire values stay German) */
 export type Haltung = "skeptiker" | "hueter";
 
 export type IdeaStatus = "vermutet" | "überzeugt" | "zweifelt" | "verworfen";
@@ -132,20 +107,18 @@ export class Knowledge {
   announced: Record<string, number> = {};
   private cache?: { T: number; laws: Set<string> };
 
-  /** running public experiment ("Versuch vor Zeugen"), at most one at a time (not persisted) */
+  /** running public experiment (before witnesses), at most one at a time (not persisted) */
   exp?: { id: string; org: string; spot: { x: number; y: number }; start: number; invited: string[] };
-  private expPlace = "auf dem Dorfplatz";
+  private expPlace: ExpPlace = "plaza";
 
   constructor(private sim: Sim) {}
 
-  private er(a: Agent) { return a.info.sex === "f" ? "sie" : "er"; }
-
-  // ---------------------------------------------------------------- stance: Skeptiker vs. Hüter des Althergebrachten
+  // ---------------------------------------------------------------- stance: sceptic vs. keeper of the old lore
   /**
    * Personality outcome, recomputed from temperament + beliefs (so experiences that move "Glaube"/"Neues"
    * can turn someone into a sceptic or a defender of the old lore).
-   * Skeptiker: curious, calm, not very pious → want proof, argue against superstition.
-   * Hüter: anxious and/or pious, attached to the old ways → cling to omens, explain experiments away.
+   * Sceptic ("skeptiker"): curious, calm, not very pious → want proof, argue against superstition.
+   * Keeper ("hueter"): anxious and/or pious, attached to the old ways → cling to omens, explain experiments away.
    */
   haltung(a: Agent): Haltung | undefined {
     if (this.sim.age(a) < 16) return undefined;
@@ -203,7 +176,7 @@ export class Knowledge {
     if (s.age(a) < 8) return;
     const where = this.whereOf(a);
     if (!where) return;
-    const cands = HYPS.filter((h) => h.where.includes(where) && !a.ideas[h.id] && prereqsMet(h, s.discovered) && (s.entw?.isRipe(h.id) ?? true)); // [Entwicklung] only what the village is ready for
+    const cands = HYPS.filter((h) => h.where.includes(where) && !a.ideas[h.id] && prereqsMet(h, s.discovered) && (s.entw?.isRipe(h.id) ?? true)); // [Development] only what the village is ready for
     if (!cands.length) return;
     const p = 0.018 * boost * (0.35 + t.curiosity) * (a.info.job === "scholar" ? 3 : 1) * (1 + Math.max(0, a.beliefs.Neues ?? 0)) * (0.6 + a.needs.curiosity);
     if (!r.chance(p)) return;
@@ -213,7 +186,7 @@ export class Knowledge {
     const trues = cands.filter((h) => h.truth), falses = cands.filter((h) => !h.truth);
     const pool = !trues.length ? falses : !falses.length ? trues : r.chance(wT / (wT + wF)) ? trues : falses;
     const h = r.pick(pool);
-    // [Entwicklung] higher tiers are harder to notice; research (Bücherei, Tinte …) and hints from travellers help
+    // [Development] higher tiers are harder to notice; research (library, ink …) and hints from travellers help
     const tier = h.tier ?? 1;
     if (tier > 1 && !r.chance(clamp((TUNING.notice[tier] ?? 0.05) * (s.entw?.mult("forschung") ?? 1) * (s.entw?.hint(h.id) ?? 1)))) return;
     // omens feel certain to the anxious and the pious; real patterns start as cautious hunches
@@ -221,8 +194,8 @@ export class Knowledge {
     this.setIdea(a, h.id, { conf, tests: 0, successes: 0, heard: 0, since: s.T });
     a.needs.curiosity = clamp(a.needs.curiosity - 0.3);
     s.setEmotion(a, "curious", 0.6);
-    s.remember(a, `Beobachtet: ${h.anlass} Vielleicht ${h.clause}?`);
-    s.story(`vermutet:${a.info.id}:${h.id}`, 30, "discovery", `${a.info.name} vermutet, dass ${h.clause}. (${h.anlass})`, [a.info.id]);
+    s.remember(a, T.observedMem(h.anlass, h.clause));
+    s.story(`vermutet:${a.info.id}:${h.id}`, 30, "discovery", T.suspectsStory(a.info.name, h.clause, h.anlass), [a.info.id]);
   }
 
   private setIdea(a: Agent, id: string, i: Idea) {
@@ -261,21 +234,17 @@ export class Knowledge {
     const h = HYP.get(id), i = sp.ideas[id];
     if (!h) return "";
     if (!i) return h.text;
-    if (i.conf < -0.2) return (i.seen ?? 0) > 0 ? `glaub doch nicht, dass ${h.clause} – ich hab's beim Versuch mit eigenen Augen gesehen: nichts dran!`
-      : i.tests > 0 ? `ich hab's ausprobiert: Dass ${h.clause}, ist Aberglaube.` : `dass ${h.clause}? Das ist doch Aberglaube, glaub mir.`;
-    return convinced(i) ? h.text : i.tests > 0 ? `ich hab's ausprobiert – ich glaube, ${h.clause}.` : `ich glaube fast, ${h.clause}. ${h.anlass}`;
+    if (i.conf < -0.2) return (i.seen ?? 0) > 0 ? T.sayDebunkSeen(h.clause)
+      : i.tests > 0 ? T.sayDebunkTried(h.clause) : T.sayDebunk(h.clause);
+    return convinced(i) ? h.text : i.tests > 0 ? T.sayTried(h.clause) : T.sayHunch(h.clause, h.anlass);
   }
 
   /** prompt text for the dialogue model */
   describeForDialogue(sp: Agent, id: string): string {
     const h = HYP.get(id), i = sp.ideas[id];
     if (!h || !i) return h?.text ?? "";
-    if (i.conf < -0.2) {
-      const why = (i.seen ?? 0) > 0 ? "hat bei einem Versuch vor Zeugen gesehen, dass es nicht stimmt" : i.tests > 0 ? `hat es ${i.tests}× selbst ausprobiert, ohne Erfolg` : "hält es für unbewiesenes Gerede";
-      return `A hält das für Aberglauben und will B, der/die daran glaubt, davon abbringen: „${h.text}“ (${sp.info.name} ${why}${this.haltung(sp) === "skeptiker" ? "; A ist ein Skeptiker, der nur glaubt, was man prüfen kann" : ""}.)`;
-    }
-    const how = convinced(i) ? "ist fest davon überzeugt" : i.tests > 0 ? `hat es ${i.tests}× ausprobiert (${i.successes}× geklappt)` : "vermutet es nur";
-    return `${h.text} Anlass: ${h.anlass} (${sp.info.name} ${how}.)`;
+    if (i.conf < -0.2) return T.dlgDebunk(h.text, sp.info.name, (i.seen ?? 0) > 0 ? "seen" : i.tests > 0 ? "tried" : "hearsay", i.tests, this.haltung(sp) === "skeptiker");
+    return T.dlgIdea(h.text, h.anlass, sp.info.name, convinced(i) ? "sure" : i.tests > 0 ? "tried" : "hunch", i.tests, i.successes);
   }
 
   /** rule-based openness of a listener to an idea from a speaker (0..1) */
@@ -309,9 +278,9 @@ export class Knowledge {
       }
       if (r.chance(clamp(base * 0.7))) {
         this.setIdea(li, id, { conf: clamp(si.conf * (0.3 + 0.5 * base), 0.15, 0.7), tests: 0, successes: 0, heard: 1, from: sp.info.id, since: s.T });
-        s.remember(li, `${sp.info.name} meint, dass ${h.clause}. Könnte stimmen.`);
+        s.remember(li, T.heardMem(sp.info.name, h.clause));
       } else {
-        s.remember(li, `${sp.info.name} glaubt, dass ${h.clause} – Unsinn, wenn du mich fragst.`);
+        s.remember(li, T.heardNonsenseMem(sp.info.name, h.clause));
         // a sceptic files it under "unproven" and will argue against it later
         if (hl === "skeptiker" && !this.evidence(si)) this.setIdea(li, id, { conf: -0.15, tests: 0, successes: 0, heard: 1, from: sp.info.id, since: s.T });
       }
@@ -329,12 +298,12 @@ export class Knowledge {
     if (!debunk) l.heard++;
     if (!before && convinced(l)) this.onConvinced(li, id);
     if (debunk && old > 0.3) {
-      if (before && !convinced(l)) s.remember(li, `${sp.info.name} hat mich ins Grübeln gebracht: Vielleicht stimmt es doch nicht, dass ${h.clause}.`);
+      if (before && !convinced(l)) s.remember(li, T.pondererMem(sp.info.name, h.clause));
       // a defender who is told their lore is nonsense takes offence: the village splits over "what is true"
       if (hl === "hueter" && (outcome === "streit" || r.chance(0.35))) {
         s.setRel(li, sp, (li.rel[sp.info.id] ?? 0) - 0.05);
-        s.remember(li, `${sp.info.name} nennt es Aberglauben, dass ${h.clause}. Was weiß ${this.er(sp)} schon von den alten Dingen!`);
-        s.story(`aberstreit:${s.pair(sp, li)}`, 25, "conflict", `${sp.info.name} nennt es Aberglauben, dass ${h.clause} – ${li.info.name} hält erbost dagegen.`, [sp.info.id, li.info.id]);
+        s.remember(li, T.offendedMem(sp.info.name, h.clause, sp.info.sex));
+        s.story(`aberstreit:${s.pair(sp, li)}`, 25, "conflict", T.offendedStory(sp.info.name, li.info.name, h.clause), [sp.info.id, li.info.id]);
       }
     }
   }
@@ -357,7 +326,7 @@ export class Knowledge {
       let pickR = r.next() * w.reduce((x, y) => x + y, 0), k = 0;
       while (k < w.length - 1 && (pickR -= w[k]!) > 0) k++;
       const [id] = open[k]!;
-      return this.assignAt(a, HYP.get(id)!, `will ausprobieren, ob ${HYP.get(id)!.clause}`, HYP.get(id)!.test, (x) => this.test(x, id));
+      return this.assignAt(a, HYP.get(id)!, T.testIntent(HYP.get(id)!.clause), HYP.get(id)!.test, (x) => this.test(x, id));
     }
     const prac = Object.entries(a.ideas).filter(([id, i]) => convinced(i) && HYP.get(id)?.practice);
     if (prac.length && r.chance(0.08)) {
@@ -369,7 +338,7 @@ export class Knowledge {
         const xi = x.ideas[id];
         if (!h.truth && xi && this.haltung(x) !== "hueter" && r.chance(0.12)) {
           xi.conf = clamp(xi.conf - 0.12, -1, 1);
-          s.remember(x, `Ob ${h.clause}? So recht merke ich nichts davon.`);
+          s.remember(x, T.noticeNothingMem(h.clause));
         }
       });
     }
@@ -391,48 +360,48 @@ export class Knowledge {
     return true;
   }
 
-  test(a: Agent, id: string, odds?: [number, number]): boolean { // [Gilden] odds: systematic experiments of the Kollegium im Nebel; returns the result
+  test(a: Agent, id: string, odds?: [number, number]): boolean { // [Guilds] odds: systematic experiments of the Collegium in the Mist; returns the result
     const s = this.sim, r = s.rng, h = HYP.get(id)!, i = a.ideas[id];
     if (!i) return false;
     const before = convinced(i);
-    const ok = r.chance(h.truth ? (odds?.[0] ?? 0.7) : (odds?.[1] ?? 0.25)); // [Gilden]
+    const ok = r.chance(h.truth ? (odds?.[0] ?? 0.7) : (odds?.[1] ?? 0.25)); // [Guilds]
     i.tests++;
     i.lastTest = s.T;
     if (ok) { i.successes++; i.conf = clamp(i.conf + (1 - i.conf) * 0.35, -1, 1); s.setEmotion(a, "joy", 0.5); }
     else {
-      // anxious / pious people explain failures away ("hat nicht richtig gewirkt, weil …")
+      // anxious / pious people explain failures away ("it did not work properly because ...")
       const bias = 0.5 * a.info.temperament.stubbornness + 0.3 * a.info.temperament.anxiety + 0.2 * Math.max(0, a.beliefs.Glaube ?? 0);
       i.conf = clamp(i.conf - 0.35 * (1 - Math.min(0.75, bias)), -1, 1);
       // after several mostly failed attempts even stubborn people give up
       if (i.tests >= 3 && i.successes / i.tests < 0.4) i.conf = Math.min(i.conf, 0.05);
       if (this.haltung(a) === "skeptiker" && i.tests >= 3 && i.successes / i.tests < 0.4) i.conf = Math.min(i.conf, -0.3);
     }
-    s.remember(a, `Ausprobiert, ob ${h.clause}: ${ok ? "es hat geklappt" : "es hat nicht geklappt"}.`);
+    s.remember(a, T.testedMem(h.clause, ok));
     // chronicle: at most one test story per idea every 4 days (village-wide)
-    s.story(`probe:${id}`, 4, "misc", `${a.info.name} hat ausprobiert, ob ${h.clause} – ${ok ? "es hat geklappt" : "es hat nicht geklappt"}.`, [a.info.id]);
+    s.story(`probe:${id}`, 4, "misc", T.testedStory(a.info.name, h.clause, ok), [a.info.id]);
     if (!before && convinced(i)) this.onConvinced(a, id);
-    else if (!ok && i.conf < 0.1) s.story(`verwirft:${a.info.id}:${id}`, 30, "misc", `${a.info.name} hält nichts mehr davon, dass ${h.clause}.`, [a.info.id]);
-    return ok; // [Gilden]
+    else if (!ok && i.conf < 0.1) s.story(`verwirft:${a.info.id}:${id}`, 30, "misc", T.rejectsStory(a.info.name, h.clause), [a.info.id]);
+    return ok; // [Guilds]
   }
 
   private onConvinced(a: Agent, id: string) {
     const s = this.sim, h = HYP.get(id)!;
     const others = s.living().filter((x) => x !== a && convinced(x.ideas[id])).length;
     a.beliefs.Neues = clamp((a.beliefs.Neues ?? 0) + 0.1, -1, 1);
-    s.remember(a, `Jetzt bin ich sicher: ${h.text}`);
+    s.remember(a, T.convincedMem(h.text));
     if (others > 0) return;
     if (h.truth) {
       const re = s.discovered.includes(id);
       if (!re) s.discovered.push(id);
       a.core.Neues = clamp((a.core.Neues ?? 0) + 0.15, -1, 1); // a formative experience
       s.setEmotion(a, "joy", 0.9);
-      s.addChron("discovery", `${a.info.name} hat ${re ? "wiederentdeckt" : "entdeckt"}: ${h.text}`, [a.info.id]);
+      s.addChron("discovery", T.discoveredChron(a.info.name, re, h.text), [a.info.id]);
     } else {
-      s.story(`ueberzeugt:${id}`, 30, "discovery", `${a.info.name} ist fest überzeugt: ${h.text}`, [a.info.id]);
+      s.story(`ueberzeugt:${id}`, 30, "discovery", T.convincedStory(a.info.name, h.text), [a.info.id]);
     }
   }
 
-  // ---------------------------------------------------------------- public experiments ("Versuch vor Zeugen")
+  // ---------------------------------------------------------------- public experiments (before witnesses)
   // A scholar, teacher or sceptic invites people to a fair comparison on the plaza or at the field.
   // What one has seen with one's own eyes counts far more than hearsay – except for defenders of the
   // old lore, who explain an unwelcome result away. Village-wide cooldown, per-idea cooldown and at
@@ -471,9 +440,8 @@ export class Knowledge {
     const { outside } = s.taskHelpers(a);
     this.exp = { id: hy.id, org: a.info.id, spot, start: s.T, invited: [] };
     this.announced["expLast"] = s.T;
-    const where = pool === s.tiles.plaza ? "auf den Dorfplatz" : "aufs Feld";
-    this.expPlace = pool === s.tiles.plaza ? "auf dem Dorfplatz" : "auf dem Feld";
-    s.assign(a, outside([spot], "learning", 110, `lädt zum Versuch vor Zeugen ${where}`, `prüft vor Zeugen, ob ${hy.clause}`,
+    this.expPlace = pool === s.tiles.plaza ? "plaza" : "field";
+    s.assign(a, outside([spot], "learning", 110, T.expInvite(this.expPlace), T.expDo(hy.clause),
       { kind: "versuch", noTalk: true, onDone: (x) => this.finishExperiment(x) }));
     // invite witnesses: friends, neighbours, the curious – and those who hold strong opinions on it
     const cands = s.living().filter((x) => x !== a && s.age(x) >= 12 && (!x.task || Knowledge.FREE.has(x.task.kind)) && x.convId === undefined);
@@ -486,10 +454,10 @@ export class Knowledge {
     for (const x of cands.slice(0, r.int(5, 9))) {
       const ho = s.taskHelpers(x).outside;
       // (long enough to outlast the organiser's walk; finishExperiment() releases them)
-      s.assign(x, ho(s.neighbourTiles(spot, 2), "idle", 240, `geht zum Versuch von ${s.first(a)}`, `schaut beim Versuch von ${s.first(a)} zu`, { kind: "watch", noTalk: true }));
+      s.assign(x, ho(s.neighbourTiles(spot, 2), "idle", 240, T.expGoes(s.first(a)), T.expWatches(s.first(a)), { kind: "watch", noTalk: true }));
       this.exp.invited.push(x.info.id);
     }
-    s.remember(a, `Ich will vor Zeugen prüfen, ob ${hy.clause}. Ein gerechter Vergleich soll es zeigen.`);
+    s.remember(a, T.expWishMem(hy.clause));
     return true;
   }
 
@@ -503,14 +471,14 @@ export class Knowledge {
     const witnesses = s.living().filter((x) => x !== org && s.age(x) >= 8 && !x.inside && Math.hypot(x.x - ex.spot.x, x.y - ex.spot.y) < (ex.invited.includes(x.info.id) ? 10 : 7));
     if (witnesses.length < 3) {
       this.announced["expLast"] = s.T - 2 * 1440; // try again sooner
-      s.remember(org, `Kaum jemand kam zu meinem Versuch, ob ${h.clause}.`);
-      s.story(`versuchleer:${org.info.id}`, 30, "misc", `${org.info.name} wollte ${place} vor Zeugen prüfen, ob ${h.clause} – doch kaum jemand kam.`, [org.info.id]);
+      s.remember(org, T.expNobodyMem(h.clause));
+      s.story(`versuchleer:${org.info.id}`, 30, "misc", T.expNobodyStory(org.info.name, place, h.clause), [org.info.id]);
       return;
     }
     this.announced["expT:" + h.id] = s.T;
     this.announced["expN:" + h.id] = (this.announced["expN:" + h.id] ?? 0) + 1;
     // a fair comparison is far more reliable than a private try (true: 88 %, false: 7 % "works" by chance)
-    const odds = s.figures?.experimentOdds(org, witnesses) ?? [0.88, 0.07]; // [Figuren] a Rechenmeister counting along makes it more reliable
+    const odds = s.figures?.experimentOdds(org, witnesses) ?? [0.88, 0.07]; // [Figures] a master of reckoning counting along makes it more reliable
     const ok = r.chance(h.truth ? odds[0] : odds[1]);
     const converted: Agent[] = [], deniers: Agent[] = [], shaken: Agent[] = [];
     const apply = (w: Agent, ev: number) => {
@@ -528,9 +496,9 @@ export class Knowledge {
       if (!wasConv && convinced(i)) { this.onConvinced(w, h.id); converted.push(w); }
       else if (!ok && before > 0.4 && i.conf < 0.2) shaken.push(w);
       else if (contradicts && st === "hueter") deniers.push(w);
-      s.remember(w, ok ? `Beim Versuch von ${org.info.name} mit eigenen Augen gesehen: ${h.text}`
-        : contradicts && st === "hueter" ? `${org.info.name} will mit einem Versuch beweisen, dass nicht stimmt, dass ${h.clause}. Hokuspokus – die Alten wussten es besser.`
-        : `Beim Versuch von ${org.info.name} gesehen: Dass ${h.clause}, stimmt nicht.`);
+      s.remember(w, ok ? T.expSawMem(org.info.name, h.text)
+        : contradicts && st === "hueter" ? T.expHokusMem(org.info.name, h.clause)
+        : T.expNotTrueMem(org.info.name, h.clause));
       s.setEmotion(w, contradicts && st === "hueter" ? "anger" : "curious", 0.5);
     };
     for (const w of witnesses) apply(w, s.age(w) < 14 ? 0.55 : 0.7);
@@ -538,27 +506,22 @@ export class Knowledge {
     org.beliefs.Neues = clamp((org.beliefs.Neues ?? 0) + 0.05, -1, 1);
     for (const w of witnesses) if (this.haltung(w) !== "hueter") w.beliefs.Neues = clamp((w.beliefs.Neues ?? 0) + 0.02, -1, 1);
     if (!ok && !h.truth) { this.announced["debunkH"] = HYPS.indexOf(h); this.announced["debunkT"] = s.T; }
-    const names = (xs: Agent[], n = 2) => { const l = xs.slice(0, n).map((x) => x.info.name); return xs.length > n + 1 ? `${l.join(", ")} und ${xs.length - n} weitere` : xs.length === n + 1 ? `${l.join(", ")} und noch jemand` : l.join(" und "); };
+    const names = (xs: Agent[], n = 2) => T.nameList(xs.slice(0, n).map((x) => x.info.name), xs.length);
     const n = witnesses.length;
-    let txt = r.pick([
-      `Versuch vor Zeugen ${place}: ${org.info.name} prüft mit einem gerechten Vergleich, ob ${h.clause}. ${n} Leute schauen zu.`,
-      `${place[0]!.toUpperCase()}${place.slice(1)} drängen sich ${n} Leute: ${org.info.name} will ein für alle Mal zeigen, ob ${h.clause}.`,
-      `${org.info.name} hat ${n} Zeugen ${place.replace("auf dem", "aufs").replace("aufs Dorfplatz", "auf den Dorfplatz")} geholt, um gerecht zu vergleichen, ob ${h.clause}.`,
-    ]) + " ";
-    txt += ok ? r.pick(["Der Unterschied ist deutlich – es stimmt!", "Das Ergebnis lässt keinen Zweifel: Es stimmt.", "Und tatsächlich: Es wirkt."])
-      : r.pick(["Kein Unterschied – es ist nichts dran.", "Das Ergebnis ist ernüchternd: kein Unterschied.", "Nichts – beide Seiten gleich. Es ist Aberglaube."]);
-    if (converted.length) txt += ` ${names(converted)} ${converted.length === 1 ? "ist" : "sind"} jetzt überzeugt.`;
-    if (shaken.length) txt += ` ${names(shaken)} ${shaken.length === 1 ? "glaubt" : "glauben"} nicht mehr daran.`;
-    if (deniers.length) txt += ` ${names(deniers)} ${deniers.length === 1 ? "will" : "wollen"} es trotzdem nicht wahrhaben.`;
+    let txt = r.pick(T.expTitles.map((f) => f(org.info.name, place, h.clause, n))) + " ";
+    txt += ok ? r.pick(T.expOk) : r.pick(T.expNo);
+    if (converted.length) txt += T.expConverted(names(converted), converted.length);
+    if (shaken.length) txt += T.expShaken(names(shaken), shaken.length);
+    if (deniers.length) txt += T.expDeniers(names(deniers), deniers.length);
     s.addChron("discovery", txt, [org.info.id, ...converted.slice(0, 2).map((x) => x.info.id), ...deniers.slice(0, 1).map((x) => x.info.id)], 8);
     // the result splits the village: a defender and a sceptic clash on the spot
     const den = deniers[0], sk = witnesses.find((x) => this.haltung(x) === "skeptiker") ?? (this.haltung(org) === "skeptiker" ? org : undefined);
     if (den && sk) {
       s.setRel(den, sk, (den.rel[sk.info.id] ?? 0) - 0.08); s.setRel(sk, den, (sk.rel[den.info.id] ?? 0) - 0.05);
-      s.story(`versuchstreit:${h.id}`, 20, "conflict", `Nach dem Versuch geraten ${sk.info.name} und ${den.info.name} aneinander: ${s.first(den)} nennt es Gotteslästerei, ${s.first(sk)} spricht von dummem Aberglauben.`, [sk.info.id, den.info.id]);
+      s.story(`versuchstreit:${h.id}`, 20, "conflict", T.expClashStory(sk.info.name, den.info.name, s.first(den), s.first(sk)), [sk.info.id, den.info.id]);
     }
     const pr = s.priests[0];
-    if (pr && pr.alive && !ok && !h.truth && this.haltung(pr) === "hueter") s.remember(pr, `${org.info.name} führt Versuche vor, die alten Bräuche zu verhöhnen. Das gehört am Sonntag auf die Kanzel.`);
+    if (pr && pr.alive && !ok && !h.truth && this.haltung(pr) === "hueter") s.remember(pr, T.expPriestMem(org.info.name));
   }
 
   /** current sermon hint from the knowledge debate (for the chronicle / newspaper); undefined = none */
@@ -567,9 +530,9 @@ export class Knowledge {
     if (!pr) return undefined;
     const deb = HYPS[this.announced["debunkH"] ?? -1];
     if (deb && s.T - (this.announced["debunkT"] ?? -1e9) < 14 * 1440 && this.haltung(pr) === "hueter")
-      return { key: "versuch-warn", text: `warnt davor, Gott mit Versuchen herauszufordern – und verteidigt den alten Brauch, dass ${deb.clause}` };
+      return { key: "versuch-warn", text: T.sermonWarn(deb.clause) };
     if (s.T - (this.announced["expLast"] ?? -1e9) < 10 * 1440 && (pr.beliefs.Neues ?? 0) > 0.3)
-      return { key: "verstand", text: "lobt den prüfenden Verstand als Gabe Gottes" };
+      return { key: "verstand", text: T.sermonPraise };
     return undefined;
   }
 
@@ -577,12 +540,12 @@ export class Knowledge {
   daily() {
     const s = this.sim, r = s.rng;
     const living = s.living();
-    const kids = living.filter((k) => (k.info.job === "child" && s.age(k) >= 6) || (s.age(k) < 15 && !!k.life?.apprentice)); // [Entwicklung] young apprentices still go to school in the morning
-    const lehre = s.entw?.mult("lehre") ?? 1; // [Entwicklung] Schulhaus, Papier, Bücherei, Lettern
+    const kids = living.filter((k) => (k.info.job === "child" && s.age(k) >= 6) || (s.age(k) < 15 && !!k.life?.apprentice)); // [Development] young apprentices still go to school in the morning
+    const lehre = s.entw?.mult("lehre") ?? 1; // [Development] school house, paper, library, type
     const teachers = living.filter((t) => t.info.job === "teacher" || t.info.job === "scholar");
     const teach = (from: Agent, to: Agent, chance: number, lo: number) => {
       const conv = Object.keys(from.ideas).filter((k) => convinced(from.ideas[k]));
-      // a sceptic also warns against lore ("Das ist Aberglaube, Kinder")
+      // a sceptic also warns against lore ("That is superstition, children")
       const warn = this.haltung(from) === "skeptiker" ? Object.keys(from.ideas).filter((k) => { const i = from.ideas[k]!; return i.conf <= -0.3 && ((i.seen ?? 0) > 0 || (i.tests >= 2 && i.successes / i.tests < 0.4)); }) : [];
       if (!(conv.length + warn.length) || !r.chance(chance)) return;
       const id = r.pick([...conv, ...warn]);
@@ -602,7 +565,7 @@ export class Knowledge {
     for (const k of kids) {
       for (const t of teachers) teach(t, k, Math.min(0.9, 0.35 * lehre) / Math.max(1, teachers.length), 0.55);
       for (const pid of k.info.parents) { const p = s.agents.get(pid); if (p?.alive) teach(p, k, Math.min(0.5, 0.12 * Math.sqrt(lehre)), 0.5); }
-      const m = k.life?.apprentice?.masterId ? s.agents.get(k.life.apprentice.masterId) : undefined; // [Entwicklung] the master teaches the apprentice
+      const m = k.life?.apprentice?.masterId ? s.agents.get(k.life.apprentice.masterId) : undefined; // [Development] the master teaches the apprentice
       if (m?.alive) teach(m, k, Math.min(0.6, 0.2 * lehre), 0.55);
     }
     // the priest's attitude to novelty colours how the faithful treat unproven ideas
@@ -627,7 +590,7 @@ export class Knowledge {
         const i = a.ideas[deb.id];
         if (!i || a === pr || (a.beliefs.Glaube ?? 0) < 0.45 || this.haltung(a) === "skeptiker" || i.conf < -0.4) continue;
         i.conf = clamp(i.conf + 0.12, -1, 1);
-        if (r.chance(0.3)) s.remember(a, `Pfarrer ${pr.info.name} hat gegen die Versuche gepredigt. Die Alten wussten schon, warum ${deb.clause}.`);
+        if (r.chance(0.3)) s.remember(a, T.sundayMem(pr.info.name, deb.clause));
       }
     }
     // stories: how far an idea has spread
@@ -636,8 +599,8 @@ export class Knowledge {
       const last = this.announced[h.id] ?? 0;
       if (n >= 3 && n >= last + 3) {
         this.announced[h.id] = n;
-        if (h.truth) s.story(`verbreitet:${h.id}`, 10, "discovery", `Es spricht sich herum: ${n} Leute im Dorf wissen inzwischen, dass ${h.clause}.`, []);
-        else s.story(`aberglaube:${h.id}`, 10, "misc", `Aberglaube macht die Runde: ${n} Leute im Dorf glauben inzwischen, dass ${h.clause}.`, []);
+        if (h.truth) s.story(`verbreitet:${h.id}`, 10, "discovery", T.spreadStory(n, h.clause), []);
+        else s.story(`aberglaube:${h.id}`, 10, "misc", T.superstitionStory(n, h.clause), []);
       } else if (n < last - 3) this.announced[h.id] = n;
     }
   }
@@ -649,8 +612,8 @@ export class Knowledge {
       const h = HYP.get(id);
       if (!h?.truth || !convinced(i)) continue;
       if (s.living().some((x) => convinced(x.ideas[id]))) continue;
-      if (s.gilden?.inBook(id)) { s.story(`buch_erhalten:${id}`, 60, "discovery", `Mit ${a.info.name} stirbt der letzte, der „${h.short}“ wusste – doch es steht im Buch des Kollegiums im Nebel.`, [a.info.id], 0); continue; } // [Gilden]
-      s.addChron("event", `Mit ${a.info.name} ist ein Wissen verloren gegangen: „${h.short}“.`, [a.info.id], 0);
+      if (s.gilden?.inBook(id)) { s.story(`buch_erhalten:${id}`, 60, "discovery", T.keptInBookStory(a.info.name, h.short), [a.info.id], 0); continue; } // [Guilds]
+      s.addChron("event", T.lostChron(a.info.name, h.short), [a.info.id], 0);
     }
   }
 
@@ -689,13 +652,13 @@ export class Knowledge {
     const conv = Object.keys(a.ideas).filter((k) => convinced(a.ideas[k])).map((k) => HYP.get(k)!.short);
     const hunch = Object.entries(a.ideas).filter(([, i]) => !convinced(i) && i.conf > 0.2).map(([k]) => HYP.get(k)!.short);
     const parts: string[] = [];
-    if (conv.length) parts.push(`Ist überzeugt: ${conv.slice(0, 3).join("; ")}`);
-    if (hunch.length) parts.push(`Vermutet: ${hunch.slice(0, 3).join("; ")}`);
+    if (conv.length) parts.push(T.personaConvinced(conv.slice(0, 3).join("; ")));
+    if (hunch.length) parts.push(T.personaHunch(hunch.slice(0, 3).join("; ")));
     const rej = Object.entries(a.ideas).filter(([, i]) => i.conf <= -0.25).map(([k]) => HYP.get(k)!.short);
-    if (rej.length) parts.push(`Hält für Aberglauben: ${rej.slice(0, 3).join("; ")}`);
+    if (rej.length) parts.push(T.personaRejected(rej.slice(0, 3).join("; ")));
     const st = this.haltung(a);
-    if (st === "skeptiker") parts.push("Ist ein Skeptiker: glaubt nur, was man vor Zeugen prüfen kann, und redet anderen ihren Aberglauben aus");
-    else if (st === "hueter") parts.push("Hält am überlieferten Wissen der Alten fest und misstraut neumodischen Versuchen");
+    if (st === "skeptiker") parts.push(T.personaSkeptic);
+    else if (st === "hueter") parts.push(T.personaHueter);
     return parts.length ? parts.join(". ") + "." : undefined;
   }
 

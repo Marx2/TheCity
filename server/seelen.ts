@@ -1,19 +1,19 @@
-// TheCity — [Engel/Dämon] "Seelenwaage": two original supernatural figures in disguise.
+// TheCity — [Angel/Demon] "scales of souls": two original supernatural figures in disguise.
 //   Raffael   – an angel; the village sees a quiet, gentle pilgrim. Heals the sick and injured, comforts
 //               mourners, wakes consciences (confession, returning stolen goods, reconciliation of feuds).
-//               He cannot force anyone: Jeff decides whether a villager listens (rules as fallback).
+//               He cannot force anyone: the AI decides whether a villager listens (rules as fallback).
 //               A dark-hearted village tires him; exhausted he withdraws for a while and comes back.
 //   Bartimäus – a demon; the village sees a charming peddler and storyteller. Whispers envy, greed and
 //               pride, suggests theft and cheating at the market, sows jealousy and gossip, stokes feuds,
-//               sells "Glückstaler" (a superstition registered in knowledge.ts). He never harms anyone
-//               himself, avoids the church; the priest and the very pious resist him. Jeff decides
+//               sells "lucky coins" (a superstition registered in knowledge.ts). He never harms anyone
+//               himself, avoids the church; the priest and the very pious resist him. The AI decides
 //               whether a villager gives in (persona: conscience, faith, temperament; conscience curve).
 //   Both meet secretly at night at the well – rivals in a wager on the village's soul that nobody wins.
-//   The observer (UI) sees the "Seelenwaage": light/shadow influence per villager, balance and history.
+//   The observer (UI) sees the "scales of souls": light/shadow influence per villager, balance and history.
 //
 // The two are special figures of server/figures.ts (FIG_DEFS "engel"/"daemon": arrival, god buttons,
-// job, look, persona); figures.ts delegates their everyday role, Einfälle and actions to this module.
-// Hooks (all marked "[Engel/Dämon]"): sim.ts preDecide/hear/step/daily/hazard/god/detail/stats/save/load,
+// job, look, persona); figures.ts delegates their everyday role, ideas and actions to this module.
+// Hooks (all marked "[Angel/Demon]"): sim.ts preDecide/hear/step/daily/hazard/god/detail/stats/save/load,
 // figures.ts (FIG_DEFS + delegation), shared/protocol.ts (jobs, GodEvents, SeelenView, AgentDetail.seele).
 import { MINUTES_PER_DAY, type AgentDetail, type GodEvent, type SeelenView } from "../shared/protocol.ts";
 import type { Agent, Sim } from "./sim.ts";
@@ -21,6 +21,8 @@ import { clamp, r2 } from "./rng.ts";
 import { HYP, HYPS, type Hyp } from "./knowledge.ts";
 import { persona } from "./ai/persona.ts";
 import { conscienceCurve } from "./ai/brain.ts";
+import { T } from "./text/seelen.ts";
+import { T as SIM } from "./text/sim.ts";
 
 export type SeelenKind = "engel" | "daemon";
 export const SEELEN_GODS: GodEvent[] = ["seelen_raffael", "seelen_bartimaeus"];
@@ -32,12 +34,12 @@ const DRIFT_MAX = 0.12, DRIFT_MIN = -0.15;
 
 const CHARM: Hyp = {
   id: "daemon_glueckstaler", truth: false, where: ["home"],
-  text: "Ein Glückstaler vom fahrenden Händler, in der Tasche getragen, hält Unglück vom Haus fern.",
-  short: "Glückstaler hält Unglück fern",
-  clause: "ein Glückstaler vom fahrenden Händler das Unglück vom Haus fernhält",
-  anlass: "Seit die Müllerin den Glückstaler des Händlers trägt, ist ihr kein Krug mehr zerbrochen.",
-  test: "trägt den Glückstaler und achtet auf Missgeschicke",
-  practice: { intent: "reibt den Glückstaler in der Tasche blank", coins: 0.3 },
+  text: T.charm.text,
+  short: T.charm.short,
+  clause: T.charm.clause,
+  anlass: T.charm.anlass,
+  test: T.charm.test,
+  practice: { intent: T.charm.intent, coins: 0.3 },
 };
 
 class Bucket {
@@ -62,7 +64,7 @@ export interface SeelenSave {
   inf: Record<string, [number, number]>;
   /** conscience drift applied by the two (relaxes back) */
   drift: Record<string, number>;
-  /** rumours: "der Pilger ist ein Heiliger" / "der Händler bringt Unglück" 0..1 per villager */
+  /** rumours: "the pilgrim is a saint" / "the peddler brings misfortune" 0..1 per villager */
   holy: Record<string, number>;
   dread: Record<string, number>;
   /** healed / blessed until (abs minute): lower death hazard */
@@ -128,10 +130,6 @@ export class Seelen {
   private isFig(a: Agent) { return !!this.s.figures.kindOf(a); }
   private name(a: Agent) { return a.info.name; }
   private first(a: Agent) { return this.s.first(a); }
-  private ihn(a: Agent) { return a.info.sex === "f" ? "sie" : "ihn"; }
-  private ihm(a: Agent) { return a.info.sex === "f" ? "ihr" : "ihm"; }
-  private er(a: Agent) { return a.info.sex === "f" ? "sie" : "er"; }
-  private sein(a: Agent) { return a.info.sex === "f" ? "ihr" : "sein"; }
   private souls(min = 12) { return this.s.living().filter((a) => this.s.age(a) >= min && !this.isFig(a)); }
   private adults(min = 16) { return this.souls(min).filter((a) => a.info.job !== "child"); }
   private addRel(a: Agent, b: Agent, d: number) { if (a !== b) this.s.setRel(a, b, (a.rel[b.info.id] ?? 0) + d); }
@@ -167,12 +165,12 @@ export class Seelen {
   }
   private dist(a: Agent, b: Agent) { return Math.hypot(a.x - b.x, a.y - b.y); }
 
-  /** villager decision via Jeff (own small budget, low priority) with the rule probability as fallback */
+  /** villager decision via the AI (own small budget, low priority) with the rule probability as fallback */
   private ask(x: Agent, fig: Agent, lage: string, instr: string, yes: string, no: string, ruleP: number, cb: (yes: boolean) => void, need?: number) {
     const ai = this.s.ai;
     if (ai && this.bucket.take()) {
       this.cnt("jeff_gefragt");
-      void ai.jev.decide(persona(this.s, x, [fig], true) + "\nLage: " + lage, { q: { type: "noul", instructions: instr, criteria: { true: yes, false: no } } }, 4000, "low").then((ans) => {
+      void ai.jev.decide(persona(this.s, x, [fig], true) + T.situationLabel + lage, { q: { type: "noul", instructions: instr, criteria: { true: yes, false: no } } }, 4000, "low").then((ans) => {
         const p = ans?.q?.type === "noul" ? ans.q.noul : undefined;
         if (!x.alive) return;
         if (p === undefined) { this.cnt("regel"); cb(this.r.chance(ruleP)); return; }
@@ -233,8 +231,8 @@ export class Seelen {
   onArrive(k: string, a: Agent) {
     delete this.away[k as SeelenKind];
     a.life && (a.life.trained = true);
-    if (k === "engel") { this.kraft = Math.max(this.kraft, 0.8); this.note("Raffael kommt an"); }
-    else { a.coins = Math.max(a.coins, 40); this.note("Bartimäus kommt an"); }
+    if (k === "engel") { this.kraft = Math.max(this.kraft, 0.8); this.note("Raffael arrives"); }
+    else { a.coins = Math.max(a.coins, 40); this.note("Bartimäus arrives"); }
     if (this.fig("engel") && this.fig("daemon") && this.nextMeet < this.day()) this.nextMeet = this.day() + this.r.int(3, 6);
     this.viewCache = undefined;
   }
@@ -250,9 +248,9 @@ export class Seelen {
     const a = this.fig(k);
     if (!a) return;
     this.away[k] = { since: this.day(), until: this.day() + days, why };
-    this.s.drama.depart(a, "weitergezogen", text, "misc");
+    this.s.drama.depart(a, SIM.cause.movedOn, text, "misc");
     this.cnt(k === "engel" ? "raffael_fort" : "bartimaeus_fort");
-    this.note(`${a.info.name} geht für ${days} Tage (${why})`);
+    this.note(`${a.info.name} leaves for ${days} days (${why})`);
     this.viewCache = undefined;
   }
   private comeBack(k: SeelenKind, how: "normal" | "gott" = "normal") {
@@ -272,18 +270,18 @@ export class Seelen {
     a.x = edge.x + 0.5; a.y = edge.y + 0.5;
     a.needs.hunger = 0.3; a.needs.energy = 1; a.mood = 0.3;
     s.outbox.push({ type: "agentAdded", agent: a.info });
-    s.assign(a, { kind: "arrive", activity: "talking", duration: 60, intentWalk: k === "engel" ? "kommt barfuß die Straße herauf" : "lenkt seinen Wagen ins Dorf", intentDo: "grüßt die Leute im Gasthaus", dest: tavern.door, enter: tavern.id });
+    s.assign(a, { kind: "arrive", activity: "talking", duration: 60, intentWalk: k === "engel" ? T.walkBackAngel : T.walkBackDemon, intentDo: T.doBack, dest: tavern.door, enter: tavern.id });
     s.figures["reindex"]();
     if (st) { st.nextIdea = this.day() + 1; st.ideaAt = 0; }
     delete this.away[k];
     if (k === "engel") this.kraft = Math.max(this.kraft, 0.75);
     else { for (const id of Object.keys(this.dread)) this.dread[id] = this.dread[id]! * 0.4; this.counters["daemonBack"] = this.day(); } // grass has grown over it
     const text = k === "engel"
-      ? (how === "gott" ? `${a.info.name}, der stille Pilger, steht plötzlich wieder am Brunnen, als wäre er nie fort gewesen.` : `${a.info.name}, der stille Pilger, ist zurück – braungebrannt, mit neuem Staub auf dem Gewand und demselben ruhigen Blick.`)
-      : (how === "gott" ? `${a.info.name}, der Wanderhändler, ist wieder da – mit einem Wagen voller neuer Ware und neuer Geschichten.` : `${a.info.name}, der Wanderhändler, kehrt zurück. „Ich konnte euch einfach nicht vergessen“, sagt er lächelnd und spendiert im Gasthaus eine Runde.`);
+      ? (how === "gott" ? T.backChron.angelGod(a.info.name) : T.backChron.angel(a.info.name))
+      : (how === "gott" ? T.backChron.demonGod(a.info.name) : T.backChron.demon(a.info.name));
     s.addChron("arrival", text, [a.info.id], 0);
     this.cnt(k === "engel" ? "raffael_zurueck" : "bartimaeus_zurueck");
-    this.note(`${a.info.name} kommt zurück (${how})`);
+    this.note(`${a.info.name} comes back (${how})`);
     if (this.fig("engel") && this.fig("daemon")) this.nextMeet = Math.max(this.nextMeet, this.day() + this.r.int(2, 5));
     this.viewCache = undefined;
   }
@@ -297,7 +295,7 @@ export class Seelen {
     if (s.isSunday() && h >= 8 && h < 11.5) {
       const { outside } = s.taskHelpers(a);
       const pool = [...s.tiles.forest, ...s.tiles.hills, ...s.tiles.river];
-      s.assign(a, outside(pool.length ? pool : s.tiles.plaza, "exploring", Math.max(30, (11.6 - h) * 60), "schlendert zum Dorf hinaus, als die Glocken läuten", "geht spazieren, während im Dorf die Glocken läuten", { kind: "seelen" }));
+      s.assign(a, outside(pool.length ? pool : s.tiles.plaza, "exploring", Math.max(30, (11.6 - h) * 60), T.sundayWalk, T.sundayDo, { kind: "seelen" }));
       return true;
     }
     return false;
@@ -312,34 +310,34 @@ export class Seelen {
     if (k === "engel") {
       const tired = this.kraft < 0.3;
       const church = s.buildings.find((b) => b.kind === "church");
-      if (tired && r.chance(0.5)) { s.assign(a, outside(wellTiles, "idle", r.range(60, 120), "geht langsam zum Brunnen", "sitzt erschöpft am Brunnen und schweigt", { kind: "seelen", onDone: () => { this.kraft = clamp(this.kraft + 0.01); } })); return true; }
+      if (tired && r.chance(0.5)) { s.assign(a, outside(wellTiles, "idle", r.range(60, 120), T.angelDay.tiredWalk, T.angelDay.tiredDo, { kind: "seelen", onDone: () => { this.kraft = clamp(this.kraft + 0.01); } })); return true; }
       const roll = r.next();
-      if (roll < 0.25) { s.assign(a, outside(wellTiles, "idle", r.range(40, 90), "geht zum Brunnen", "sitzt still am Brunnen und hört zu", { kind: "seelen" })); return true; }
-      if (roll < 0.42 && church) { s.assign(a, inside(church, "praying", r.range(40, 80), "geht zur Kirche", "betet still in der Kirche", { kind: "seelen", onDone: () => { this.kraft = clamp(this.kraft + 0.015 * (1 - this.darkness())); } })); return true; }
+      if (roll < 0.25) { s.assign(a, outside(wellTiles, "idle", r.range(40, 90), T.angelDay.wellWalk, T.angelDay.wellDo, { kind: "seelen" })); return true; }
+      if (roll < 0.42 && church) { s.assign(a, inside(church, "praying", r.range(40, 80), T.angelDay.churchWalk, T.angelDay.churchDo, { kind: "seelen", onDone: () => { this.kraft = clamp(this.kraft + 0.015 * (1 - this.darkness())); } })); return true; }
       if (roll < 0.57 && s.tiles.fields.length && !s.isSunday()) {
-        s.assign(a, outside(s.tiles.fields.slice(), "working", r.range(50, 100), "geht hinaus zu den Feldern", "hilft ohne Lohn auf dem Feld", { kind: "seelen", onDone: () => { s.food += 4; } }));
+        s.assign(a, outside(s.tiles.fields.slice(), "working", r.range(50, 100), T.angelDay.fieldWalk, T.angelDay.fieldDo, { kind: "seelen", onDone: () => { s.food += 4; } }));
         return true;
       }
-      if (roll < 0.7 && s.tiles.graveyard.length) { s.assign(a, outside(s.tiles.graveyard, "idle", r.range(30, 60), "geht zum Friedhof", "steht still zwischen den Gräbern", { kind: "seelen" })); return true; }
+      if (roll < 0.7 && s.tiles.graveyard.length) { s.assign(a, outside(s.tiles.graveyard, "idle", r.range(30, 60), T.angelDay.graveWalk, T.angelDay.graveDo, { kind: "seelen" })); return true; }
       const walk = [...s.tiles.meadow, ...s.tiles.river];
-      if (walk.length && roll < 0.88) { s.assign(a, outside(walk, "exploring", r.range(40, 90), "geht barfuß über die Wiesen", "geht langsam am Wasser entlang", { kind: "seelen" })); return true; }
-      s.assign(a, inside(home, "idle", r.range(40, 80), "geht in seine Kammer", "sitzt still in seiner Kammer")); return true;
+      if (walk.length && roll < 0.88) { s.assign(a, outside(walk, "exploring", r.range(40, 90), T.angelDay.meadowWalk, T.angelDay.meadowDo, { kind: "seelen" })); return true; }
+      s.assign(a, inside(home, "idle", r.range(40, 80), T.angelDay.roomWalk, T.angelDay.roomDo)); return true;
     }
     // Bartimäus: market by day, tales in the inn at night – never the church
     const tav = s.buildings.find((b) => b.kind === "tavern");
     if (h >= 17 && tav && r.chance(0.65)) {
-      s.assign(a, inside(tav, "talking", r.range(70, 130), "schlendert zum Gasthaus", "erzählt im Gasthaus Geschichten aus fernen Städten", { kind: "seelen", onDone: (x) => this.tavernTales(x, tav.id) }));
+      s.assign(a, inside(tav, "talking", r.range(70, 130), T.demonDay.innWalk, T.demonDay.innDo, { kind: "seelen", onDone: (x) => this.tavernTales(x, tav.id) }));
       return true;
     }
     if (r.chance(0.55)) {
       const m = s.buildings.find((b) => b.kind === "market");
       const tiles = m ? s.neighbourTiles(m.door, 2) : s.tiles.plaza;
-      s.assign(a, outside(tiles.length ? tiles : s.tiles.plaza, "trading", r.range(50, 100), "zieht seinen Wagen zum Markt", "preist Bänder, Spiegel und Glückstaler an", { kind: "seelen", onDone: (x) => this.market(x) }));
+      s.assign(a, outside(tiles.length ? tiles : s.tiles.plaza, "trading", r.range(50, 100), T.demonDay.marketWalk, T.demonDay.marketDo, { kind: "seelen", onDone: (x) => this.market(x) }));
       return true;
     }
-    if (r.chance(0.5)) { s.assign(a, outside(s.tiles.plaza, "talking", r.range(40, 80), "schlendert über den Dorfplatz", "plaudert charmant mit den Leuten am Platz", { kind: "seelen" })); return true; }
+    if (r.chance(0.5)) { s.assign(a, outside(s.tiles.plaza, "talking", r.range(40, 80), T.demonDay.plazaWalk, T.demonDay.plazaDo, { kind: "seelen" })); return true; }
     const houses = s.buildings.filter((b) => b.kind === "house");
-    if (houses.length) { const b = r.pick(houses); s.assign(a, outside(s.neighbourTiles(b.door, 1), "trading", r.range(30, 60), `klopft am ${b.name}`, "bietet an der Tür seine Waren an", { kind: "seelen", onDone: (x) => this.market(x) })); return true; }
+    if (houses.length) { const b = r.pick(houses); s.assign(a, outside(s.neighbourTiles(b.door, 1), "trading", r.range(30, 60), T.demonDay.doorWalk(b.name), T.demonDay.doorDo, { kind: "seelen", onDone: (x) => this.market(x) })); return true; }
     return false;
   }
 
@@ -478,7 +476,7 @@ export class Seelen {
     const aw = this.away.engel;
     if (!e) {
       if (aw && d >= aw.until) this.comeBack("engel");
-      else if (!aw && this.st("engel")?.id) this.away.engel = { since: d, until: d + r.int(30, 45), why: "fortgeschickt" }; // sent away by the Dorfrat: he comes back later
+      else if (!aw && this.st("engel")?.id) this.away.engel = { since: d, until: d + r.int(30, 45), why: T.why.sentAway }; // sent away by the village council: he comes back later
       if (aw) this.kraft = clamp(this.kraft + 0.06);
       return;
     }
@@ -487,12 +485,12 @@ export class Seelen {
     this.kraft = clamp(this.kraft + (dark < 0.2 ? 0.03 : dark < 0.32 ? 0.008 : -0.1 * (dark - 0.32) / 0.68 - 0.008));
     if (before >= 0.3 && this.kraft < 0.3 && d - (this.counters["lastMuede"] ?? -99) >= 30) {
       this.counters["lastMuede"] = d;
-      s.addChron("misc", `${e.info.name}, der stille Pilger, wirkt seit Tagen grau und erschöpft. Lange sitzt er allein am Brunnen; wer ihn grüßt, bekommt nur ein müdes Lächeln.`, [e.info.id], 4);
+      s.addChron("misc", T.angelTired(e.info.name), [e.info.id], 4);
       this.cnt("raffael_erschoepft");
-      this.note(`Raffael erschöpft (Dunkelheit ${dark.toFixed(2)})`);
+      this.note(`Raffael exhausted (darkness ${dark.toFixed(2)})`);
     }
     if (this.kraft < 0.1 && r.chance(0.4)) {
-      this.leave("engel", r.int(6, 12), "erschöpft", `${e.info.name}, der stille Pilger, schnürt sein Bündel und geht hinauf in die Berge. „Ich komme wieder“, sagt er zu niemandem Bestimmten.`);
+      this.leave("engel", r.int(6, 12), T.why.exhausted, T.angelLeaves(e.info.name));
     }
   }
   private dailyBartimaeus(d: number, b?: Agent) {
@@ -500,48 +498,48 @@ export class Seelen {
     const aw = this.away.daemon;
     if (!b) {
       if (aw && d >= aw.until) this.comeBack("daemon");
-      else if (!aw && this.st("daemon")?.id) this.away.daemon = { since: d, until: d + r.int(30, 45), why: "fortgeschickt" };
+      else if (!aw && this.st("daemon")?.id) this.away.daemon = { since: d, until: d + r.int(30, 45), why: T.why.sentAway };
       return;
     }
     const ad = this.adults(16);
     const fear = ad.filter((x) => (this.dread[x.info.id] ?? 0) > 0.5).length / Math.max(1, ad.length);
     const arrived = Math.max(this.st("daemon")?.arrived ?? d, this.counters["daemonBack"] ?? -99);
     if (fear > 0.35 && d - arrived > 25) {
-      this.leave("daemon", r.int(12, 25), "zu viel Misstrauen", `${b.info.name}, der Wanderhändler, packt seinen Wagen. Zu viele Türen bleiben zu, zu viele Leute bekreuzigen sich, wenn er vorbeigeht. „Man sieht sich“, ruft er vom Kutschbock.`);
+      this.leave("daemon", r.int(12, 25), T.why.distrust, T.demonLeavesDistrust(b.info.name));
       return;
     }
     if (d - arrived > 40 && d - (this.counters["lastDaemonTrip"] ?? arrived) > 60 && r.chance(0.02)) {
       this.counters["lastDaemonTrip"] = d;
-      this.leave("daemon", r.int(8, 18), "Handelsreise", `${b.info.name}, der Wanderhändler, fährt für eine Weile zu den Märkten im Tal. Ein paar Leute winken ihm nach, ein paar atmen auf.`);
+      this.leave("daemon", r.int(8, 18), T.why.tradeTrip, T.demonLeavesTrip(b.info.name));
     }
   }
 
-  // ================================================================== Einfälle (options + act, called by figures.ts)
+  // ================================================================== ideas (options + act, called by figures.ts)
   options(k: string, _a: Agent): Record<string, { desc: string; w: number }> {
     const s = this.s, h = s.hour();
     const o: Record<string, { desc: string; w: number }> = {};
     if (k === "engel") {
       const kr = 0.3 + 0.7 * this.kraft;
       const patients = this.patients();
-      if (patients.length) o.heilen = { desc: "Einen Kranken, Verletzten oder Gebrechlichen besuchen und pflegen", w: (patients.some((p) => s.drama.injured[p.info.id] || s.plagueUntil > s.T) ? 1.6 : 0.5) * kr };
-      if (this.mourners().length) o.troesten = { desc: "Einen Trauernden oder Verbitterten trösten", w: 1.2 * kr };
-      if (s.drama.secrets.length) o.gewissen = { desc: "Einem, der heimlich etwas gestohlen hat, ins Gewissen reden", w: 1.3 * kr };
-      else if (this.numb().length) o.gewissen = { desc: "Einem abgestumpften Menschen ins Gewissen reden", w: 0.6 * kr };
-      if (this.feudPairs(1).length) o.versoehnen = { desc: "Zwischen zwei Verfeindeten vermitteln", w: (this.feudPairs(2).length ? 1.2 : 0.5) * kr };
-      if (this.shadowed().length) o.gegenlicht = { desc: "Jemandem nachgehen, der auf das süße Gerede des Händlers hereinfällt", w: 0.7 * kr };
-      if (this.hungry().length) o.helfen = { desc: "Einer hungrigen, armen Familie still Brot vor die Tür legen", w: 0.6 * kr };
-      o.beten = { desc: "Allein in der Kirche für das Dorf beten und Kraft sammeln", w: 0.35 + (1 - this.kraft) * 1.2 };
+      if (patients.length) o.heilen = { desc: T.opt.heilen, w: (patients.some((p) => s.drama.injured[p.info.id] || s.plagueUntil > s.T) ? 1.6 : 0.5) * kr };
+      if (this.mourners().length) o.troesten = { desc: T.opt.troesten, w: 1.2 * kr };
+      if (s.drama.secrets.length) o.gewissen = { desc: T.opt.gewissen, w: 1.3 * kr };
+      else if (this.numb().length) o.gewissen = { desc: T.opt.gewissenNumb, w: 0.6 * kr };
+      if (this.feudPairs(1).length) o.versoehnen = { desc: T.opt.versoehnen, w: (this.feudPairs(2).length ? 1.2 : 0.5) * kr };
+      if (this.shadowed().length) o.gegenlicht = { desc: T.opt.gegenlicht, w: 0.7 * kr };
+      if (this.hungry().length) o.helfen = { desc: T.opt.helfen, w: 0.6 * kr };
+      o.beten = { desc: T.opt.beten, w: 0.35 + (1 - this.kraft) * 1.2 };
     } else {
       const stable = !this.unstable();
-      if (this.poorWithRich().length) o.neid = { desc: "Einem Armen beiläufig erzählen, wie viel der reiche Nachbar in der Truhe hat (Neid säen)", w: 1.1 };
-      if (stable && this.day() - (this.counters["lastTheftIdea"] ?? -99) >= 9 && this.thiefCands().length) o.diebstahl = { desc: "Einem Armen einflüstern, dass beim Nachbarn das Geld nur so herumliegt (zum Diebstahl verleiten)", w: 0.6 };
-      if (stable && this.day() - (this.counters["lastCheatIdea"] ?? -99) >= 10 && this.cheatCands().length) o.betrug = { desc: "Einen Händler, Bäcker oder Müller überreden, beim Wiegen ein wenig zu schummeln", w: 0.6 };
-      if (this.richProud().length) o.stolz = { desc: "Einem Reichen schmeicheln, bis er auf die Armen herabsieht (Stolz)", w: 0.6 };
-      if (this.day() - (this.counters["lastJealousIdea"] ?? -99) >= 12 && this.jealousCands().length) o.eifersucht = { desc: "Einem Verheirateten zuraunen, sein Ehepartner lache auffällig oft mit einem anderen (Eifersucht)", w: 0.55 };
-      o.tratsch = { desc: "Ein boshaftes Gerücht über einen angesehenen Nachbarn streuen", w: 0.75 };
-      if (stable && this.day() - (this.counters["lastFeudIdea"] ?? -99) >= 7 && this.feudPairs(1, true).length) o.fehde = { desc: "Einen alten Groll zwischen zwei Verfeindeten neu anfachen", w: 0.8 };
-      if (this.charmBuyers().length) o.gluecksbringer = { desc: "Ängstlichen und Abergläubischen Glückstaler verkaufen", w: 0.9 };
-      if (h >= 16) o.geschichten = { desc: "Im Gasthaus Geschichten von reichen Städten erzählen, in denen sich der Kluge nimmt, was er will", w: 0.6 };
+      if (this.poorWithRich().length) o.neid = { desc: T.opt.neid, w: 1.1 };
+      if (stable && this.day() - (this.counters["lastTheftIdea"] ?? -99) >= 9 && this.thiefCands().length) o.diebstahl = { desc: T.opt.diebstahl, w: 0.6 };
+      if (stable && this.day() - (this.counters["lastCheatIdea"] ?? -99) >= 10 && this.cheatCands().length) o.betrug = { desc: T.opt.betrug, w: 0.6 };
+      if (this.richProud().length) o.stolz = { desc: T.opt.stolz, w: 0.6 };
+      if (this.day() - (this.counters["lastJealousIdea"] ?? -99) >= 12 && this.jealousCands().length) o.eifersucht = { desc: T.opt.eifersucht, w: 0.55 };
+      o.tratsch = { desc: T.opt.tratsch, w: 0.75 };
+      if (stable && this.day() - (this.counters["lastFeudIdea"] ?? -99) >= 7 && this.feudPairs(1, true).length) o.fehde = { desc: T.opt.fehde, w: 0.8 };
+      if (this.charmBuyers().length) o.gluecksbringer = { desc: T.opt.gluecksbringer, w: 0.9 };
+      if (h >= 16) o.geschichten = { desc: T.opt.geschichten, w: 0.6 };
     }
     for (const key of Object.keys(o)) if (o[key]!.w <= 0) delete o[key];
     return o;
@@ -570,7 +568,7 @@ export class Seelen {
       case "eifersucht": return this.eifersucht(a);
       case "fehde": return this.fehde(a);
       case "gluecksbringer": return this.gluecksbringer(a);
-      case "geschichten": { const tav = this.s.buildings.find((b) => b.kind === "tavern"); if (tav) { const { inside } = this.s.taskHelpers(a); this.s.assign(a, inside(tav, "talking", this.r.range(80, 140), "schlendert zum Gasthaus", "erzählt Geschichten von reichen Städten", { kind: "seelen", onDone: (x) => this.tavernTales(x, tav.id, true) })); } return; }
+      case "geschichten": { const tav = this.s.buildings.find((b) => b.kind === "tavern"); if (tav) { const { inside } = this.s.taskHelpers(a); this.s.assign(a, inside(tav, "talking", this.r.range(80, 140), T.demonDay.taleWalk, T.demonDay.taleDo, { kind: "seelen", onDone: (x) => this.tavernTales(x, tav.id, true) })); } return; }
       default: return this.tratsch(a);
     }
   }
@@ -624,12 +622,12 @@ export class Seelen {
     const x = this.pickTarget("engel", this.patients(), (p) => (s.drama.injured[p.info.id] ? 3 : 1) + (s.plagueUntil > s.T ? 1 : 0), 4);
     if (!x) return this.beten(e);
     this.touch("engel", x);
-    this.visit(e, x, `geht mit einem Krug Wasser zu ${this.first(x)}`, `sitzt bei ${this.first(x)} und hält ${this.ihm(x)} die Hand`, this.r.range(40, 70), () => {
+    this.visit(e, x, T.heilen.walk(this.first(x)), T.heilen.do(this.first(x), x.info.sex), this.r.range(40, 70), () => {
       this.light(x, 0.15); this.rumour(this.holy, x, 0.25);
       x.needs.faith = clamp(x.needs.faith - 0.15); x.mood = Math.min(1, x.mood + 0.15);
       s.setEmotion(x, "calm", 0.5);
-      this.say(e, this.r.pick(["Schlaf jetzt. Morgen ist ein anderer Tag.", "Hab keine Angst. Ich bleibe noch ein wenig.", "Trink. Das Wasser ist gut."]), x);
-      s.remember(x, `Der stille Pilger ${e.info.name} saß bei mir und hielt mir die Hand.`);
+      this.say(e, this.r.pick(T.heilen.says), x);
+      s.remember(x, T.heilen.memory(e.info.name));
       if (this.r.chance(0.55 + 0.4 * this.kraft)) {
         // the healing shows "overnight"
         this.heals[x.info.id] = (this.day() + 1) * DAY + 6 * 60;
@@ -648,11 +646,11 @@ export class Seelen {
     s.life.addJoy(x, 0.04);
     s.setEmotion(x, "joy", 0.6);
     this.cnt("heilungen");
-    const who = e ? "der stille Pilger" : "der Pilger";
-    const what = injured ? "ist über Nacht genesen" : s.plagueUntil > s.T ? "ist über Nacht vom Fieber genesen" : "steht am Morgen auf, als wäre sie Jahre jünger".replace("sie", x.info.sex === "f" ? "sie" : "er");
-    const told = this.story(`engel_heil:${id}`, 6, "misc", `Seltsam: ${x.info.name} ${what}, nachdem ${who} bei ${this.ihm(x)} war.`, [id, ...(e ? [e.info.id] : [])], 6);
-    this.deed("r", `${x.info.name} ist genesen`);
-    this.note(`Heilung ${x.info.name}${injured ? " (verletzt)" : ""}`);
+    const who = e ? T.heilen.whoFull : T.heilen.whoShort;
+    const what = injured ? T.heilen.whatInjured() : s.plagueUntil > s.T ? T.heilen.whatPlague() : T.heilen.whatOld(x.info.sex);
+    const told = this.story(`engel_heil:${id}`, 6, "misc", T.heilen.story(x.info.name, what, who, x.info.sex), [id, ...(e ? [e.info.id] : [])], 6);
+    this.deed("r", T.heilen.deed(x.info.name));
+    this.note(`Healing ${x.info.name}${injured ? " (injured)" : ""}`);
     // the household and neighbours start to wonder
     for (const w of s.living()) if (w !== x && !this.isFig(w) && (w.info.homeId === x.info.homeId || (told && this.dist(w, x) < 8))) this.rumour(this.holy, w, 0.12);
   }
@@ -661,19 +659,19 @@ export class Seelen {
     const x = this.pickTarget("engel", this.mourners(), (p) => (p.mournUntil > s.T ? 2 : 1) + Math.max(0, -p.mood));
     if (!x) return this.beten(e);
     this.touch("engel", x);
-    this.visit(e, x, `geht zu ${this.first(x)}`, `sitzt schweigend neben ${this.first(x)}`, this.r.range(40, 70), () => {
-      this.ask(x, e, `Der stille Pilger ${e.info.name} setzt sich zu ${x.info.name}, ${x.mournUntil > s.T ? `der um ${s.firstById(x.mournFor)} trauert` : "dem es schlecht geht"}, und hört einfach zu.`,
-        `Lässt ${x.info.name} sich von dem Pilger trösten?`, "lässt sich trösten", "will allein sein", this.listenP(x, e) * 0.5 + 0.45, (yes) => {
-          if (!yes) { this.say(x, "Lass mich. Bitte.", e); this.cnt("trost_abgelehnt"); return; }
+    this.visit(e, x, T.troesten.walk(this.first(x)), T.troesten.do(this.first(x)), this.r.range(40, 70), () => {
+      this.ask(x, e, T.troesten.lage(e.info.name, x.info.name, x.mournUntil > s.T ? s.firstById(x.mournFor) : null),
+        T.troesten.instr(x.info.name), T.troesten.yes, T.troesten.no, this.listenP(x, e) * 0.5 + 0.45, (yes) => {
+          if (!yes) { this.say(x, T.troesten.refuse, e); this.cnt("trost_abgelehnt"); return; }
           if (x.mournUntil > s.T) x.mournUntil = s.T + (x.mournUntil - s.T) * 0.5;
           if (x.life) x.life.bitter = Math.max(0, (x.life.bitter ?? 0) - 0.15);
           x.mood = Math.min(1, x.mood + 0.25); x.needs.faith = clamp(x.needs.faith - 0.15);
           s.life.addJoy(x, 0.03); s.setEmotion(x, "calm", 0.6);
           this.light(x, 0.15); this.rumour(this.holy, x, 0.2); this.addRel(x, e, 0.08);
-          this.say(e, this.r.pick(["Was du liebst, geht nicht verloren.", "Weine ruhig. Ich bin da.", "Die Trauer ist der Preis der Liebe. Er ist nicht zu hoch."]), x);
-          s.remember(x, `Der Pilger ${e.info.name} hat bei mir gesessen. Seitdem ist es leichter.`);
-          this.story(`engel_trost:${x.info.id}`, 12, "misc", `${e.info.name}, der stille Pilger, sitzt lange bei ${x.info.name}${x.mournFor ? `, ${x.info.sex === "f" ? "die" : "der"} um ${s.firstById(x.mournFor)} trauert` : ""}. Er sagt kaum etwas – doch danach wirkt ${x.info.sex === "f" ? "sie" : "er"} leichter.`, [e.info.id, x.info.id]);
-          this.deed("r", `${x.info.name} hat sich trösten lassen`);
+          this.say(e, this.r.pick(T.troesten.says), x);
+          s.remember(x, T.troesten.memory(e.info.name));
+          this.story(`engel_trost:${x.info.id}`, 12, "misc", T.troesten.story(e.info.name, x.info.name, x.info.sex, x.mournFor ? s.firstById(x.mournFor) : undefined), [e.info.id, x.info.id]);
+          this.deed("r", T.troesten.deed(x.info.name));
           this.cnt("troestungen");
         });
     });
@@ -684,18 +682,18 @@ export class Seelen {
     const x = secret ? s.agents.get(secret.thief)! : this.pickTarget("engel", this.numb(), (p) => p.numbness + Math.max(0, -(this.drift[p.info.id] ?? 0)) * 3);
     if (!x) return this.beten(e);
     this.touch("engel", x);
-    this.visit(e, x, `geht zu ${this.first(x)}`, `spricht leise mit ${this.first(x)}`, this.r.range(30, 60), () => {
-      this.say(e, this.r.pick(["Du trägst etwas mit dir herum. Es wird nicht leichter.", "Was man zurückgibt, wiegt nichts mehr.", "Niemand zwingt dich. Aber du weißt es."]), x);
+    this.visit(e, x, T.gewissen.walk(this.first(x)), T.gewissen.do(this.first(x)), this.r.range(30, 60), () => {
+      this.say(e, this.r.pick(T.gewissen.says), x);
       if (secret) {
         const v = s.agents.get(secret.victim);
         if (!v?.alive) return;
         const need = clamp(1 - x.coins / 40) * 0.5;
-        this.ask(x, e, `${x.info.name} hat vor einiger Zeit heimlich ${secret.food ? "Vorräte" : `${secret.amount} Taler`} bei ${v.info.name} gestohlen; niemand weiß davon. Der stille Pilger ${e.info.name} spricht mit ${this.ihm(x)}, ohne zu fragen, und sagt nur: „Was man zurückgibt, wiegt nichts mehr.“`,
-          `Gesteht ${x.info.name} ${v.info.name} den Diebstahl und gibt zurück, was ${this.er(x)} genommen hat?`, "gesteht und gibt zurück", "schweigt weiter", clamp(this.listenP(x, e) * 0.7), (yes) => {
+        this.ask(x, e, T.gewissen.lageSecret(x.info.name, e.info.name, !!secret.food, secret.amount, v.info.name, x.info.sex),
+          T.gewissen.instrSecret(x.info.name, v.info.name, x.info.sex), T.gewissen.yesSecret, T.gewissen.noSecret, clamp(this.listenP(x, e) * 0.7), (yes) => {
             if (!yes) {
               x.needs.faith = clamp(x.needs.faith + 0.25); this.conscience(x, 0.02); this.light(x, 0.05);
-              this.cnt("gestaendnis_verweigert"); this.deed("r", `${x.info.name} hat (noch) geschwiegen`);
-              s.remember(x, "Der Pilger hat mich angesehen, als wüsste er alles. Es lässt mich nicht los.");
+              this.cnt("gestaendnis_verweigert"); this.deed("r", T.gewissen.refuseDeed(x.info.name));
+              s.remember(x, T.gewissen.refuseMemory);
               return;
             }
             const i = dr.secrets.indexOf(secret);
@@ -706,23 +704,23 @@ export class Seelen {
             this.addRel(v, x, 0.08); this.addRel(x, e, 0.1);
             s.setEmotion(x, "shame", 0.4); s.setEmotion(v, "calm", 0.4);
             this.conscience(x, 0.04); this.light(x, 0.25); this.rumour(this.holy, x, 0.2);
-            this.story(`engel_gestaendnis:${x.info.id}`, 10, "misc", `${x.info.name} bringt ${v.info.name} ${secret.food ? "die Vorräte" : `die ${secret.amount} gestohlenen Taler`} zurück und bittet um Verzeihung. Man sagt, der stille Pilger habe vorher lange mit ${this.ihm(x)} gesprochen.`, [x.info.id, v.info.id, e.info.id]);
-            s.remember(x, `Habe ${v.info.name} gestanden und zurückgegeben. Mir ist leichter.`);
-            s.remember(v, `${x.info.name} hat mir zurückgebracht, was ${this.er(x)} gestohlen hatte.`);
-            this.deed("r", `${x.info.name} hat ${v.info.name} das Gestohlene zurückgebracht`);
+            this.story(`engel_gestaendnis:${x.info.id}`, 10, "misc", T.gewissen.confessStory(x.info.name, v.info.name, !!secret.food, secret.amount, x.info.sex), [x.info.id, v.info.id, e.info.id]);
+            s.remember(x, T.gewissen.confessMemory(v.info.name));
+            s.remember(v, T.gewissen.confessMemoryV(x.info.name, x.info.sex));
+            this.deed("r", T.gewissen.confessDeed(x.info.name, v.info.name));
             this.cnt("gestaendnisse");
-            this.note(`Geständnis ${x.info.name} → ${v.info.name}`);
+            this.note(`Confession ${x.info.name} → ${v.info.name}`);
           }, need);
         return;
       }
-      this.ask(x, e, `Der stille Pilger ${e.info.name} spricht mit ${x.info.name} über das, was ${this.er(x)} in letzter Zeit getan hat – ohne Vorwurf, nur mit Fragen.`,
-        `Lässt ${x.info.name} die Worte des Pilgers an sich heran?`, "denkt nach", "winkt ab", this.listenP(x, e), (yes) => {
+      this.ask(x, e, T.gewissen.lagePlain(e.info.name, x.info.name, x.info.sex),
+        T.gewissen.instrPlain(x.info.name), T.gewissen.yesPlain, T.gewissen.noPlain, this.listenP(x, e), (yes) => {
           if (!yes) { this.addRel(x, e, -0.02); this.cnt("gewissen_abgewiesen"); return; }
           x.numbness = Math.max(0, x.numbness - 0.1); this.conscience(x, 0.03);
           x.needs.faith = clamp(x.needs.faith + 0.12); this.light(x, 0.15); this.addRel(x, e, 0.04);
-          s.remember(x, `Der Pilger ${e.info.name} hat mich nachdenklich gemacht.`);
-          this.story(`engel_gewissen:${x.info.id}`, 20, "misc", `${x.info.name} sitzt nach einem Gespräch mit dem stillen Pilger lange allein vor dem Haus und schaut ins Leere.`, [x.info.id], 3);
-          this.deed("r", `${x.info.name} ist nachdenklich geworden`);
+          s.remember(x, T.gewissen.plainMemory(e.info.name));
+          this.story(`engel_gewissen:${x.info.id}`, 20, "misc", T.gewissen.plainStory(x.info.name), [x.info.id], 3);
+          this.deed("r", T.gewissen.plainDeed(x.info.name));
           this.cnt("gewissen_geweckt");
         });
     });
@@ -734,28 +732,28 @@ export class Seelen {
     const p = this.r.weighted(pairs, (q) => q.st);
     const [hard, soft] = p.a.info.temperament.stubbornness >= p.b.info.temperament.stubbornness ? [p.a, p.b] : [p.b, p.a];
     this.touch("engel", hard); this.touch("engel", soft);
-    this.visit(e, hard, `geht zu ${this.first(hard)}`, `redet ${this.first(hard)} gut zu`, this.r.range(40, 70), () => {
+    this.visit(e, hard, T.versoehnen.walk(this.first(hard)), T.versoehnen.do(this.first(hard)), this.r.range(40, 70), () => {
       const key = s.pair(p.a, p.b), f = dr.feuds[key];
       if (!f) return;
       const t = hard.info.temperament;
       const ruleP = sig(2.2 * (hard.info.conscience + 0.4 * t.sociability - t.stubbornness - f.g + 0.55 + 0.2 * this.kraft + (this.holy[hard.info.id] ?? 0) * 0.5));
-      this.say(e, this.r.pick([`Du und ${this.first(soft)} – ihr tragt beide schwer daran.`, "Groll ist ein Stein, den man selbst schleppt.", "Einer muss zuerst die Hand reichen. Warum nicht du?"]), hard);
-      this.ask(hard, e, `${hard.info.name} liegt mit ${soft.info.name} in ${f.st >= 2 ? "Fehde" : "Streit"}${f.why ?? ""}. Der stille Pilger ${e.info.name} sitzt bei ${this.ihm(hard)} und sagt: „Groll ist ein Stein, den man selbst schleppt.“`,
-        `Ist ${hard.info.name} bereit, sich mit ${soft.info.name} zu versöhnen?`, "reicht die Hand", "bleibt unversöhnlich", ruleP, (yes) => {
+      this.say(e, this.r.pick(T.versoehnen.says(this.first(soft))), hard);
+      this.ask(hard, e, T.versoehnen.lage(hard.info.name, soft.info.name, f.st >= 2, f.why ?? "", e.info.name, hard.info.sex),
+        T.versoehnen.instr(hard.info.name, soft.info.name), T.versoehnen.yes, T.versoehnen.no, ruleP, (yes) => {
           if (!dr.feuds[key] || !p.a.alive || !p.b.alive) return;
           if (!yes) {
             f.g = Math.max(0, f.g - 0.05);
             this.cnt("versoehnung_abgelehnt");
-            this.story(`engel_unversoehnlich:${key}`, 30, "conflict", `Der stille Pilger versucht zwischen ${hard.info.name} und ${soft.info.name} zu vermitteln – ${hard.info.name} schüttelt nur den Kopf.`, [e.info.id, hard.info.id, soft.info.id], 2);
+            this.story(`engel_unversoehnlich:${key}`, 30, "conflict", T.versoehnen.refuseStory(hard.info.name, soft.info.name), [e.info.id, hard.info.id, soft.info.id], 2);
             return;
           }
           const wasFeud = f.st >= 2;
-          dr["reconcile"](p.a, p.b, "Nach einem langen Gespräch mit dem stillen Pilger", e);
-          if (!wasFeud) { this.story(`engel_vers:${key}`, 20, "misc", `${hard.info.name} und ${soft.info.name} legen ihren Streit bei – der stille Pilger hatte mit beiden gesprochen.`, [hard.info.id, soft.info.id, e.info.id]); }
+          dr["reconcile"](p.a, p.b, "friend", e);
+          if (!wasFeud) { this.story(`engel_vers:${key}`, 20, "misc", T.versoehnen.storyDone(hard.info.name, soft.info.name), [hard.info.id, soft.info.id, e.info.id]); }
           for (const x of [p.a, p.b]) { this.light(x, 0.2); this.conscience(x, 0.02); this.rumour(this.holy, x, 0.15); }
-          this.deed("r", `${hard.info.name} und ${soft.info.name} haben sich versöhnt`);
+          this.deed("r", T.versoehnen.deed(hard.info.name, soft.info.name));
           this.cnt("versoehnungen");
-          this.note(`Versöhnung ${hard.info.name} + ${soft.info.name} (St. ${f.st})`);
+          this.note(`Reconciliation ${hard.info.name} + ${soft.info.name} (stage ${f.st})`);
         });
     });
   }
@@ -764,15 +762,15 @@ export class Seelen {
     if (!x) return this.beten(e);
     this.touch("engel", x);
     const d = this.fig("daemon");
-    this.visit(e, x, `geht ${this.first(x)} nach`, `geht ein Stück Weg mit ${this.first(x)}`, this.r.range(30, 60), () => {
-      this.say(e, this.r.pick(["Nicht alles, was glänzt, wärmt.", "Wer dir schmeichelt, will etwas von dir.", "Was du hast, reicht. Wirklich."]), x);
-      this.ask(x, e, `Der stille Pilger ${e.info.name} geht ein Stück mit ${x.info.name}. In letzter Zeit hat ${x.info.name} viel auf ${d ? `den Händler ${d.info.name}` : "den fremden Händler"} gehört. Der Pilger sagt nur: „Wer dir schmeichelt, will etwas von dir.“`,
-        `Nimmt sich ${x.info.name} die Worte des Pilgers zu Herzen?`, "denkt darüber nach", "lacht darüber", this.listenP(x, e), (yes) => {
+    this.visit(e, x, T.gegenlicht.walk(this.first(x)), T.gegenlicht.do(this.first(x)), this.r.range(30, 60), () => {
+      this.say(e, this.r.pick(T.gegenlicht.says), x);
+      this.ask(x, e, T.gegenlicht.lage(e.info.name, x.info.name, d?.info.name),
+        T.gegenlicht.instr(x.info.name), T.gegenlicht.yes, T.gegenlicht.no, this.listenP(x, e), (yes) => {
           if (!yes) { this.cnt("gegenlicht_nein"); return; }
           const v = this.I(x); v[1] *= 0.6; this.light(x, 0.15); this.conscience(x, 0.025);
           if (d) this.addRel(x, d, -0.05);
           if (x.life) x.life.envy = Math.max(0, (x.life.envy ?? 0) - 0.15);
-          this.deed("r", `${x.info.name} hat dem Händler nicht mehr geglaubt`);
+          this.deed("r", T.gegenlicht.deed(x.info.name));
           this.cnt("gegenlicht");
         });
     });
@@ -784,10 +782,10 @@ export class Seelen {
     this.touch("engel", x);
     const hb = s.bById.get(x.info.homeId);
     const { outside } = s.taskHelpers(e);
-    s.assign(e, outside(hb ? s.neighbourTiles(hb.door, 1) : s.tiles.plaza, "idle", 15, `trägt ein Brot zu ${hb?.name ?? "einem Haus"}`, "legt still ein Brot vor die Tür", { kind: "seelen", carryWalk: "bread", onDone: () => {
+    s.assign(e, outside(hb ? s.neighbourTiles(hb.door, 1) : s.tiles.plaza, "idle", 15, T.helfen.walk(hb?.name), T.helfen.do, { kind: "seelen", carryWalk: "bread", onDone: () => {
       for (const y of s.living()) if (y.info.homeId === x.info.homeId) y.needs.hunger = Math.max(0, y.needs.hunger - 0.35);
       this.rumour(this.holy, x, 0.12); this.light(x, 0.08);
-      this.story(`engel_brot:${x.info.homeId}`, 20, "misc", `Vor der Tür ${hb ? `von ${hb.name}` : `von ${x.info.name}`} liegt am Morgen ein Laib Brot. Niemand weiß, woher er kommt – nur der Pilger lächelt.`, [x.info.id], 0);
+      this.story(`engel_brot:${x.info.homeId}`, 20, "misc", T.helfen.story(hb?.name, x.info.name), [x.info.id], 0);
       this.cnt("brot");
     } }));
   }
@@ -795,7 +793,7 @@ export class Seelen {
     const s = this.s, church = s.buildings.find((b) => b.kind === "church");
     if (!church) return;
     const { inside } = s.taskHelpers(e);
-    s.assign(e, inside(church, "praying", this.r.range(60, 100), "geht zur Kirche", "betet lange und still für das Dorf", { kind: "seelen", onDone: () => { this.kraft = clamp(this.kraft + 0.06 * (1 - this.darkness())); this.cnt("gebete"); } }));
+    s.assign(e, inside(church, "praying", this.r.range(60, 100), T.beten.walk, T.beten.do, { kind: "seelen", onDone: () => { this.kraft = clamp(this.kraft + 0.06 * (1 - this.darkness())); this.cnt("gebete"); } }));
   }
 
   // ================================================================== Bartimäus
@@ -803,9 +801,9 @@ export class Seelen {
     this.touch("daemon", x);
     if (this.pious(x)) {
       this.rumour(this.dread, x, 0.15); this.addRel(x, d, -0.08);
-      this.say(x, this.r.pick(["Geh mir aus dem Weg mit deinem Gerede.", "Davon will ich nichts hören.", "Gott sieht alles, Händler."]), d);
+      this.say(x, this.r.pick(T.tempt.pious), d);
       this.cnt("widerstanden"); this.cnt("fromm_widerstanden");
-      this.deed("r", `${x.info.name} hat dem Händler die Tür gewiesen`);
+      this.deed("r", T.tempt.deed(x.info.name));
       onResist?.();
       return;
     }
@@ -828,16 +826,16 @@ export class Seelen {
     const rich = s.living().filter((y) => y !== x && !this.isFig(y) && s.age(y) >= 18 && y.coins > x.coins * 3 + 20 && y.info.homeId !== x.info.homeId)
       .sort((p, q) => (Math.hypot(p.x - x.x, p.y - x.y) - p.coins * 0.05) - (Math.hypot(q.x - x.x, q.y - x.y) - q.coins * 0.05))[0];
     if (!rich) return this.tratsch(d);
-    this.visit(d, x, `schlendert zu ${this.first(x)}`, `plaudert vertraulich mit ${this.first(x)}`, this.r.range(25, 45), () => {
-      this.say(d, this.r.pick([`Hast du gesehen, was ${this.first(rich)} in der Truhe hat? Und du schuftest dich krumm.`, `Komisch, nicht? ${this.first(rich)} arbeitet halb so viel wie du.`, `Man erzählt, ${this.first(rich)} lacht über Leute wie dich.`]), x);
-      this.tempt(d, x, `Der charmante Wanderhändler ${d.info.name} erzählt ${x.info.name} (${Math.round(x.coins)} Taler) beiläufig, wie reich ${rich.info.name} (${Math.round(rich.coins)} Taler) ist, und dass das doch ungerecht sei.`,
-        `Bleibt ${x.info.name} gelassen und lässt sich nicht zum Neid auf ${rich.info.name} anstacheln?`, "bleibt gelassen", "wird neidisch", 0.2, () => {
+    this.visit(d, x, T.neid.walk(this.first(x)), T.neid.do(this.first(x)), this.r.range(25, 45), () => {
+      this.say(d, this.r.pick(T.neid.says(this.first(rich))), x);
+      this.tempt(d, x, T.neid.lage(d.info.name, x.info.name, Math.round(x.coins), rich.info.name, Math.round(rich.coins)),
+        T.neid.instr(x.info.name, rich.info.name), T.neid.yes, T.neid.no, 0.2, () => {
           const l = s.life.ensure(x); l.envy = clamp((l.envy ?? 0) + 0.25); l.envyOf = rich.info.id;
           this.addRel(x, rich, -0.12);
-          if (this.r.chance(0.35)) s.drama.onDispute(x, rich, 0.35, " aus Neid");
-          s.remember(x, `${rich.info.name} hat so viel und ich so wenig. Der Händler hat recht.`);
-          this.story(`daemon_neid:${x.info.id}`, 14, "conflict", `Der Wanderhändler ${d.info.name} erzählt ${x.info.name} beiläufig, wie viele Taler ${rich.info.name} in der Truhe hat. ${x.info.name} geht mit finsterem Blick nach Hause.`, [x.info.id, rich.info.id, d.info.id], 0);
-          this.deed("b", `${x.info.name} beneidet ${rich.info.name}`);
+          if (this.r.chance(0.35)) s.drama.onDispute(x, rich, 0.35, T.neid.why);
+          s.remember(x, T.neid.memory(rich.info.name));
+          this.story(`daemon_neid:${x.info.id}`, 14, "conflict", T.neid.story(d.info.name, x.info.name, rich.info.name), [x.info.id, rich.info.id, d.info.id], 0);
+          this.deed("b", T.neid.deed(x.info.name, rich.info.name));
           this.cnt("neid");
         });
     });
@@ -847,19 +845,19 @@ export class Seelen {
     const x = this.pickTarget("daemon", this.thiefCands(), (p) => (1.2 - p.info.conscience) * (1 + p.numbness), 15);
     if (!x) return this.neid(d);
     this.counters["lastTheftIdea"] = this.day();
-    this.visit(d, x, `schlendert zu ${this.first(x)}`, `flüstert ${this.first(x)} etwas zu`, this.r.range(20, 40), () => {
-      this.say(d, this.r.pick(["Bei manchen liegt das Geld einfach herum. Wer würde es merken?", "Nimm dir, was dir zusteht. Die anderen tun es auch.", "Nachts schlafen alle. Nur so ein Gedanke."]), x);
+    this.visit(d, x, T.diebstahl.walk(this.first(x)), T.diebstahl.do(this.first(x)), this.r.range(20, 40), () => {
+      this.say(d, this.r.pick(T.diebstahl.says), x);
       const need = clamp(1 - x.coins / 40) * 0.8 + x.needs.hunger * 0.5;
-      this.tempt(d, x, `${x.info.name} ist arm (${Math.round(x.coins)} Taler). Der freundliche Händler ${d.info.name} flüstert: „Bei manchen liegt das Geld einfach herum. Wer würde es merken?“`,
-        `Weist ${x.info.name} den Gedanken an Diebstahl von sich?`, "weist ihn von sich", "denkt ernsthaft darüber nach", need, () => {
+      this.tempt(d, x, T.diebstahl.lage(x.info.name, Math.round(x.coins), d.info.name),
+        T.diebstahl.instr(x.info.name), T.diebstahl.yes, T.diebstahl.no, need, () => {
           // the theft itself is decided again tonight by drama.ts (its own conscience check)
           const at = this.day() * DAY + this.r.range(21, 23) * 60;
           s.drama["timer"]({ at: at > s.T ? at : at + DAY, kind: "theft", a: x.info.id, n: 1 });
           this.rumour(this.dread, x, 0.1);
-          this.story(`daemon_dieb:${x.info.id}`, 20, "conflict", `Abends sieht man den Wanderhändler ${d.info.name} lange mit ${x.info.name} flüstern. Worüber, weiß niemand.`, [d.info.id, x.info.id], 0);
-          this.deed("b", `${x.info.name} denkt ans Stehlen`);
+          this.story(`daemon_dieb:${x.info.id}`, 20, "conflict", T.diebstahl.story(d.info.name, x.info.name), [d.info.id, x.info.id], 0);
+          this.deed("b", T.diebstahl.deed(x.info.name));
           this.cnt("diebstahl_angestiftet");
-          this.note(`Diebstahl angestiftet: ${x.info.name}`);
+          this.note(`Theft instigated: ${x.info.name}`);
         });
     });
   }
@@ -868,14 +866,14 @@ export class Seelen {
     const x = this.pickTarget("daemon", this.cheatCands(), (p) => 1.2 - p.info.conscience, 45);
     if (!x) return this.neid(d);
     this.counters["lastCheatIdea"] = this.day();
-    this.visit(d, x, `geht zu ${this.first(x)}`, `zeigt ${this.first(x)} einen Trick mit der Waage`, this.r.range(25, 45), () => {
-      this.say(d, "Ein Daumen auf der Waagschale – das merkt kein Mensch. Ich zeig's dir.", x);
-      this.tempt(d, x, `Der Wanderhändler ${d.info.name} zeigt ${x.info.name} (${x.info.job === "baker" ? "Bäcker" : x.info.job === "miller" ? "Müller" : x.info.job === "innkeeper" ? "Wirt" : "Händler"}), wie man mit dem Daumen auf der Waagschale jeden Tag ein paar Taler mehr verdient. „Das merkt kein Mensch.“`,
-        `Bleibt ${x.info.name} ehrlich und schummelt nicht beim Wiegen?`, "bleibt ehrlich", "schummelt", 0.25, () => {
+    this.visit(d, x, T.betrug.walk(this.first(x)), T.betrug.do(this.first(x)), this.r.range(25, 45), () => {
+      this.say(d, T.betrug.say, x);
+      this.tempt(d, x, T.betrug.lage(d.info.name, x.info.name, T.betrug.jobs[x.info.job] ?? T.betrug.jobs.other!),
+        T.betrug.instr(x.info.name), T.betrug.yes, T.betrug.no, 0.25, () => {
           this.cheats.push({ id: x.info.id, until: this.day() + this.r.int(5, 9) });
-          this.deed("b", `${x.info.name} schummelt beim Wiegen`);
+          this.deed("b", T.betrug.deed(x.info.name));
           this.cnt("betrug_begonnen");
-          this.note(`Betrug: ${x.info.name}`);
+          this.note(`Cheating: ${x.info.name}`);
         }, undefined, 0.1);
     });
   }
@@ -893,11 +891,11 @@ export class Seelen {
         this.cheats.splice(this.cheats.indexOf(c), 1);
         x.coins -= Math.min(x.coins, gain * 2); v.coins += gain;
         s.drama.addRep(x, -0.15);
-        s.drama.onDispute(v, x, 1.0, " wegen falscher Gewichte");
+        s.drama.onDispute(v, x, 1.0, T.betrug.caughtWhy);
         s.setEmotion(x, "shame", 0.7); s.setEmotion(v, "anger", 0.7);
-        s.remember(x, "Man hat mich beim Schummeln an der Waage erwischt. Hätte ich bloß nicht auf den Händler gehört.");
+        s.remember(x, T.betrug.caughtMemory);
         this.rumour(this.dread, x, 0.3); this.rumour(this.dread, v, 0.15);
-        this.story(`daemon_betrug:${x.info.id}`, 20, "conflict", `Auf dem Markt fliegt es auf: ${x.info.name} hat mit falschem Gewicht gewogen. ${v.info.name} schimpft laut; ${x.info.name} murmelt etwas vom fremden Händler.`, [x.info.id, v.info.id], 8);
+        this.story(`daemon_betrug:${x.info.id}`, 20, "conflict", T.betrug.caughtStory(x.info.name, v.info.name), [x.info.id, v.info.id], 8);
         this.cnt("betrug_aufgeflogen");
       }
     }
@@ -906,16 +904,16 @@ export class Seelen {
     const s = this.s;
     const x = this.pickTarget("daemon", this.richProud(), (p) => p.coins / 100 + p.info.temperament.stubbornness, 12);
     if (!x) return this.tratsch(d);
-    this.visit(d, x, `macht ${this.first(x)} seine Aufwartung`, `schmeichelt ${this.first(x)}`, this.r.range(25, 45), () => {
-      this.say(d, this.r.pick(["Ein Mann wie Sie gehört in den Rat der Stadt, nicht in dieses Nest.", "Sie haben es zu etwas gebracht. Die anderen sind nur neidisch.", "Warum sollten Sie teilen? Sie haben es sich verdient."].map((t) => x.info.sex === "f" ? t.replace("Ein Mann wie Sie", "Eine Frau wie Sie") : t)), x);
-      this.tempt(d, x, `Der Wanderhändler ${d.info.name} schmeichelt ${x.info.name} (${Math.round(x.coins)} Taler, wohlhabend): Wer so viel erreicht habe, müsse nicht mit Leuten teilen, die es zu nichts bringen.`,
-        `Bleibt ${x.info.name} bescheiden und lässt sich nicht zum Hochmut verleiten?`, "bleibt bescheiden", "wird hochmütig", 0, () => {
+    this.visit(d, x, T.stolz.walk(this.first(x)), T.stolz.do(this.first(x)), this.r.range(25, 45), () => {
+      this.say(d, this.r.pick(T.stolz.says(x.info.sex)), x);
+      this.tempt(d, x, T.stolz.lage(d.info.name, x.info.name, Math.round(x.coins)),
+        T.stolz.instr(x.info.name), T.stolz.yes, T.stolz.no, 0, () => {
           x.beliefs.Teilen = clamp((x.beliefs.Teilen ?? 0) - 0.06, -1, 1);
           const poor = this.adults(16).filter((y) => y !== x && y.coins < 10).slice(0, 4);
           for (const y of poor) { this.addRel(x, y, -0.05); this.addRel(y, x, -0.03); }
-          s.remember(x, "Ich habe es zu etwas gebracht. Warum sollte ich teilen?");
-          this.story(`daemon_stolz:${x.info.id}`, 25, "misc", `${x.info.name} trägt die Nase seit Neuestem sehr hoch und grüßt die Ärmeren kaum noch. Man munkelt, der Wanderhändler habe ${this.ihm(x)} geschmeichelt.`, [x.info.id], 3);
-          this.deed("b", `${x.info.name} ist hochmütig geworden`);
+          s.remember(x, T.stolz.memory);
+          this.story(`daemon_stolz:${x.info.id}`, 25, "misc", T.stolz.story(x.info.name, x.info.sex), [x.info.id], 3);
+          this.deed("b", T.stolz.deed(x.info.name));
           this.cnt("stolz");
         });
     });
@@ -929,19 +927,19 @@ export class Seelen {
       .sort((p, q) => (sp.rel[q.info.id] ?? 0) - (sp.rel[p.info.id] ?? 0))[0];
     if (!rival) return this.tratsch(d);
     this.counters["lastJealousIdea"] = this.day();
-    this.visit(d, x, `schlendert zu ${this.first(x)}`, `raunt ${this.first(x)} etwas zu`, this.r.range(20, 35), () => {
-      this.say(d, `Ach, nichts weiter … nur dass ${this.first(sp)} und ${this.first(rival)} am Brunnen so herzlich gelacht haben.`, x);
-      this.tempt(d, x, `Der Wanderhändler ${d.info.name} raunt ${x.info.name} zu, ${sp.info.name} (Ehepartner) und ${rival.info.name} hätten am Brunnen auffällig viel miteinander gelacht. Es ist nur Gerede.`,
-        `Lacht ${x.info.name} darüber und vertraut ${sp.info.name}?`, "vertraut", "wird eifersüchtig", 0.1, () => {
+    this.visit(d, x, T.eifersucht.walk(this.first(x)), T.eifersucht.do(this.first(x)), this.r.range(20, 35), () => {
+      this.say(d, T.eifersucht.say(this.first(sp), this.first(rival)), x);
+      this.tempt(d, x, T.eifersucht.lage(d.info.name, x.info.name, sp.info.name, rival.info.name),
+        T.eifersucht.instr(x.info.name, sp.info.name), T.eifersucht.yes, T.eifersucht.no, 0.1, () => {
           s.setEmotion(x, "anger", 0.6);
           this.addRel(x, rival, -0.2); this.addRel(x, sp, -0.06);
-          s.drama.onDispute(x, rival, 0.6, " aus Eifersucht");
-          s.remember(x, `Man sagt, ${sp.info.name} und ${rival.info.name} … Ich muss das wissen.`);
-          this.story(`daemon_eifersucht:${x.info.id}`, 25, "conflict", `Eifersucht: ${x.info.name} stellt ${rival.info.name} zur Rede – angeblich lacht ${this.er(rival)} zu oft mit ${sp.info.name}. Das Gerücht kam, so heißt es, vom Wanderhändler.`, [x.info.id, rival.info.id, sp.info.id], 6);
+          s.drama.onDispute(x, rival, 0.6, T.eifersucht.why);
+          s.remember(x, T.eifersucht.memory(sp.info.name, rival.info.name));
+          this.story(`daemon_eifersucht:${x.info.id}`, 25, "conflict", T.eifersucht.story(x.info.name, rival.info.name, rival.info.sex, sp.info.name), [x.info.id, rival.info.id, sp.info.id], 6);
           this.rumour(this.dread, rival, 0.15); this.rumour(this.dread, sp, 0.1);
-          this.deed("b", `${x.info.name} ist eifersüchtig auf ${rival.info.name}`);
+          this.deed("b", T.eifersucht.deed(x.info.name, rival.info.name));
           this.cnt("eifersucht");
-        }, () => { this.say(x, `${this.first(sp)}? Unsinn. Geh deiner Wege.`, d); });
+        }, () => { this.say(x, T.eifersucht.resist(this.first(sp)), d); });
     });
   }
   private tratsch(d: Agent) {
@@ -950,14 +948,14 @@ export class Seelen {
     if (!x) return;
     const victim = this.adults(20).filter((y) => y !== x && y.info.homeId !== x.info.homeId).sort((p, q) => dr.repOf(q) - dr.repOf(p))[this.r.int(0, 4)];
     if (!victim) return;
-    this.visit(d, x, `schlendert zu ${this.first(x)}`, `tratscht mit ${this.first(x)}`, this.r.range(20, 35), () => {
-      this.say(d, `Über ${this.first(victim)} hört man ja Sachen … aber ich sage nichts.`, x);
-      this.tempt(d, x, `Der Wanderhändler ${d.info.name} deutet an, ${victim.info.name} sei gar nicht so ehrbar, wie alle glauben. Beweise hat er keine.`,
-        `Gibt ${x.info.name} nichts auf das Gerede über ${victim.info.name}?`, "gibt nichts darauf", "glaubt es und erzählt es weiter", 0, () => {
+    this.visit(d, x, T.tratsch.walk(this.first(x)), T.tratsch.do(this.first(x)), this.r.range(20, 35), () => {
+      this.say(d, T.tratsch.say(this.first(victim)), x);
+      this.tempt(d, x, T.tratsch.lage(d.info.name, victim.info.name),
+        T.tratsch.instr(x.info.name, victim.info.name), T.tratsch.yes, T.tratsch.no, 0, () => {
           this.addRel(x, victim, -0.1); dr.addRep(victim, -0.03);
           for (const f of s.friendsOf(x, 2)) if (!this.isFig(f) && f !== victim) { this.addRel(f, victim, -0.05); this.shadow(f, 0.03); }
-          this.story(`daemon_tratsch:${victim.info.id}`, 20, "misc", `Im Dorf geht ein hässliches Gerede über ${victim.info.name} um. ${x.info.name} hat es weitererzählt – woher es kam, weiß keiner so genau.`, [victim.info.id, x.info.id], 4);
-          this.deed("b", `über ${victim.info.name} wird getratscht`);
+          this.story(`daemon_tratsch:${victim.info.id}`, 20, "misc", T.tratsch.story(victim.info.name, x.info.name), [victim.info.id, x.info.id], 4);
+          this.deed("b", T.tratsch.deed(victim.info.name));
           this.cnt("tratsch");
         });
     });
@@ -969,14 +967,14 @@ export class Seelen {
     this.counters["lastFeudIdea"] = this.day();
     const p = this.r.pick(pairs);
     const x = p.a.info.temperament.stubbornness >= p.b.info.temperament.stubbornness ? p.a : p.b, y = x === p.a ? p.b : p.a;
-    this.visit(d, x, `schlendert zu ${this.first(x)}`, `redet ${this.first(x)} nach dem Mund`, this.r.range(20, 40), () => {
-      this.say(d, `${this.first(y)} lacht hinter deinem Rücken über dich. Lässt du dir das gefallen?`, x);
-      this.tempt(d, x, `${x.info.name} hat Streit mit ${y.info.name}${p.why ?? ""}. Der Wanderhändler ${d.info.name} sagt: „${this.first(y)} lacht hinter deinem Rücken über dich.“`,
-        `Lässt ${x.info.name} sich nicht weiter gegen ${y.info.name} aufhetzen?`, "lässt es gut sein", "ist wieder wütend", 0.15, () => {
-          s.drama.onDispute(x, y, 0.6, p.why ?? " – angestachelt vom Gerede des Händlers");
+    this.visit(d, x, T.fehde.walk(this.first(x)), T.fehde.do(this.first(x)), this.r.range(20, 40), () => {
+      this.say(d, T.fehde.say(this.first(y)), x);
+      this.tempt(d, x, T.fehde.lage(x.info.name, y.info.name, p.why ?? "", d.info.name),
+        T.fehde.instr(x.info.name, y.info.name), T.fehde.yes, T.fehde.no, 0.15, () => {
+          s.drama.onDispute(x, y, 0.6, p.why ?? T.fehde.why);
           s.setEmotion(x, "anger", 0.5);
-          this.story(`daemon_fehde:${s.pair(x, y)}`, 20, "conflict", `Der alte Groll zwischen ${x.info.name} und ${y.info.name} flammt wieder auf. Kurz vorher hatte der Wanderhändler mit ${x.info.name} geplaudert.`, [x.info.id, y.info.id], 0);
-          this.deed("b", `der Groll zwischen ${x.info.name} und ${y.info.name} brennt wieder`);
+          this.story(`daemon_fehde:${s.pair(x, y)}`, 20, "conflict", T.fehde.story(x.info.name, y.info.name), [x.info.id, y.info.id], 0);
+          this.deed("b", T.fehde.deed(x.info.name, y.info.name));
           this.cnt("fehde_geschuert");
         });
     });
@@ -986,7 +984,7 @@ export class Seelen {
     const buyers = this.charmBuyers().filter((x) => this.cooled("daemon", x, 6));
     if (!buyers.length) return this.tratsch(d);
     const { outside } = s.taskHelpers(d);
-    s.assign(d, outside(s.tiles.plaza, "trading", this.r.range(50, 90), "zieht mit seinem Bauchladen zum Dorfplatz", "verkauft Glückstaler „gegen jedes Unglück“", { kind: "seelen", onDone: (dd) => {
+    s.assign(d, outside(s.tiles.plaza, "trading", this.r.range(50, 90), T.gluecks.walk, T.gluecks.do, { kind: "seelen", onDone: (dd) => {
       this.registerCharm();
       const sold: Agent[] = [];
       for (const x of this.r.shuffle(buyers).slice(0, 3)) {
@@ -1001,8 +999,8 @@ export class Seelen {
       }
       if (!sold.length) return;
       this.cnt("glueckstaler", sold.length);
-      this.story("daemon_glueck", 15, "misc", `Der Wanderhändler ${dd.info.name} verkauft auf dem Dorfplatz Glückstaler „gegen jedes Unglück“. ${sold.length === 1 ? `${sold[0]!.info.name} kauft einen.` : `${sold.map((x) => x.info.name).join(" und ")} kaufen einen.`}`, [dd.info.id, ...sold.map((x) => x.info.id)]);
-      this.deed("b", sold.length === 1 ? `${sold[0]!.info.name} hat einen Glückstaler gekauft` : `${sold.length} Leute haben Glückstaler gekauft`);
+      this.story("daemon_glueck", 15, "misc", T.gluecks.story(dd.info.name, sold.map((x) => x.info.name)), [dd.info.id, ...sold.map((x) => x.info.id)]);
+      this.deed("b", T.gluecks.deed(sold.map((x) => x.info.name)));
     } }));
   }
   /** an evening of tales in the inn: good mood, a little shadow, a little greed */
@@ -1016,13 +1014,8 @@ export class Seelen {
       x.beliefs.Teilen = clamp((x.beliefs.Teilen ?? 0) - 0.005, -1, 1);
     }
     if (guests.length >= 3) {
-      const tale = this.r.pick([
-        "von Kaufleuten in fernen Städten, die mit einem klugen Handel reich wurden – und von Narren, die immer nur teilten",
-        "von einem Müllerssohn, der seinem Bruder das Erbe abluchste und heute in einem Haus mit Glasfenstern wohnt",
-        "von einer Stadt am Meer, in der niemand Abgaben zahlt, weil jeder klug genug ist, sie zu umgehen",
-        "von einem Grafen, der seine Bauern auslachte – und von einem Bauern, der eines Tages zurücklachte",
-      ]);
-      this.story("daemon_gasthaus", 14, "misc", `Im Gasthaus hängen alle an den Lippen des Wanderhändlers ${d.info.name}: Er erzählt ${tale}.`, [d.info.id], 6);
+      const tale = this.r.pick(T.tales);
+      this.story("daemon_gasthaus", 14, "misc", T.talesStory(d.info.name, tale), [d.info.id], 6);
       this.cnt("gasthaus_abende");
     }
   }
@@ -1044,11 +1037,11 @@ export class Seelen {
     const holyN = ad.filter((x) => (this.holy[x.info.id] ?? 0) > 0.5).length;
     const dreadN = ad.filter((x) => (this.dread[x.info.id] ?? 0) > 0.5).length;
     if (e && holyN >= 6) {
-      if (this.story("geruecht_heilig", 45, "misc", `Im Dorf munkelt man: Der stille Pilger ${e.info.name} sei ein Heiliger. ${holyN} Leute schwören, dass es dort, wo er war, besser wird.`, [e.info.id], 0)) this.cnt("geruecht_heilig");
+      if (this.story("geruecht_heilig", 45, "misc", T.holyRumour(e.info.name, holyN), [e.info.id], 0)) this.cnt("geruecht_heilig");
       for (const x of ad) if ((this.holy[x.info.id] ?? 0) > 0.5) this.addRel(x, e, 0.01);
     }
     if (b && dreadN >= 6) {
-      if (this.story("geruecht_unglueck", 40, "conflict", `Man tuschelt, der Wanderhändler ${b.info.name} bringe Unglück: Wo er plaudert, gibt es bald Streit. ${dreadN} Leute machen einen Bogen um seinen Wagen.`, [b.info.id], 0)) this.cnt("geruecht_unglueck");
+      if (this.story("geruecht_unglueck", 40, "conflict", T.dreadRumour(b.info.name, dreadN), [b.info.id], 0)) this.cnt("geruecht_unglueck");
       for (const x of ad) if ((this.dread[x.info.id] ?? 0) > 0.5) this.addRel(x, b, -0.01);
     }
     // the priest notices: he senses something about the peddler and something about the pilgrim
@@ -1059,12 +1052,12 @@ export class Seelen {
     if (b && s.isSunday() && (this.dread[pr.info.id] ?? 0) > 0.5 && r.chance(0.4)) {
       let n = 0;
       for (const x of ad) if ((x.beliefs.Glaube ?? 0) > 0.2 && r.chance(0.5)) { this.rumour(this.dread, x, 0.06); this.shadow(x, -0.05); n++; }
-      if (this.story("predigt_haendler", 28, "conflict", `Pfarrer ${pr.info.name} predigt über „die süße Zunge, die Zwietracht sät“. Er nennt keinen Namen – aber ${n} Kirchgänger drehen sich nach dem Wagen des Händlers um.`, [pr.info.id, b.info.id])) this.cnt("predigten");
+      if (this.story("predigt_haendler", 28, "conflict", T.sermon(pr.info.name, n), [pr.info.id, b.info.id])) this.cnt("predigten");
     }
     if (e && (this.holy[pr.info.id] ?? 0) > 0.5 && !this.counters["pfarrer_pilger"]) {
       this.counters["pfarrer_pilger"] = 1;
       this.addRel(pr, e, 0.15);
-      this.story("pfarrer_pilger", 200, "misc", `Pfarrer ${pr.info.name} lädt den stillen Pilger ${e.info.name} ein, in der Kirche zu beten, wann immer er will. „Ich weiß nicht, wer du bist“, sagt er leise, „aber du tust diesem Dorf gut.“`, [pr.info.id, e.info.id]);
+      this.story("pfarrer_pilger", 200, "misc", T.priestInvite(pr.info.name, e.info.name), [pr.info.id, e.info.id]);
     }
   }
 
@@ -1078,22 +1071,19 @@ export class Seelen {
     for (const [x, other] of [[e, d], [d, e]] as [Agent, Agent][]) {
       if (x.convId !== undefined) s.endConv(x.convId);
       const { outside } = s.taskHelpers(x);
-      s.assign(x, outside(tiles, "talking", 55, "geht leise durch das schlafende Dorf zum Brunnen", `spricht leise mit ${other.info.name} am Brunnen`, { kind: "seelen_treffen", noTalk: true, onDone: x === e ? () => this.meetEnd() : undefined }));
+      s.assign(x, outside(tiles, "talking", 55, T.meetWalk, T.meetDo(other.info.name), { kind: "seelen_treffen", noTalk: true, onDone: x === e ? () => this.meetEnd() : undefined }));
     }
     this.cnt("treffen");
-    this.note("Treffen am Brunnen");
+    this.note("Meeting at the well");
     // the language model may write the exchange (at most every 10 days, not at high speed)
     const ai = s.ai;
     if (ai?.llm && ai.llm.available && s.speed <= 60 && this.day() - this.lastMeetLLM >= 10) {
       this.lastMeetLLM = this.day();
       const v = this.compute();
-      const deedsR = this.deeds.filter((x) => x.side === "r").slice(-3).map((x) => x.text).join("; ") || "nichts Besonderes";
-      const deedsB = this.deeds.filter((x) => x.side === "b").slice(-3).map((x) => x.text).join("; ") || "nichts Besonderes";
-      const sys = "Du schreibst einen kurzen, nächtlichen Wortwechsel in einem vorindustriellen deutschen Dorf. Reines Hochdeutsch, keine Emojis, keine Regieanweisungen. " +
-        "Zwei Wesen in Menschengestalt, deren wahre Natur niemand im Dorf kennt: Raffael, ein Engel, der als stiller Pilger lebt (sanft, ernst, hoffnungsvoll, spricht wenig und in einfachen Bildern), " +
-        "und Bartimäus, ein Dämon, der als charmanter Wanderhändler lebt (spöttisch, geistreich, höflich, nie plump böse). Sie sind Rivalen in einer alten Wette um die Seele des Dorfes; sie streiten leise, keiner gibt nach, keiner gewinnt. " +
-        "Sie nennen ihre Namen nicht und erklären nichts. Antworte nur mit genau 4 Zeilen im Format „R: …“ und „B: …“, abwechselnd, R beginnt, jede Zeile höchstens 110 Zeichen.";
-      const user = `Seelenwaage: ${v.balance >= 0 ? "leicht zum Licht" : "leicht zum Schatten"} (${v.balance.toFixed(2)}). Raffaels Kraft: ${this.kraft < 0.3 ? "erschöpft" : this.kraft < 0.6 ? "müde" : "gut"}.\nZuletzt im Licht: ${deedsR}\nZuletzt im Schatten: ${deedsB}`;
+      const deedsR = this.deeds.filter((x) => x.side === "r").slice(-3).map((x) => x.text).join("; ") || T.nothingSpecial;
+      const deedsB = this.deeds.filter((x) => x.side === "b").slice(-3).map((x) => x.text).join("; ") || T.nothingSpecial;
+      const sys = T.meetSys;
+      const user = T.meetUser(v.balance, v.balance >= 0 ? "light" : "shadow", this.kraft < 0.3 ? "exhausted" : this.kraft < 0.6 ? "tired" : "good", deedsR, deedsB);
       void ai.llm.chat(sys, user, 260, 20000, 0.85).then((txt) => {
         const ls = txt.split("\n").map((l) => l.trim()).filter((l) => /^[RB]\s*:/.test(l)).map((l) => l.replace(/^R\s*:\s*/, "R: ").replace(/^B\s*:\s*/, "B: ").slice(0, 140));
         if (ls.length >= 2 && this.meetLines === lines) { this.meetLines = ls.slice(0, 4); this.cnt("treffen_ki"); }
@@ -1107,10 +1097,11 @@ export class Seelen {
     const dr = this.deeds.filter((x) => x.side === "r" && this.day() - x.d < 12).slice(-3);
     const db = this.deeds.filter((x) => x.side === "b" && this.day() - x.d < 12).slice(-3);
     const lr = dr.length ? r.pick(dr).text : undefined, lb = db.length ? r.pick(db).text : undefined;
-    const R1 = lr ? `R: ${lr}. ${r.pick(["Das wiegt mehr, als du glaubst.", "Schreib das auf deine Seite der Rechnung, wenn du kannst.", "Siehst du? Sie können es.", "Ein Licht mehr."])}` : r.pick(["R: Es ist still im Dorf. Stille ist kein schlechtes Zeichen.", "R: Ich habe heute niemanden verloren. Du auch nicht, scheint mir."]);
-    const B1 = lb ? `B: Und ${lb}. ${r.pick(["Ich habe nur gefragt – entschieden haben sie selbst.", "Ich habe kein Wort zu viel gesagt.", "Ein kleiner Schubs. Mehr nicht.", "Du kannst nicht überall sitzen und Händchen halten."])}` : r.pick(["B: Geduld. Die Leute sind müde, und müde Leute hören gern Schmeicheleien.", "B: Ein ruhiger Monat. Ruhige Monate machen hungrig."]);
-    const R2 = v.balance >= 0.03 ? r.pick(["R: Die Waage neigt sich. Nicht viel, aber sie neigt sich.", "R: Sie sind besser, als du denkst."]) : v.balance <= -0.03 ? r.pick(["R: Noch ist nichts entschieden. Ein Mensch kann jeden Morgen umkehren.", `R: ${this.kraft < 0.4 ? "Ich bin müde. Aber ich bleibe." : "Du nimmst dir viel. Behalten wirst du wenig."}`]) : "R: Wieder gleich. Wie jedes Mal.";
-    const B2 = v.balance >= 0.03 ? r.pick(["B: Warte den Winter ab. Hunger ist ein guter Lehrer.", "B: Heute du, morgen ich. So war es immer."]) : v.balance <= -0.03 ? r.pick(["B: Gib es zu: Sie hören lieber mir zu.", "B: Ich zwinge niemanden. Das ist ja das Schöne."]) : r.pick(["B: Dann bis zur nächsten Nacht, Pilger.", "B: Unentschieden. Wie langweilig – und wie beruhigend für dich."]);
+    const M = T.meet;
+    const R1 = lr ? M.r1(lr, r.pick(M.r1Tail)) : r.pick(M.r1Idle);
+    const B1 = lb ? M.b1(lb, r.pick(M.b1Tail)) : r.pick(M.b1Idle);
+    const R2 = v.balance >= 0.03 ? r.pick(M.r2Pos) : v.balance <= -0.03 ? r.pick(M.r2Neg(this.kraft)) : M.r2Even;
+    const B2 = v.balance >= 0.03 ? r.pick(M.b2Pos) : v.balance <= -0.03 ? r.pick(M.b2Neg) : r.pick(M.b2Even);
     void e; void d;
     return [R1, B1, R2, B2];
   }
@@ -1119,16 +1110,16 @@ export class Seelen {
     const lines = this.meetLines ?? [];
     this.meetLines = undefined;
     if (!e || !d || !lines.length) return;
-    const txt = lines.map((l) => (l.startsWith("R:") ? `${e.info.name}: „${l.slice(3).trim()}“` : `${d.info.name}: „${l.slice(3).trim()}“`)).join(" – ");
-    this.lastMeeting = `${this.s.time().day}. Tag: ${txt}`;
-    this.story("seelen_treffen", 4, "misc", `Mitternacht am Brunnen, das Dorf schläft. Der Pilger und der Händler stehen beieinander. ${txt}`, [e.info.id, d.info.id], 0);
+    const txt = lines.map((l) => T.meetEnd.line(l.startsWith("R:") ? e.info.name : d.info.name, l.slice(3).trim())).join(T.meetEnd.sep);
+    this.lastMeeting = T.meetEnd.last(this.s.time().day, txt);
+    this.story("seelen_treffen", 4, "misc", T.meetEnd.story(txt), [e.info.id, d.info.id], 0);
     if (lines[3]) this.say(d, lines[3].slice(3), e, 9000);
     // rarely somebody sees them – the night watchman or a sleepless soul
     const watcher = s.living().find((x) => !this.isFig(x) && x.task?.kind !== "sleep" && !x.inside && this.dist(x, e) < 12);
     if (watcher && this.r.chance(0.5)) {
       this.rumour(this.holy, watcher, 0.1); this.rumour(this.dread, watcher, 0.15);
-      s.remember(watcher, "Habe nachts den Pilger und den Händler am Brunnen gesehen. Sie stritten leise wie alte Bekannte.");
-      this.story(`treffen_gesehen:${watcher.info.id}`, 30, "misc", `${watcher.info.name} sah um Mitternacht den Pilger und den Händler am Brunnen – sie stritten leise wie zwei, die sich seit Ewigkeiten kennen.`, [watcher.info.id], 3);
+      s.remember(watcher, T.meetEnd.watchMemory);
+      this.story(`treffen_gesehen:${watcher.info.id}`, 30, "misc", T.meetEnd.watchStory(watcher.info.name), [watcher.info.id], 3);
       this.cnt("treffen_gesehen");
     }
   }
@@ -1139,7 +1130,7 @@ export class Seelen {
     if (!SEELEN_GODS.includes(ev)) return false;
     const k: SeelenKind = ev === "seelen_raffael" ? "engel" : "daemon";
     const a = this.fig(k), st = this.st(k);
-    if (!a || !st) { this.s.addChron("misc", `${k === "engel" ? "Raffael" : "Bartimäus"} ist gerade nicht im Dorf.`, [], 0); return true; }
+    if (!a || !st) { this.s.addChron("misc", T.absentGod(k === "engel"), [], 0); return true; }
     st.ideaAt = this.s.T; st.nextIdea = this.day() + this.r.int(1, 3);
     if (a.task?.kind === "sleep") a.task = undefined;
     this.cnt("gott_" + k);
@@ -1149,25 +1140,25 @@ export class Seelen {
   personaParts(a: Agent): string[] {
     if (this.isFig(a)) return [];
     const out: string[] = [];
-    if ((this.holy[a.info.id] ?? 0) > 0.5) out.push("hält den stillen Pilger für einen Heiligen");
-    if ((this.dread[a.info.id] ?? 0) > 0.5) out.push("glaubt, der Wanderhändler bringe Unglück, und meidet ihn");
-    if (a.ideas[CHARM.id]) out.push("trägt einen Glückstaler vom Wanderhändler");
+    if ((this.holy[a.info.id] ?? 0) > 0.5) out.push(T.persona.holy);
+    if ((this.dread[a.info.id] ?? 0) > 0.5) out.push(T.persona.dread);
+    if (a.ideas[CHARM.id]) out.push(T.persona.charm);
     return out;
   }
 
   detail(a: Agent): Pick<AgentDetail, "seele"> {
     const k = this.kindOf(a);
-    if (k === "engel") return { seele: { light: 1, shadow: 0, notes: [`Kraft ${Math.round(this.kraft * 100)} %${this.kraft < 0.3 ? " – erschöpft" : ""}`, `${this.counters["heilungen"] ?? 0} Heilungen · ${this.counters["versoehnungen"] ?? 0} Versöhnungen · ${this.counters["gestaendnisse"] ?? 0} Geständnisse`] } };
-    if (k === "daemon") return { seele: { light: 0, shadow: 1, notes: [`${this.counters["erlegen"] ?? 0}× erlegen · ${this.counters["widerstanden"] ?? 0}× widerstanden`, `${this.counters["glueckstaler"] ?? 0} Glückstaler verkauft`] } };
+    if (k === "engel") return { seele: { light: 1, shadow: 0, notes: [T.detail.kraft(Math.round(this.kraft * 100), this.kraft < 0.3), T.detail.angelCounts(this.counters["heilungen"] ?? 0, this.counters["versoehnungen"] ?? 0, this.counters["gestaendnisse"] ?? 0)] } };
+    if (k === "daemon") return { seele: { light: 0, shadow: 1, notes: [T.detail.demonCounts(this.counters["erlegen"] ?? 0, this.counters["widerstanden"] ?? 0), T.detail.sold(this.counters["glueckstaler"] ?? 0)] } };
     const v = this.inf[a.info.id];
     const notes: string[] = [];
-    if ((this.holy[a.info.id] ?? 0) > 0.5) notes.push("hält den Pilger für einen Heiligen");
-    if ((this.dread[a.info.id] ?? 0) > 0.5) notes.push("glaubt, der Händler bringe Unglück");
-    if (a.ideas[CHARM.id]) notes.push("trägt einen Glückstaler");
-    if (this.blessed[a.info.id]) notes.push("vom Pilger gesegnet");
-    if (this.cheats.some((c) => c.id === a.info.id)) notes.push("schummelt an der Waage");
+    if ((this.holy[a.info.id] ?? 0) > 0.5) notes.push(T.detail.holy);
+    if ((this.dread[a.info.id] ?? 0) > 0.5) notes.push(T.detail.dread);
+    if (a.ideas[CHARM.id]) notes.push(T.detail.charm);
+    if (this.blessed[a.info.id]) notes.push(T.detail.blessed);
+    if (this.cheats.some((c) => c.id === a.info.id)) notes.push(T.detail.cheats);
     const dr = this.drift[a.info.id] ?? 0;
-    if (Math.abs(dr) > 0.02) notes.push(`Gewissen ${dr > 0 ? "geweckt" : "betäubt"} (${dr > 0 ? "+" : ""}${dr.toFixed(2)})`);
+    if (Math.abs(dr) > 0.02) notes.push(T.detail.conscience(dr > 0, `${dr > 0 ? "+" : ""}${dr.toFixed(2)}`));
     if (!v && !notes.length) return {};
     return { seele: { light: r2(v?.[0] ?? 0), shadow: r2(v?.[1] ?? 0), notes } };
   }
@@ -1199,7 +1190,7 @@ export class Seelen {
       const a = st?.id ? s.agents.get(st.id) : undefined;
       if (!a) return undefined;
       const aw = this.away[k];
-      const note = aw ? `fort (${aw.why}), zurück in etwa ${Math.max(1, aw.until - this.day())} Tagen` : undefined;
+      const note = aw ? T.view.away(aw.why, Math.max(1, aw.until - this.day())) : undefined;
       return { id: a.info.id, name: a.info.name, here: a.alive, note };
     };
     const fr = figInfo("engel"), fb = figInfo("daemon");
@@ -1209,20 +1200,20 @@ export class Seelen {
     const ad = this.adults(16);
     const rumours: string[] = [];
     const holyN = ad.filter((x) => (this.holy[x.info.id] ?? 0) > 0.5).length, dreadN = ad.filter((x) => (this.dread[x.info.id] ?? 0) > 0.5).length;
-    if (holyN) rumours.push(`${holyN} halten den Pilger für einen Heiligen`);
-    if (dreadN) rumours.push(`${dreadN} glauben, der Händler bringe Unglück`);
+    if (holyN) rumours.push(T.view.holy(holyN));
+    if (dreadN) rumours.push(T.view.dread(dreadN));
     const charms = ad.filter((x) => x.ideas[CHARM.id]).length;
-    if (charms) rumours.push(`${charms} tragen einen Glückstaler`);
-    const c = this.counters;
+    if (charms) rumours.push(T.view.charms(charms));
+    const c = this.counters, D = T.view.deeds;
     this.viewCache = {
       ...v, dark: r2(this.darkness()), hist: this.hist.slice(), per,
       raffael: fr ? { ...fr, kraft: r2(this.kraft) } : undefined, bartimaeus: fb,
       deeds: {
-        Heilungen: c["heilungen"] ?? 0, Tröstungen: c["troestungen"] ?? 0, Versöhnungen: c["versoehnungen"] ?? 0, Geständnisse: c["gestaendnisse"] ?? 0,
-        "Gewissen geweckt": (c["gewissen_geweckt"] ?? 0) + (c["gegenlicht"] ?? 0), Versuchungen: (c["erlegen"] ?? 0) + (c["widerstanden"] ?? 0),
-        Erlegen: c["erlegen"] ?? 0, Widerstanden: c["widerstanden"] ?? 0, "Zum Diebstahl verleitet": c["diebstahl_angestiftet"] ?? 0,
-        Betrug: c["betrug_begonnen"] ?? 0, Eifersucht: c["eifersucht"] ?? 0, "Fehden geschürt": c["fehde_geschuert"] ?? 0, Glückstaler: c["glueckstaler"] ?? 0,
-        "Treffen am Brunnen": c["treffen"] ?? 0,
+        [D.healings]: c["heilungen"] ?? 0, [D.comforts]: c["troestungen"] ?? 0, [D.reconciliations]: c["versoehnungen"] ?? 0, [D.confessions]: c["gestaendnisse"] ?? 0,
+        [D.conscience]: (c["gewissen_geweckt"] ?? 0) + (c["gegenlicht"] ?? 0), [D.temptations]: (c["erlegen"] ?? 0) + (c["widerstanden"] ?? 0),
+        [D.fell]: c["erlegen"] ?? 0, [D.resisted]: c["widerstanden"] ?? 0, [D.theft]: c["diebstahl_angestiftet"] ?? 0,
+        [D.cheating]: c["betrug_begonnen"] ?? 0, [D.jealousy]: c["eifersucht"] ?? 0, [D.feuds]: c["fehde_geschuert"] ?? 0, [D.charms]: c["glueckstaler"] ?? 0,
+        [D.meetings]: c["treffen"] ?? 0,
       },
       rumours, lastMeeting: this.lastMeeting,
     };

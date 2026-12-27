@@ -1,4 +1,4 @@
-// [Optik] Individual villager looks: face (eyes, brows, nose, mouth, cheeks, beards), hairstyles, hair greying,
+// [Visuals] Individual villager looks: face (eyes, brows, nose, mouth, cheeks, beards), hairstyles, hair greying,
 // skin variation, body proportions by age/sex, clothing by job, wealth (house tier) and season.
 // Everything is derived deterministically from the agent id (+ age bucket, season, tier), so a person always
 // looks the same. people.ts turns the parts into ONE skinned mesh per person (one draw call).
@@ -14,7 +14,7 @@ import type { AgentInfo, Job, Season } from "../../shared/protocol.ts";
 import { rng, strSeed } from "./models/kit.ts";
 
 // ---------------------------------------------------------------- geometry helpers (also used by people.ts)
-/** [Bewohner] part: geometry, colour, placement, material class (0 skin, 1 cloth, 2 hair, 3 glossy: eyes/metal) */
+/** [Residents] part: geometry, colour, placement, material class (0 skin, 1 cloth, 2 hair, 3 glossy: eyes/metal) */
 export type Part = [THREE.BufferGeometry, THREE.ColorRepresentation, THREE.Matrix4?, number?];
 export const SKIN = 0, CLOTH = 1, HAIR = 2, GLOSS = 3;
 const tc = new THREE.Color();
@@ -45,10 +45,10 @@ export function merge(parts: Part[]): THREE.BufferGeometry {
   out.computeBoundingSphere();
   return out;
 }
-/** [Bewohner] level of detail while building a figure: the far version uses fewer segments and drops tiny details */
+/** [Residents] level of detail while building a figure: the far version uses fewer segments and drops tiny details */
 let LITE = false;
 const seg = (n: number, min: number) => (LITE ? Math.max(min, Math.round(n * 0.5)) : n);
-export const sph = (r: number, w = 12, h = 9) => new THREE.SphereGeometry(r, seg(Math.min(w, 10), 5), seg(Math.min(h, 7), 4)); // [Bewohner] small parts: ≤10×7
+export const sph = (r: number, w = 12, h = 9) => new THREE.SphereGeometry(r, seg(Math.min(w, 10), 5), seg(Math.min(h, 7), 4)); // [Residents] small parts: ≤10×7
 export const cap = (r: number, l: number, s = 10) => new THREE.CapsuleGeometry(r, l, LITE ? 2 : 3, seg(Math.min(s, 8), 5));
 export const cyl = (a: number, b: number, h: number, s = 10) => new THREE.CylinderGeometry(a, b, h, seg(s, 5));
 export const lathe = (pts: [number, number][], s = 12, phi0 = 0, phiLen = Math.PI * 2) =>
@@ -79,9 +79,9 @@ export const PEOPLE_ENV = {
 
 /** special figures keep their hand-made costume (no seasonal/wealth changes) */
 const SPECIAL = new Set<Job>(["juggler", "philosopher", "mathematician", "mystic", "pilgrim", "peddler", "priest"]);
-const WORKERS = new Set<Job>(["farmer", "woodcutter", "smith", "miner", "charcoaler", "baker", "miller", "hunter", "carpenter", "brickmaker", "limeburner", "glassmaker"]); // [Wirtschaft] + new trades
+const WORKERS = new Set<Job>(["farmer", "woodcutter", "smith", "miner", "charcoaler", "baker", "miller", "hunter", "carpenter", "brickmaker", "limeburner", "glassmaker"]); // [Economy] + new trades
 
-// [Bewohner] elbows (foreL/foreR) and knees (shinL/shinR) for richer gestures
+// [Residents] elbows (foreL/foreR) and knees (shinL/shinR) for richer gestures
 export type BoneName = "body" | "upper" | "head" | "armL" | "foreL" | "armR" | "foreR" | "legL" | "shinL" | "legR" | "shinR" | "eyes" | "mouth" | "browL" | "browR";
 export const BONES: BoneName[] = ["body", "upper", "head", "armL", "foreL", "armR", "foreR", "legL", "shinL", "legR", "shinR", "eyes", "mouth", "browL", "browR"];
 
@@ -93,7 +93,7 @@ export interface FigureSpec {
   /** body space: hip height (upper pivot); upper space: shoulder pivot, head pivot; body space: leg pivots */
   hip: number; shoulderY: number; shoulderX: number; neckY: number; legX: number;
   armLen: number;
-  /** [Bewohner] elbow / knee pivots below the shoulder / hip, forearm length (to the hand) */
+  /** [Residents] elbow / knee pivots below the shoulder / hip, forearm length (to the hand) */
   elbowY: number; kneeY: number; foreLen: number;
   /** feet-space height of the top of the head incl. hat (before scale) */
   top: number;
@@ -147,7 +147,7 @@ function buildFigure0(info: AgentInfo, season: Season): FigureSpec {
   const winter = season === "winter" && !special;
   const cold = (winter || (season === "autumn" && rs() < 0.35)) && !special;
   const warm = season === "summer" || (season === "spring" && rs() < 0.4);
-  const robe = job === "priest" || job === "philosopher" || job === "pilgrim"; // [Figuren] Philosoph cloak; [Engel/Dämon] pilgrim robe
+  const robe = job === "priest" || job === "philosopher" || job === "pilgrim"; // [Figures] Philosoph cloak; [Angel/Demon] pilgrim robe
 
   // ---- proportions
   let scale: number, headK: number, legK: number, torsoK: number, girth: number;
@@ -161,7 +161,7 @@ function buildFigure0(info: AgentInfo, season: Season): FigureSpec {
   } else {
     const teen = age < 18;
     scale = (f ? 0.96 : 1.02) + (r() - 0.5) * 0.09 - (teen ? 0.04 : 0) - (old ? 0.03 : 0);
-    headK = teen ? 1.3 : 1.24; // [Bewohner] stylised miniature: big heads read well from the tilted top-down camera
+    headK = teen ? 1.3 : 1.24; // [Residents] stylised miniature: big heads read well from the tilted top-down camera
     legK = 0.86 + (r() - 0.5) * 0.08;
     torsoK = 1 + (r() - 0.5) * 0.06;
     girth = 1 + (r() - 0.5) * 0.16 + (tier - 1) * 0.025 + (age > 40 ? 0.04 : 0) - (teen ? 0.06 : 0) + (f ? -0.02 : 0);
@@ -202,7 +202,7 @@ function buildFigure0(info: AgentInfo, season: Season): FigureSpec {
   if (robe) {
     torso.push([lathe([[0.0, 0.0], [0.095, 0.0], [0.085, 0.08], [0.066, 0.17], [0.062, 0.24], [0.05, 0.29], [0.022, 0.312], [0, 0.315]]), shirt]);
     if (job === "priest") torso.push([cyl(0.03, 0.03, 0.012, 10), 0xf3f0e6, M(0, 0.305, 0.004)]);
-    else torso.push([cyl(0.061, 0.07, 0.02, 12), 0x4a3020, M(0, 0.15, 0)]); // [Figuren] rope belt on the Philosoph's cloak
+    else torso.push([cyl(0.061, 0.07, 0.02, 12), 0x4a3020, M(0, 0.15, 0)]); // [Figures] rope belt on the Philosoph's cloak
   } else if (f || toddler) {
     dress = true;
     const skirt = f && !kid && !special && r() < 0.55 ? tierCol(pick(r, [L.pants, "#4a3a5a", "#5a3a2a", "#2f3a4a", "#5a2a2a", "#3a4a3a"]), r) : shirt;
@@ -211,7 +211,7 @@ function buildFigure0(info: AgentInfo, season: Season): FigureSpec {
     torso.push([lathe([[0.0, 0.05], [flare + 0.0025, 0.05], [flare * 0.925 + 0.0015, 0.095], [0.0, 0.095]]), darken(skirt, 0.82)]);
     torso.push([lathe([[0.0, 0.165], [0.06, 0.165], [0.058, 0.23], [0.05, 0.285], [0.022, 0.31], [0, 0.312]]), shirt]);
     if (tier >= 2 && !kid && r() < 0.6) torso.push([lathe([[flare + 0.003, 0.052], [flare * 0.97 + 0.002, 0.07]], 16), darken(skirt, 0.55)]); // hem band
-    // bodice (Mieder) over a white blouse: the most typical village dress
+    // bodice over a white blouse: the most typical village dress
     if (f && !special && job !== "healer" && r() < (kid ? 0.35 : 0.7)) {
       const bod = tierCol(pick(r, BODICE), r);
       torso.push([lathe([[0.0628, 0.16], [0.0618, 0.2], [0.0602, 0.24], [0.0545, 0.272], [0.0, 0.272]], 14), bod]);
@@ -252,7 +252,7 @@ function buildFigure0(info: AgentInfo, season: Season): FigureSpec {
         for (const y of [0.19, 0.215, 0.24, 0.265]) torso.push([sph(0.0045, 6, 4), gold, M(0.019, y, 0.0605 - (y - 0.19) * 0.06)]);
       } else if (WORKERS.has(job) || kid) {
         const sc = kid ? 0x6a4a2a : 0x4a3020;
-        for (const s of [-1, 1]) for (const z of [-1, 1]) torso.push([new THREE.BoxGeometry(0.011, 0.085, 0.005), sc, M(s * 0.028, 0.215, z * 0.06, z * 0.08, 0, s * 0.06)]); // [Bewohner] straps front + back
+        for (const s of [-1, 1]) for (const z of [-1, 1]) torso.push([new THREE.BoxGeometry(0.011, 0.085, 0.005), sc, M(s * 0.028, 0.215, z * 0.06, z * 0.08, 0, s * 0.06)]); // [Residents] straps front + back
       }
       // neckerchief
       if (!coat && !kid && r() < 0.35) torso.push([new THREE.TorusGeometry(0.027, 0.008, 5, 12), tierCol(pick(r, SCARF), r), M(0, 0.304, 0.004, Math.PI / 2 + 0.15)]);
@@ -262,13 +262,13 @@ function buildFigure0(info: AgentInfo, season: Season): FigureSpec {
   // job aprons (the classic trades stay recognizable)
   if (job === "smith") apron(0x5a3a24, 0.1, 0.27, 0.068, 0.064);
   if (job === "baker" || job === "innkeeper" || job === "miller") apron(0xf6f2ea, 0.1, 0.25, 0.068, 0.065);
-  if (job === "healer" || job === "weaver") apron(job === "healer" ? 0xdfe8d0 : 0xb89ac8, 0.1, 0.25, 0.068, 0.065); // [Leben]
-  if (job === "hunter") torso.push([lathe([[0.0645, 0.165], [0.0632, 0.2], [0.0615, 0.24], [0.0545, 0.283], [0.035, 0.302]], 14, 0.3, Math.PI * 2 - 0.6), 0x3a4a24]); // [Leben] loden vest
-  if (job === "watchman") torso.push([lathe([[0.08, 0.06], [0.072, 0.15], [0.066, 0.2], [0.064, 0.24], [0.056, 0.285], [0.03, 0.31]], 14, 0.28, Math.PI * 2 - 0.56), 0x1e2430]); // [Leben] night watch coat
-  // [Figuren] Gaukler: half-and-half tunic + bells on the belt; Rechenmeister: white collar; Sterndeuterin: starry shawl
+  if (job === "healer" || job === "weaver") apron(job === "healer" ? 0xdfe8d0 : 0xb89ac8, 0.1, 0.25, 0.068, 0.065); // [Life]
+  if (job === "hunter") torso.push([lathe([[0.0645, 0.165], [0.0632, 0.2], [0.0615, 0.24], [0.0545, 0.283], [0.035, 0.302]], 14, 0.3, Math.PI * 2 - 0.6), 0x3a4a24]); // [Life] loden vest
+  if (job === "watchman") torso.push([lathe([[0.08, 0.06], [0.072, 0.15], [0.066, 0.2], [0.064, 0.24], [0.056, 0.285], [0.03, 0.31]], 14, 0.28, Math.PI * 2 - 0.56), 0x1e2430]); // [Life] night watch coat
+  // [Figures] juggler: half-and-half tunic + bells on the belt; mathematician: white collar; mystic (star-reader): starry shawl
   if (job === "juggler") { apron(0xf0c020, 0.17, 0.3, 0.064, 0.056); for (const s of [-1, 0, 1]) torso.push([sph(0.011, 6, 5), 0xe8c040, M(s * 0.04, 0.15, 0.058)]); }
   if (job === "mathematician") torso.push([cyl(0.034, 0.03, 0.014, 10), 0xf3f0e6, M(0, 0.305, 0.004)]);
-  // [Engel/Dämon] pilgrim: scallop shell on the chest; peddler: long dark-red coat tails, gold buttons, crimson cravat
+  // [Angel/Demon] pilgrim: scallop shell on the chest; peddler: long dark-red coat tails, gold buttons, crimson cravat
   if (job === "pilgrim") { torso.push([sph(0.016, 8, 6), 0xf4ecd8, M(0, 0.25, 0.058, 0, 0, 0, 1, 1, 0.35)]); torso.push([cyl(0.072, 0.09, 0.05, 12), 0xd2c8b2, M(0, 0.03, 0)]); }
   if (job === "peddler") {
     torso.push([new THREE.CylinderGeometry(0.068, 0.088, 0.13, 14, 1, true), darken(shirt, 0.85), M(0, 0.1, 0)]);
@@ -281,7 +281,7 @@ function buildFigure0(info: AgentInfo, season: Season): FigureSpec {
     const pc = mix(shirt, pick(r, [0x8a7a5a, 0x6a5a4a, 0x9a8a6a]), 0.6);
     torso.push([new THREE.BoxGeometry(0.022, 0.02, 0.004), pc, M(-0.028, 0.215, 0.056, 0, -0.45, 0.2)]);
   }
-  // shoulder shawl (Schultertuch) – older women, cold days
+  // shoulder shawl – older women, cold days
   const shawl = f && !kid && !special && (old ? r() < 0.8 : r() < 0.25) || (cold && f && !kid && rs() < 0.6);
   if (shawl) {
     const sc = tierCol(cold ? pick(rs, WOOL) : pick(r, [0xe8dcc0, 0x7a2e2a, 0x2e4a5a, 0x5a6a3a, 0x6a5a7a, 0x2a2a2a]), r);
@@ -307,7 +307,7 @@ function buildFigure0(info: AgentInfo, season: Season): FigureSpec {
   // neck
   torso.push([cyl(0.022, 0.024, 0.03, 8), skin, M(0, 0.318, 0), SKIN]);
 
-  // ================================================================ head  [Bewohner] rounder, softer, big friendly eyes
+  // ================================================================ head  [Residents] rounder, softer, big friendly eyes
   const hr = HR;
   head.push([new THREE.SphereGeometry(hr, LITE ? 10 : 16, LITE ? 7 : 12), skin, M(0, hr, 0, 0, 0, 0, 1.02, 0.98, 1), SKIN]);
   head.push([sph(hr * 0.62, 10, 8), skin, M(0, hr * 0.62, hr * 0.22, 0, 0, 0, 1.05, 0.9, 1), SKIN]); // soft jaw / chubby cheeks
@@ -368,7 +368,7 @@ function buildFigure0(info: AgentInfo, season: Season): FigureSpec {
   // ---- hair
   const capHair = (k = 1.08, tilt = -0.25, theta = 0.55, col: THREE.ColorRepresentation = hair) => {
     head.push([new THREE.SphereGeometry(hr * k, LITE ? 10 : 16, LITE ? 6 : 9, 0, Math.PI * 2, 0, Math.PI * theta), col, M(0, hr + 0.004, -0.008, tilt)]);
-    // [Bewohner] fuller back of the head + a soft parting line on top (the top of the head is what the camera sees most)
+    // [Residents] fuller back of the head + a soft parting line on top (the top of the head is what the camera sees most)
     if (theta > 0.4) head.push([new THREE.SphereGeometry(hr * k * 0.98, LITE ? 8 : 14, LITE ? 5 : 8, Math.PI * 0.95, Math.PI * 1.1, Math.PI * 0.3, Math.PI * 0.45), col, M(0, hr + 0.002, -0.004)]);
   };
   const partLine = (x: number) => fine(head, [cap(0.0022, hr * 0.7, 4), hairD, M(x, hr * 2.07, -0.01, Math.PI / 2 + 0.25, 0, 0)]);
@@ -376,7 +376,7 @@ function buildFigure0(info: AgentInfo, season: Season): FigureSpec {
   const hatJob = !!L.hat;
   type Style = "short" | "fringe" | "tousled" | "curly" | "long" | "ponytail" | "bowl" | "receding" | "bald"
     | "bun" | "braid" | "twoBraids" | "crown" | "loose" | "bonnet" | "kerchief" | "tuft"
-    | "sidePart" | "spiky" | "bob" | "puffs" | "wavy" | "topknot"; // [Bewohner]
+    | "sidePart" | "spiky" | "bob" | "puffs" | "wavy" | "topknot"; // [Residents]
   let style: Style;
   const bald0 = job === "elder" && !f && r() < 0.4;
   if (toddler) style = r() < 0.5 && f ? "bonnet" : "tuft";
@@ -452,51 +452,51 @@ function buildFigure0(info: AgentInfo, season: Season): FigureSpec {
     } else if (job === "baker" || job === "miller") {
       head.push([cyl(0.075, 0.075, 0.03, 14), L.hat!, M(0, hr * 1.62, 0)]);
       head.push([sph(0.085, 12, 8), L.hat!, M(0, hr * 1.62 + 0.04, 0, 0, 0, 0, 1, 0.55, 1)]);
-    } else if (job === "hunter") { // [Leben] green hat with a feather
+    } else if (job === "hunter") { // [Life] green hat with a feather
       head.push([cyl(0.085, 0.085, 0.01, 14), L.hat!, M(0, H, 0)]);
       head.push([cyl(0.045, 0.06, 0.06, 10), L.hat!, M(0, H + 0.03, 0)]);
       head.push([cap(0.006, 0.07), 0xc84a2a, M(0.05, H + 0.06, -0.01, 0, 0, -0.7)]);
-    } else if (job === "healer") { // [Leben] headscarf
+    } else if (job === "healer") { // [Life] headscarf
       head.push([new THREE.SphereGeometry(hr * 1.12, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), L.hat!, M(0, hr + 0.005, -0.01, -0.2)]);
       head.push([cap(0.02, 0.05), L.hat!, M(0, hr - 0.03, -hr * 0.95, 0.4)]);
       top = 0.33 + hr * 2.1;
-    } else if (job === "watchman") { // [Leben] wide dark hat
+    } else if (job === "watchman") { // [Life] wide dark hat
       head.push([cyl(0.14, 0.14, 0.01, 18), L.hat!, M(0, hr * 1.55, 0)]);
       head.push([cyl(0.06, 0.07, 0.07, 14), L.hat!, M(0, hr * 1.55 + 0.035, 0)]);
-    } else if (job === "weaver") { // [Leben] soft cap
+    } else if (job === "weaver") { // [Life] soft cap
       head.push([sph(0.08, 12, 8), L.hat!, M(0, hr * 1.45, -0.01, 0, 0, 0, 1, 0.5, 1)]);
-    } else if (job === "juggler") { // [Figuren] two-pointed motley cap with bells
+    } else if (job === "juggler") { // [Figures] two-pointed motley cap with bells
       head.push([sph(0.078, 12, 8), L.hat!, M(0, hr * 1.4, 0, 0, 0, 0, 1, 0.55, 1)]);
       for (const s of [-1, 1]) {
         head.push([new THREE.ConeGeometry(0.03, 0.12, 8), s < 0 ? L.hat! : 0xc8402a, M(s * 0.06, hr * 1.75, 0, 0, 0, -s * 0.9)]);
         head.push([sph(0.012, 6, 5), 0xf0d040, M(s * 0.115, hr * 1.95, 0)]);
       }
-    } else if (job === "philosopher") { // [Figuren] wide grey traveller's hat, low crown
+    } else if (job === "philosopher") { // [Figures] wide grey traveller's hat, low crown
       head.push([cyl(0.15, 0.15, 0.008, 18), L.hat!, M(0, hr * 1.5, 0, 0.12)]);
       head.push([sph(0.068, 12, 8), L.hat!, M(0, hr * 1.55, 0, 0, 0, 0, 1, 0.6, 1)]);
-    } else if (job === "mathematician") { // [Figuren] flat black scholar's beret
+    } else if (job === "mathematician") { // [Figures] flat black scholar's beret
       head.push([cyl(0.092, 0.09, 0.025, 16), L.hat!, M(0.012, hr * 1.6, 0, 0, 0, 0.12)]);
       head.push([sph(0.01, 6, 5), 0x8a1a1a, M(0.012, hr * 1.6 + 0.017, 0)]);
-    } else if (job === "mystic") { // [Figuren] tall pointed star-gazer's hat with a golden moon
+    } else if (job === "mystic") { // [Figures] tall pointed star-gazer's hat with a golden moon
       head.push([cyl(0.12, 0.12, 0.008, 18), L.hat!, M(0, hr * 1.5, 0)]);
       head.push([new THREE.ConeGeometry(0.065, 0.2, 14), L.hat!, M(0, hr * 1.5 + 0.1, 0, -0.12)]);
       head.push([new THREE.TorusGeometry(0.016, 0.005, 5, 10, Math.PI * 1.3), 0xf0d050, M(0, hr * 1.5 + 0.06, 0.05)]);
       top += 0.12;
-    } else if (job === "miner") { // [Schmiede] Bergmannsgugel: hood with a long tip falling back
+    } else if (job === "miner") { // [Smithy] miner's hood: hood with a long tip falling back
       head.push([new THREE.SphereGeometry(hr * 1.14, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.58), L.hat!, M(0, hr, -0.005, -0.15)]);
       head.push([new THREE.ConeGeometry(0.04, 0.16, 8), L.hat!, M(0, hr * 1.7, -0.07, -1.1)]);
-    } else if (job === "carpenter") { // [Wirtschaft] Zimmermann: wide black hat (Zimmermannshut)
+    } else if (job === "carpenter") { // [Economy] carpenter: wide black hat
       head.push([cyl(0.135, 0.135, 0.008, 18), 0x1e1c1a, M(0, hr * 1.55, 0)]);
       head.push([cyl(0.062, 0.068, 0.085, 14), 0x1e1c1a, M(0, hr * 1.55 + 0.045, 0)]);
-    } else if (job === "brickmaker" || job === "limeburner") { // [Wirtschaft] dusty linen cap (red clay / white lime)
+    } else if (job === "brickmaker" || job === "limeburner") { // [Economy] dusty linen cap (red clay / white lime)
       head.push([sph(0.082, 12, 8), L.hat ?? (job === "brickmaker" ? "#7a3a2a" : "#e8e4d8"), M(0, hr * 1.45, -0.01, -0.1, 0, 0, 1, 0.5, 1.05)]);
-    } else if (job === "glassmaker") { // [Wirtschaft] leather apron cap with a brim against the heat
+    } else if (job === "glassmaker") { // [Economy] leather apron cap with a brim against the heat
       head.push([sph(0.08, 12, 8), 0x5a3a24, M(0, hr * 1.45, 0, 0, 0, 0, 1, 0.55, 1)]);
       head.push([cyl(0.1, 0.1, 0.008, 14), 0x5a3a24, M(0, hr * 1.4, 0.02, 0.15)]);
-    } else if (job === "charcoaler") { // [Schmiede] sooty round felt cap
+    } else if (job === "charcoaler") { // [Smithy] sooty round felt cap
       head.push([sph(0.085, 12, 8), L.hat!, M(0, hr * 1.45, 0, 0, 0, 0, 1, 0.55, 1)]);
       head.push([cyl(0.09, 0.09, 0.012, 14), L.hat!, M(0, hr * 1.38, 0)]);
-    } else if (job === "peddler") { // [Engel/Dämon] elegant dark hat with a crimson band
+    } else if (job === "peddler") { // [Angel/Demon] elegant dark hat with a crimson band
       head.push([cyl(0.1, 0.1, 0.008, 18), L.hat!, M(0, hr * 1.58, 0, 0.05)]);
       head.push([cyl(0.058, 0.064, 0.095, 16), L.hat!, M(0, hr * 1.58 + 0.05, 0)]);
       head.push([cyl(0.0655, 0.0655, 0.016, 16), 0x8a1a22, M(0, hr * 1.58 + 0.012, 0)]);
@@ -544,7 +544,7 @@ function buildFigure0(info: AgentInfo, season: Season): FigureSpec {
 
   if (head.length === nHead) head.push(...lumps); else for (const [g] of lumps) g.dispose();
 
-  // ================================================================ arms (shoulder pivot → elbow pivot at -ELB)  [Bewohner] split at the elbow
+  // ================================================================ arms (shoulder pivot → elbow pivot at -ELB)  [Residents] split at the elbow
   const handCol = winter && (kid || rs() < 0.5) ? pick(rs, WOOL) : skin;
   const ELB = 0.058, KNEE = 0.075;
   const arm = (): [Part[], Part[]] => {
@@ -578,7 +578,7 @@ function buildFigure0(info: AgentInfo, season: Season): FigureSpec {
     if (robe) { sh.push([sph(0.02, 6, 4), 0x1c1c22, M(0, -0.075, 0.02, 0, 0, 0, 1, 0.6, 1.6)]); return [th, sh]; }
     if (dress) { th.push([cap(0.022, 0.05, 8), f ? stock : pants, M(0, -0.04, 0)]); sh.push([cap(0.021, 0.04, 8), f ? stock : pants, M(0, -0.03, 0)]); }
     else if (breeches) {
-      const lp = kid ? 0x6a4a2a : pants; // kids: Lederhose
+      const lp = kid ? 0x6a4a2a : pants; // kids: leather breeches
       th.push([cap(0.0275, 0.04, 8), lp, M(0, -0.032, 0)]);
       sh.push([cap(0.0215, 0.042, 8), barefoot ? skin : stock, M(0, -0.03, 0), barefoot || stock === skin ? SKIN : CLOTH]);
     } else {
@@ -614,7 +614,7 @@ function buildFigure0(info: AgentInfo, season: Season): FigureSpec {
   P.armL = limb(P.armL, armK); P.armR = limb(P.armR, armK); P.foreL = limb(P.foreL, armK); P.foreR = limb(P.foreR, armK);
   P.legL = limb(P.legL, legK); P.legR = limb(P.legR, legK); P.shinL = limb(P.shinL, legK); P.shinR = limb(P.shinR, legK);
 
-  // [Bewohner] the two disguised figures: Raffael carries a faint warm inner light, Bartimäus a red glint in the eyes
+  // [Residents] the two disguised figures: Raffael carries a faint warm inner light, Bartimäus a red glint in the eyes
   if (job === "pilgrim") for (const b of ["upper", "head", "armL", "armR", "foreL", "foreR"] as BoneName[]) P[b] = P[b].map(([g, c, m, cls]) => [g, c, m, cls === HAIR || cls === GLOSS ? cls : 4] as Part);
   return {
     parts: P, robe, scale, headK,

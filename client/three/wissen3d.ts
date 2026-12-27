@@ -1,22 +1,22 @@
-// [Optik2] Knowledge made visible: laws of the Wissensbaum (server/wissensbaum.ts) that the village has discovered show up
+// [Visuals2] Knowledge made visible: laws of the knowledge tree (server/wissensbaum.ts) that the village has discovered show up
 // in the world. Driven by EntwView.tree (state "bekannt" or "vergessen" = discovered; tools and works stay once made).
-//   fruchtfolge     Rüben vor Korn        → every third field strip carries rows of turnips (rotation colours)
-//   dreifelder      Dreifelderwirtschaft  → another strip lies fallow under flowering clover
-//   schwerer_pflug  schwerer Wendepflug   → furrow ridges on the fields, heavy wheeled ploughs at the field edges
-//   rieselwiesen    Bewässerungsgräben    → water ditches along the field edges
-//   sense           die lange Sense       → tool racks with long scythes next to the farms
-//   fischreuse      Reusen                → wicker fish traps and a stake weir in the river
-//   raeuchern       kalter Rauch          → drying / smoking racks with fish by the river
-//   wildwechsel     an die Suhlen         → hunting high seats at the forest edge
-//   plenterschlag   nur die Alten schlagen→ neat log stacks at the forest edge
-//   kleeweide       Klee                  → clover blossoms on the meadows
-//   bienenkorb      Bienen am Klee        → straw bee skeps on benches at the meadows
-//   pottasche       klares Glas           → all window panes glint in the sun (glass shader)
-//   nordstein       Nordstein             → signposts where the roads leave the village
-//   saegemuehle     Wasserrad führt Säge  → stacks of sawn planks and logs at the mill
-//   tonroehren      Tonröhren             → stacks of clay pipes at the brickworks
-//   windrad         Wind mahlt            → a windmill with turning sails on a hill
-//   hemmrad         Hemmrad               → a clock post on the plaza
+//   fruchtfolge     turnips before grain  → every third field strip carries rows of turnips (rotation colours)
+//   dreifelder      three-field system    → another strip lies fallow under flowering clover
+//   schwerer_pflug  heavy mouldboard plough → furrow ridges on the fields, heavy wheeled ploughs at the field edges
+//   rieselwiesen    irrigation ditches    → water ditches along the field edges
+//   sense           the long scythe       → tool racks with long scythes next to the farms
+//   fischreuse      fish traps            → wicker fish traps and a stake weir in the river
+//   raeuchern       cold smoke            → drying / smoking racks with fish by the river
+//   wildwechsel     to the wallows        → hunting high seats at the forest edge
+//   plenterschlag   only the old trees fall → neat log stacks at the forest edge
+//   kleeweide       clover                → clover blossoms on the meadows
+//   bienenkorb      bees on the clover    → straw bee skeps on benches at the meadows
+//   pottasche       clear glass           → all window panes glint in the sun (glass shader)
+//   nordstein       north stone           → signposts where the roads leave the village
+//   saegemuehle     water wheel drives saw → stacks of sawn planks and logs at the mill
+//   tonroehren      clay pipes            → stacks of clay pipes at the brickworks
+//   windrad         wind grinds           → a windmill with turning sails on a hill
+//   hemmrad         escapement wheel      → a clock post on the plaza
 // Every effect is a few instanced / merged meshes, rebuilt only when its key changes (no per-frame allocations).
 import * as THREE from "three";
 import type { Building, EntwView, WorldMap } from "../../shared/protocol.ts";
@@ -217,7 +217,7 @@ export class WissenFx {
     const fm = new Mk().add(new THREE.CylinderGeometry(0.016, 0.016, 0.94, 4, 1).rotateZ(Math.PI / 2), 0x8a6a4c, [0, 0.0, 0], [0, 0, 0], [1, 0.6, 1]);
     const im = this.inst(fm.geo(), spots.slice(0, 8000), this.mat, 0.01);
     if (im) { im.castShadow = false; grp.add(im); }
-    // heavy wheeled plough (Räderpflug): beam, two wheels in front, iron share, handles
+    // heavy wheeled plough (wheeled plough): beam, two wheels in front, iron share, handles
     const p = new Mk();
     p.add(B(0.05, 0.05, 0.7), 0x6b4a2e, [0, 0.2, 0], [0.18, 0, 0]);
     for (const s of [-1, 1]) p.add(new THREE.TorusGeometry(0.09, 0.018, 5, 12), 0x5a3c26, [s * 0.13, 0.09, 0.3], [0, Math.PI / 2, 0]);
@@ -432,7 +432,7 @@ export class WissenFx {
     grp.position.set(px, gy, pz);
     grp.rotation.y = Math.atan2(cx - px, cy - pz); // sails face the village
     const m = new Mk();
-    m.add(C(0.36, 0.48, 1.3, 12), 0xe8e0cc, [0, 0.65, 0]);            // stone tower (Turmwindmühle)
+    m.add(C(0.36, 0.48, 1.3, 12), 0xe8e0cc, [0, 0.65, 0]);            // stone tower (tower windmill)
     m.add(C(0.5, 0.5, 0.08, 12), 0xa89c88, [0, 0.04, 0]);
     m.add(new THREE.ConeGeometry(0.44, 0.5, 12), 0x3e4a5c, [0, 1.55, 0]); // slate cap
     m.add(new THREE.SphereGeometry(0.04, 8, 6), 0xdcb44a, [0, 1.83, 0]);

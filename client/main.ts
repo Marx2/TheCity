@@ -9,6 +9,9 @@ import {
   select, setConnected, setSender, updateDetail, updatePanel, updateTopbar,
 } from "./ui.ts";
 import { T, clamp } from "./util.ts";
+import { applyStaticText } from "./i18n-dom.ts";
+
+applyStaticText(); // static HTML text in the language of the world, before anything renders
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 initRenderer(canvas);

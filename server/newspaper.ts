@@ -1,13 +1,13 @@
-// TheCity — Chronik & Dorfzeitung ([Wissen & Chronik] area).
+// TheCity — chronicle & village newspaper ([Knowledge & Chronicle] area).
 //  1. Novelty-weighted chronicle: Sim.story() asks `filter()` before an everyday story is written.
 //     Every kind of story (key prefix + a name/number-free text signature) carries a decaying
 //     "boredom" score; frequent kinds get rarer and rarer unless something is notable
 //     (a record count, the first time for this person, a new place, a sermon on a new topic,
-//     an unusual guest …). Routine kinds (Gottesdienst, Gasthaus, Rat beim Pfarrer …) appear
+//     an unusual guest …). Routine kinds (worship service, tavern, advice from the priest …) appear
 //     almost only when notable. Important entries (Sim.addChron: deaths, births, discoveries,
 //     events) never pass through here and are never suppressed. Unknown categories from other
 //     modules get the default treatment: first occurrences pass, repetitions fade.
-//  2. Dorfzeitung: once per village week the chronicler (teacher, else the most curious literate
+//  2. Village gazette: once per village week the chronicler (teacher, else the most curious literate
 //     adult) writes an issue with the language model – biased by their friendships and beliefs –
 //     with a template fallback. The last 20 issues are saved and sent to the client.
 import { looseJson } from "./ai/llm.ts";
@@ -16,8 +16,11 @@ import { DAYS_PER_YEAR, MINUTES_PER_DAY } from "../shared/protocol.ts";
 import type { Agent, Sim } from "./sim.ts";
 import { HYPS, convinced } from "./knowledge.ts";
 import { persona } from "./ai/persona.ts";
+import { T } from "./text/newspaper.ts";
+import { T as PT } from "./text/persona.ts";
+import { T as ST } from "./text/sim.ts";
 
-export const PAPER = "Der Dorfbote";
+export const PAPER = T.paper;
 const MAX_ISSUES = 20;
 /** boredom decays by this factor per village day (half-life ≈ 13.5 days) */
 const DECAY = 0.95;
@@ -73,7 +76,7 @@ export class Chronik {
   constructor(private sim: Sim) {}
 
   // ================================================================ 1. novelty filter
-  /** name- and number-free signature of a chronicle text ("X sucht in der Kirche Rat bei Pfarrer X.") */
+  /** name- and number-free signature of a chronicle text ("X seeks advice from Father X in the church.") */
   sig(text: string): string {
     const s = this.sim, d = s.dayAbs();
     if (!this.names || this.names.day !== d) {
@@ -101,10 +104,10 @@ export class Chronik {
     if (this.seen.size > 4000) { const it = this.seen.values(); for (let i = 0; i < 500; i++) this.seen.delete(it.next().value!); }
   }
 
-  /** place phrase mentioned in a text (building name or "auf dem Markt" …), for "a different place" */
+  /** place phrase mentioned in a text (building name or "on the market" …), for "a different place" */
   private placeIn(text: string): string | undefined {
     for (const b of this.sim.buildings) if (b.kind !== "house" && text.includes(b.name)) return b.name;
-    const m = text.match(/\b(auf dem (?:Dorfplatz|Markt|Feld|Hof|Friedhof)|am Brunnen|an der Mühle|in der Schmiede|vor der (?:Kirche|Bäckerei|Schule)|im Gasthaus|beim Holzfäller)\b/);
+    const m = text.match(T.placeRe);
     return m?.[1];
   }
 
@@ -143,14 +146,14 @@ export class Chronik {
     if (cat === "gottesdienst") {
       const sermon = this.sermon();
       if (sermon) {
-        out = out.replace(/\.$/, ` – ${sermon.who} ${sermon.text}.`);
+        out = out.replace(/\.$/, T.sermonTail(sermon.who, sermon.text));
         if (!this.lastSermons.includes(sermon.key)) { notable += 0.6; sermonKey = sermon.key; }
       }
     } else if (cat === "gasthaus") {
       const g = this.guest();
       if (g && !this.seen.has(`gast|${g.key}`)) { out = out.replace(/\.$/, `. ${g.text}`); notable += 0.6; marks.push(`gast|${g.key}`); }
     }
-    if (record && cat in ROUTINE) out += " So viele wie noch nie!";
+    if (record && cat in ROUTINE) out += T.recordTail;
     // one random roll per kind and day: repeated attempts on the same day don't add up
     const day = s.dayAbs();
     let roll = this.rolls.get(cat);
@@ -171,28 +174,21 @@ export class Chronik {
   private sermon(): { key: string; text: string; who: string } | undefined {
     const s = this.sim, pr = s.priests[0];
     if (!pr) return undefined;
-    const who = pr.info.sex === "f" ? "sie" : "er";
+    const who = T.he(pr.info.sex);
     const k = s.know.sermonHint();
     if (k) return { ...k, who };
     const d = s.dayAbs();
     const recentDeath = s.chronicle.some((e) => e.kind === "death" && d - dayAbsOf(e) <= 7);
-    if (s.plagueUntil > s.T) return { key: "seuche", text: "ruft zu Buße und Zusammenhalt in der Seuche auf", who };
-    if (recentDeath) return { key: "trost", text: "spricht über Tod und Trost", who };
-    if (s.festivalUntil > s.T - 3 * MINUTES_PER_DAY) return { key: "dank", text: "predigt über Dankbarkeit", who };
-    if (s.food < s.living().length * 4) return { key: "teilen", text: "mahnt, in der Not zu teilen", who };
+    if (s.plagueUntil > s.T) return { key: "seuche", text: T.sermon.plague, who };
+    if (recentDeath) return { key: "trost", text: T.sermon.consolation, who };
+    if (s.festivalUntil > s.T - 3 * MINUTES_PER_DAY) return { key: "dank", text: T.sermon.thanks, who };
+    if (s.food < s.living().length * 4) return { key: "teilen", text: T.sermon.sharing, who };
     const season = s.season();
-    if (season === "autumn") return { key: "ernte", text: "dankt für die Ernte", who };
+    if (season === "autumn") return { key: "ernte", text: T.sermon.harvest, who };
     // otherwise: the priest's strongest conviction
     const bel = (["Glaube", "Teilen", "Fremde", "Obrigkeit", "Neues"] as const).map((b) => [b, pr.beliefs[b] ?? 0] as const)
       .sort((x, y) => Math.abs(y[1]) - Math.abs(x[1]))[0]!;
-    const T: Record<string, [string, string]> = {
-      Glaube: ["mahnt die Zweifler zur Umkehr", "predigt über Gottesfurcht"],
-      Teilen: ["predigt, dass jeder für sich selbst sorgen soll", "predigt über Nächstenliebe"],
-      Fremde: ["warnt vor Fremden", "predigt über Gastfreundschaft"],
-      Obrigkeit: ["predigt über Gewissen vor Gehorsam", "predigt über Gehorsam und Ordnung"],
-      Neues: ["warnt vor neumodischen Dingen", "lobt Fleiß und Neugier"],
-    };
-    const [neg, pos] = T[bel[0]]!;
+    const [neg, pos] = T.sermon.belief[bel[0]]!;
     return { key: `${bel[0]}${bel[1] >= 0 ? "+" : "-"}`, text: bel[1] >= 0 ? pos : neg, who };
   }
 
@@ -203,18 +199,18 @@ export class Chronik {
     if (!tav) return undefined;
     const inside = s.living().filter((a) => a.inside === tav.id);
     const pr = inside.find((a) => a.info.job === "priest");
-    if (pr) return { key: pr.info.id, text: `Sogar Pfarrer ${pr.info.name} sitzt mit am Tisch.` };
+    if (pr) return { key: pr.info.id, text: T.guestPriest(pr.info.name) };
     const d = s.dayAbs();
     const nu = inside.find((a) => s.T - (this.newcomers.get(a.info.id) ?? -1e9) < 30 * MINUTES_PER_DAY);
-    if (nu) return { key: nu.info.id, text: `Mittendrin: ${nu.info.name}, ${nu.info.sex === "f" ? "die" : "der"} Neue im Dorf.` };
+    if (nu) return { key: nu.info.id, text: T.guestNewcomer(nu.info.name, nu.info.sex) };
     const sk = inside.find((a) => s.know.haltung(a) === "skeptiker"), hu = inside.find((a) => s.know.haltung(a) === "hueter");
-    if (sk && hu) return { key: `debatte:${Math.floor(d / 30)}`, text: `Am Stammtisch streiten ${sk.info.name} und ${hu.info.name} darüber, was Wissen ist und was Aberglaube.` };
+    if (sk && hu) return { key: `debatte:${Math.floor(d / 30)}`, text: T.guestDebate(sk.info.name, hu.info.name) };
     const old = inside.find((a) => a.info.job === "elder" && s.age(a) > 60);
-    if (old) return { key: old.info.id, text: `Auch ${old.info.name} hat sich trotz ${old.info.sex === "f" ? "ihres" : "seines"} Alters hergewagt.` };
+    if (old) return { key: old.info.id, text: T.guestElder(old.info.name, old.info.sex) };
     return undefined;
   }
 
-  // ================================================================ 2. Dorfzeitung
+  // ================================================================ 2. Village gazette
   literate(a: Agent): boolean {
     const s = this.sim, age = s.age(a), j = a.info.job;
     if (age < 8) return false;
@@ -232,7 +228,7 @@ export class Chronik {
     if (next && next.info.id !== this.chronistId) {
       const was = this.chronistId !== undefined;
       this.chronistId = next.info.id;
-      s.addChron("misc", `${next.info.name} ${was ? "übernimmt" : "gründet"} die Dorfzeitung „${PAPER}“ und schreibt sie von nun an jede Woche.`, [next.info.id], 0);
+      s.addChron("misc", T.chronistStart(next.info.name, was, PAPER), [next.info.id], 0);
     }
     return next;
   }
@@ -255,7 +251,7 @@ export class Chronik {
     const living = s.living();
     const week = s.chronicle.filter((e) => {
       const x = dayAbsOf(e);
-      if (x < d - 7 || x >= d || e.text.startsWith("Niemand weiß")) return false;
+      if (x < d - 7 || x >= d || e.text.startsWith(ST.nobodyKnows)) return false;
       if (["death", "birth", "arrival", "festival"].includes(e.kind) || !e.agentIds.length) return true;
       return au.knows.includes(e.id) || living.filter((a) => a.knows.includes(e.id)).length >= 2;
     });
@@ -274,11 +270,11 @@ export class Chronik {
         text: String(x.text ?? "").replace(/\s+/g, " ").trim().slice(0, 700),
         kind: String(x.art ?? "").startsWith("mein") ? "meinung" as const : "bericht" as const,
       })).filter((x: { head: string; text: string }) => x.head && x.text.length > 20).slice(0, 5);
-      if (arts.length < 2) throw new Error("zu wenige Artikel");
+      if (arts.length < 2) throw new Error("too few articles");
       const base = fallback();
       this.publish({ ...base, title: String(j.titel ?? base.title).trim().slice(0, 100) || base.title, articles: arts, ai: true });
     }).catch((e) => {
-      console.error(`[zeitung] LLM fehlgeschlagen, Vorlage: ${String(e).slice(0, 120)}`);
+      console.error(`[newspaper] LLM failed, using the template: ${String(e).slice(0, 120)}`);
       this.publish(fallback());
     }).finally(() => { this.pending = false; });
   }
@@ -304,36 +300,30 @@ export class Chronik {
     const st = s.know.haltung(au);
     const lines = this.pick(week, 22).map((e) => {
       const b = this.bias(au, e.agentIds);
-      return `- [${e.kind}] ${e.text}${b === "freund" ? " (betrifft Freunde des Verfassers)" : b === "gegner" ? " (betrifft Leute, die der Verfasser nicht mag)" : b === "selbst" ? " (betrifft den Verfasser selbst)" : ""}`;
+      return `- [${e.kind}] ${e.text}${b === "freund" ? T.biasFriend : b === "gegner" ? T.biasFoe : b === "selbst" ? T.biasSelf : ""}`;
     }).join("\n");
     const friends = Object.entries(au.rel).filter(([id, v]) => v > 0.4 && s.agents.get(id)?.alive).sort((x, y) => y[1] - x[1]).slice(0, 4).map(([id]) => s.agents.get(id)!.info.name);
     const foes = Object.entries(au.rel).filter(([id, v]) => v < -0.15 && s.agents.get(id)?.alive).sort((x, y) => x[1] - y[1]).slice(0, 3).map(([id]) => s.agents.get(id)!.info.name);
     const db = this.debate(), ks = s.know.stats();
-    const system = "Du schreibst die wöchentliche Dorfzeitung eines kleinen vorindustriellen deutschen Dorfes, aus der Sicht eines bestimmten Dorfbewohners, der sie verfasst. " +
-      "Der Verfasser ist nicht neutral: Er stellt Freunde freundlich dar, spielt Fehler von Freunden herunter, ist spitz oder knapp bei Leuten, die er nicht mag, und schreibt seine Meinung zu den Streitfragen des Dorfes klar hinein (passend zu Temperament und Überzeugungen). " +
-      "Reines Hochdeutsch im Ton einer alten Dorfzeitung, lebendig und konkret, mit Namen aus den Meldungen; keine Emojis. " +
-      "Streng an die Meldungen halten: keine Ereignisse, Versuche, Personen oder Verwandtschaften erfinden; Ergebnisse von Versuchen genau so übernehmen, wie sie in der Meldung stehen. " +
-      "Berichte in der dritten Person; der Verfasser war nur dort selbst beteiligt, wo sein Name in der Meldung steht. Die Färbung entsteht durch Auswahl, Wortwahl und Kommentar, nicht durch falsche Tatsachen. " +
-      "Antworte ausschließlich mit JSON: {\"titel\":\"packende Schlagzeile zur wichtigsten Meldung (nicht der Zeitungsname)\",\"artikel\":[{\"ueberschrift\":\"…\",\"text\":\"2–4 Sätze\",\"art\":\"bericht\"|\"meinung\"}]}";
-    const rej = Object.entries(au.ideas).filter(([, i]) => i.conf <= -0.25).map(([k]) => HYPS.find((h) => h.id === k)?.short).filter(Boolean);
-    const user = `Verfasser:\n${persona(s, au, [], true).split("\n").filter((l) => !l.startsWith("Zuletzt erlebt")).join("\n")}\n` +
-      (rej.length ? `Der Verfasser hält für Aberglauben: ${rej.join("; ")}.\n` : "") +
-      (st === "skeptiker" ? "Der Verfasser ist ein Skeptiker: Er glaubt nur, was man vor Zeugen prüfen kann, und verspottet Aberglauben.\n"
-        : st === "hueter" ? "Der Verfasser hält am überlieferten Wissen der Alten fest und misstraut den neumodischen Versuchen der Gelehrten.\n" : "") +
-      (friends.length ? `Freunde des Verfassers: ${friends.join(", ")}.\n` : "") + (foes.length ? `Leute, die der Verfasser nicht mag: ${foes.join(", ")}.\n` : "") +
-      `\nZeitung: „${PAPER}“, Ausgabe Nr. ${this.nr + 1}, Jahr ${t.year}, Woche bis Tag ${t.day}.\n` +
-      `Streitfrage im Dorf – was ist wahr, was Aberglaube? Der verbreitetste umstrittene Glaube: ${db.supPct}% sind überzeugt, dass ${db.sup.clause}. ` +
-      `Im Dorf gibt es ${ks.skeptiker} Skeptiker und ${ks.hueter} Hüter des alten Wissens.\n` +
-      `\nMeldungen dieser Woche aus der Dorfchronik:\n${lines}\n` +
-      `\nSchreibe 3 bis 5 kurze Artikel: die wichtigsten Ereignisse der Woche als Berichte (gefärbt durch die Sicht des Verfassers) und genau einen Meinungsartikel zum heißesten Thema der Woche. Wiederholungen zusammenfassen.`;
+    const system = T.promptSystem;
+    const rej = Object.entries(au.ideas).filter(([, i]) => i.conf <= -0.25).map(([k]) => HYPS.find((h) => h.id === k)?.short).filter(Boolean) as string[];
+    const recent = PT.recent.replace(/[:\s]+$/, "");
+    const user = T.promptAuthor(persona(s, au, [], true).split("\n").filter((l) => !l.startsWith(recent)).join("\n")) +
+      (rej.length ? T.promptRejected(rej) : "") +
+      (st === "skeptiker" ? T.promptSkeptic : st === "hueter" ? T.promptKeeper : "") +
+      (friends.length ? T.promptFriends(friends) : "") + (foes.length ? T.promptFoes(foes) : "") +
+      T.promptIssue(PAPER, this.nr + 1, t.year, t.day) +
+      T.promptDebate(db.supPct, db.sup.clause, ks.skeptiker, ks.hueter) +
+      T.promptReports(lines) +
+      T.promptTask;
     return { system, user };
   }
 
   /** the week's most newsworthy entries, one per signature, in chronological order */
   private pick(week: ChronicleEntry[], n: number) {
-    const W: Record<ChronicleEntry["kind"], number> = { death: 6, birth: 5, arrival: 5, discovery: 4, festival: 3, event: 3, conflict: 3, misc: 1, wesen: 4 /* [Wesen] */ };
+    const W: Record<ChronicleEntry["kind"], number> = { death: 6, birth: 5, arrival: 5, discovery: 4, festival: 3, event: 3, conflict: 3, misc: 1, wesen: 4 /* [Being] */ };
     const seen = new Set<string>();
-    const scored = week.map((e, i) => ({ e, i, w: W[e.kind] + (/Zeugen/.test(e.text) ? 3 : 0) + 0.01 * i }))
+    const scored = week.map((e, i) => ({ e, i, w: W[e.kind] + (T.witnessRe.test(e.text) ? 3 : 0) + 0.01 * i }))
       .sort((x, y) => y.w - x.w).filter((x) => { const k = this.sig(x.e.text); if (seen.has(k)) return false; seen.add(k); return true; });
     return scored.slice(0, n).sort((x, y) => x.i - y.i).map((x) => x.e);
   }
@@ -345,64 +335,60 @@ export class Chronik {
       const W: Record<string, number> = { death: 6, birth: 5, arrival: 5, discovery: 4, festival: 3, event: 3, conflict: 3, misc: 1 };
       return (W[y.kind] ?? 0) - (W[x.kind] ?? 0);
     }).slice(0, 3);
-    const first = (id?: string) => (id ? s.agents.get(id)?.info.name ?? "jemand" : "jemand");
+    const first = (id?: string) => (id ? s.agents.get(id)?.info.name ?? T.someone : T.someone);
     const HEAD: Record<ChronicleEntry["kind"], (e: ChronicleEntry) => string> = {
-      death: (e) => `Trauer um ${first(e.agentIds[0])}`,
-      birth: () => "Nachwuchs im Dorf",
-      arrival: () => "Ein neues Gesicht",
-      discovery: (e) => (/Zeugen/.test(e.text) ? "Der große Versuch" : "Neues Wissen"),
-      festival: () => "Feststimmung",
-      event: () => "Aus dem Dorfleben",
-      conflict: () => "Zank und Streit",
-      misc: () => "Kurz notiert",
-      wesen: () => "Seltsames vom Waldrand", // [Wesen]
+      death: (e) => T.head.death(first(e.agentIds[0])),
+      birth: () => T.head.birth,
+      arrival: () => T.head.arrival,
+      discovery: (e) => (T.witnessRe.test(e.text) ? T.head.discoveryWitness : T.head.discovery),
+      festival: () => T.head.festival,
+      event: () => T.head.event,
+      conflict: () => T.head.conflict,
+      misc: () => T.head.misc,
+      wesen: () => T.head.wesen, // [Being]
     };
     const articles: ZeitungIssue["articles"] = top.map((e) => {
       const b = this.bias(au, e.agentIds), who = s.agents.get(e.agentIds.find((id) => id !== au.info.id) ?? "");
       let text = e.text;
-      if (b === "freund" && who) text += e.kind === "conflict" ? ` Der Verfasser kennt ${who.info.name.split(" ")[0]} gut und ist sicher: So schlimm wird es nicht gewesen sein.`
-        : ` Wer ${who.info.name.split(" ")[0]} kennt, weiß: Auf ${who.info.sex === "f" ? "sie" : "ihn"} ist Verlass.`;
-      else if (b === "gegner") text = `Wie man hört: ${text} Man sollte darum nicht zu viel Aufhebens machen.`;
-      else if (b === "selbst") text += " Der Verfasser war selbst dabei und kann es bezeugen.";
-      return { head: s.entw?.headline(e.text) ?? s.geld?.headline(e.text) /* [Geld] */ ?? s.gilden?.headline(e.text) ?? HEAD[e.kind](e) /* [Entwicklung] */, text, kind: "bericht" as const }; // [Gilden] guild headlines
+      if (b === "freund" && who) text += e.kind === "conflict" ? T.friendConflict(who.info.name.split(" ")[0]!)
+        : T.friendOther(who.info.name.split(" ")[0]!, who.info.sex);
+      else if (b === "gegner") text = T.foeText(text);
+      else if (b === "selbst") text += T.selfTail;
+      return { head: s.entw?.headline(e.text) ?? s.geld?.headline(e.text) /* [Money] */ ?? s.gilden?.headline(e.text) ?? HEAD[e.kind](e) /* [Development] */, text, kind: "bericht" as const }; // [Guilds] guild headlines
     });
     // opinion piece from the chronicler's own stance
     const db = this.debate(), st = s.know.haltung(au);
-    const op = st === "skeptiker"
-      ? { head: "Meinung: Prüfen statt glauben", text: `Noch immer glauben ${db.supPct} von hundert im Dorf, dass ${db.sup.clause}. Kein ehrlicher Versuch hat das je gezeigt. Wer etwas wissen will, soll es vor Zeugen prüfen – und nicht dem Gerede am Brunnen trauen.` }
-      : st === "hueter"
-        ? { head: "Meinung: Ehret das Wissen der Alten", text: `Manche meinen, mit ihren Versuchen alles besser zu wissen. Doch was die Alten über Generationen gesehen haben, wirft man nicht wegen eines Nachmittags auf dem Dorfplatz fort. Dass ${db.sup.clause}, wussten schon unsere Großeltern.` }
-        : r.chance(0.5)
-          ? { head: "Meinung: Mehr Wissen fürs Dorf", text: `Erst ${db.lawPct} von hundert wissen, dass ${db.law.clause}. Das sollte jedes Kind lernen. Die Schule und die Gelehrten sind gefragt.` }
-          : { head: "Meinung: Wem soll man glauben?", text: `Die einen schwören darauf, dass ${db.sup.clause}, die anderen lachen darüber. Der Verfasser meint: Streit am Brunnen hilft niemandem – ein Versuch vor Zeugen schon eher.` };
+    const op = st === "skeptiker" ? T.opSkeptic(db)
+      : st === "hueter" ? T.opKeeper(db)
+        : r.chance(0.5) ? T.opMore(db) : T.opWho(db);
     articles.push({ ...op, kind: "meinung" });
     const lead = top[0];
-    const exp = lead?.kind === "discovery" && /Zeugen/.test(lead.text);
-    const title = !lead ? "Eine ruhige Woche"
-      : exp ? (/kein Unterschied|nichts dran|Aberglaube/i.test(lead.text) ? "Versuch entlarvt alten Aberglauben" : "Versuch vor Zeugen bestätigt neues Wissen")
-      : lead.kind === "death" ? `${HEAD.death(lead)} – das Dorf nimmt Abschied`
-      : lead.kind === "birth" ? "Freude im Dorf: ein Kind ist geboren"
-      : lead.kind === "arrival" ? "Neue Gesichter im Dorf"
-      : `${HEAD[lead.kind](lead)}: ${lead.text.split(/[.:!]/)[0]!.slice(0, 60)}`;
+    const exp = lead?.kind === "discovery" && T.witnessRe.test(lead.text);
+    const title = !lead ? T.titleQuiet
+      : exp ? (T.debunkRe.test(lead.text) ? T.titleDebunk : T.titleConfirm)
+      : lead.kind === "death" ? T.titleDeath(HEAD.death(lead))
+      : lead.kind === "birth" ? T.titleBirth
+      : lead.kind === "arrival" ? T.titleArrival
+      : T.titleOther(HEAD[lead.kind](lead), lead.text.split(/[.:!]/)[0]!.slice(0, 60));
     return { nr: this.nr + 1, year: t.year, day: t.day, paper: PAPER, title, author: au.info.name, authorId: au.info.id, articles, ai: false };
   }
 
   private publish(issue: ZeitungIssue) {
     const s = this.sim;
     issue.nr = ++this.nr;
-    try { s.figures?.leserbrief(issue); } catch (e) { console.error("[zeitung] Leserbrief", e); } // [Figuren] letters to the editor by the special figures
+    try { s.figures?.leserbrief(issue); } catch (e) { console.error("[newspaper] letter to the editor", e); } // [Figures] letters to the editor by the special figures
     this.issues.push(issue);
     if (this.issues.length > MAX_ISSUES) this.issues.shift();
     s.outbox.push({ type: "zeitung", issue } as ServerMsg);
     const au = issue.authorId ? s.agents.get(issue.authorId) : undefined;
-    s.story(`zeitung:${issue.nr}`, 6, "misc", `Die neue Ausgabe des ${PAPER.replace("Der ", "")}n ist erschienen: „${issue.title}“${au ? ` – von ${au.info.name}` : ""}.`, au ? [au.info.id] : [], 0);
+    s.story(`zeitung:${issue.nr}`, 6, "misc", T.issueOut(PAPER, issue.title, au?.info.name), au ? [au.info.id] : [], 0);
     // literate villagers read it; what they read colours their gossip (persona memories feed the dialogues)
     const readers = s.living().filter((a) => a !== au && s.age(a) >= 12 && this.literate(a));
     s.rng.shuffle(readers);
     for (const a of readers.slice(0, Math.ceil(readers.length * 0.5))) {
       const art = s.rng.pick(issue.articles);
       const rel = au ? a.rel[au.info.id] ?? 0 : 0;
-      s.remember(a, `Im ${PAPER.replace("Der ", "")}n gelesen: „${art.head}“${au ? ` (${rel < -0.15 ? `typisch ${au.info.name.split(" ")[0]}, wie immer einseitig` : `von ${au.info.name.split(" ")[0]}`})` : ""}.`);
+      s.remember(a, T.issueRead(PAPER, art.head, au?.info.name.split(" ")[0], rel < -0.15));
     }
   }
 

@@ -1,4 +1,4 @@
-// [Welt] Animated water for rivers and lakes:
+// [World] Animated water for rivers and lakes:
 // flow-mapped ripples that follow the river downstream, depth colouring (clear shallows over the riverbed,
 // deep teal in the middle), fake sky reflection with drifting clouds (no extra render pass), sun glints and
 // sparkles, soft animated shoreline foam, cloud shadows, moonlight at night, ice in deep winter.

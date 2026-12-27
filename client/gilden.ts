@@ -1,14 +1,10 @@
-// [Gilden] client side of server/gilden.ts: god-mode buttons, the "Gilden" tab of the Übersicht, the guild
-// section in the building panel (meeting places, the Kollegium's tower) and the memberships in the agent panel.
-// Observer view: secret guilds are shown, but always marked "geheim" (the village does not know about them).
+// [Guilds] client side of server/gilden.ts: god-mode buttons, the "Guilds" tab of the overview, the guild
+// section in the building panel (meeting places, the College's tower) and the memberships in the agent panel.
+// Observer view: secret guilds are shown, but always marked "secret" (the village does not know about them).
 import type { AgentDetail, Building, GildeView, GildenView, GodEvent } from "../shared/protocol.ts";
+import { T } from "./text/gilden.ts";
 
-export const GOD_GILDEN: { ev: GodEvent; label: string; tip: string }[] = [
-  { ev: "gilde_gruenden", label: "Gilde gründen", tip: "Die nächste noch fehlende Gilde wird sofort gegründet (Handwerk, Händler, Nachtwache, Kollegium, Diebe, Assassinen)" },
-  { ev: "gilde_diebe", label: "Diebe auffliegen lassen", tip: "Die Diebesgilde fliegt auf: Namen, Dorfgericht, Verbannungsantrag" },
-  { ev: "gilde_auftrag", label: "Auftrag an den Witwenmacher", tip: "Ein Auftrag aus der tiefsten Fehde – die Grenzen gelten trotzdem: höchstens ein Mord pro Jahr, nie unter 60 Einwohnern, nie gegen Kinder" },
-  { ev: "gilde_durchbruch", label: "Kollegium: Durchbruch", tip: "Das Kollegium im Nebel findet eine Zauberregel oder beweist ein Naturgesetz (oder der Turm wird fertig)" },
-];
+export const GOD_GILDEN: { ev: GodEvent; label: string; tip: string }[] = (["gilde_gruenden", "gilde_diebe", "gilde_auftrag", "gilde_durchbruch"] as const).map((ev) => ({ ev, ...T.god[ev] }));
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const COL: Record<GildeView["kind"], string> = { handwerk: "#d0a060", haendler: "#e0c070", diebe: "#9a8aa8", nachtwache: "#7aa0d0", witwen: "#b05050", kollegium: "#90b8e0" };
@@ -57,22 +53,22 @@ function style() {
   document.head.appendChild(st);
 }
 
-const rufWord = (v: number) => (v > 0.4 ? "angesehen" : v > 0.1 ? "geachtet" : v < -0.4 ? "verrufen" : v < -0.1 ? "zweifelhaft" : "unauffällig");
+const rufWord = (v: number) => T.rufWords[v > 0.4 ? 0 : v > 0.1 ? 1 : v < -0.4 ? 2 : v < -0.1 ? 3 : 4]!;
 function tags(g: GildeView) {
-  return (g.secret ? ` <span class="gtag geheim" title="Das Dorf weiß nichts davon – nur der Beobachter sieht es">geheim</span>` : "") +
-    (g.exposed ? ` <span class="gtag auf" title="Die geheime Gilde ist aufgeflogen">aufgeflogen</span>` : "");
+  return (g.secret ? ` <span class="gtag geheim" title="${T.secretTitle}">${T.secretTag}</span>` : "") +
+    (g.exposed ? ` <span class="gtag auf" title="${T.exposedTitle}">${T.exposedTag}</span>` : "");
 }
 function card(g: GildeView) {
   return `<div class="gcard${g.secret ? " secret" : ""}${g.dissolved ? " gone" : ""}">` +
     `<div class="gh"><span class="gs" style="color:${COL[g.kind]}">${SYM[g.kind]}</span>${esc(g.name)}${tags(g)}</div>` +
     `<div class="gg">` +
     `<span class="k">${esc(g.title)}</span><span>${g.masterId ? `<a data-agent="${g.masterId}">${esc(g.master ?? "")}</a>` : "–"}</span>` +
-    `<span class="k">Mitglieder</span><span>${g.members}${g.memberNames.length ? `: ${g.memberNames.filter((m) => m.id !== g.masterId).slice(0, 8).map((m) => `<a data-agent="${m.id}">${esc(m.name.split(" ")[0]!)}</a>`).join(", ")}${g.members > 9 ? " …" : ""}` : ""}</span>` +
-    `<span class="k">Kasse</span><span>${g.kasse} Taler</span>` +
-    `<span class="k">Ruf</span><span>${g.secret ? "– (unbekannt)" : `${rufWord(g.ruf)} (${g.ruf.toFixed(2)})`}</span>` +
-    `<span class="k">Treffpunkt</span><span>${esc(g.place)}</span>` +
-    `<span class="k">Gegründet</span><span>${esc(g.founded)}${g.dissolved ? ` · ${esc(g.dissolved)}` : ""}</span>` +
-    (g.note ? `<span class="k">Lage</span><span>${esc(g.note)}</span>` : "") +
+    `<span class="k">${T.members}</span><span>${g.members}${g.memberNames.length ? `: ${g.memberNames.filter((m) => m.id !== g.masterId).slice(0, 8).map((m) => `<a data-agent="${m.id}">${esc(m.name.split(" ")[0]!)}</a>`).join(", ")}${g.members > 9 ? " …" : ""}` : ""}</span>` +
+    `<span class="k">${T.treasury}</span><span>${T.coins(g.kasse)}</span>` +
+    `<span class="k">${T.repute}</span><span>${g.secret ? T.unknown : `${rufWord(g.ruf)} (${g.ruf.toFixed(2)})`}</span>` +
+    `<span class="k">${T.meetingPlace}</span><span>${esc(g.place)}</span>` +
+    `<span class="k">${T.founded}</span><span>${esc(g.founded)}${g.dissolved ? ` · ${esc(g.dissolved)}` : ""}</span>` +
+    (g.note ? `<span class="k">${T.situation}</span><span>${esc(g.note)}</span>` : "") +
     `</div>` +
     (g.events.length ? `<ul>${g.events.slice(0, 4).map((e) => `<li><span class="dim">${esc(e.when)}</span>${esc(e.text)}</li>`).join("")}</ul>` : "") +
     `</div>`;
@@ -80,14 +76,14 @@ function card(g: GildeView) {
 function kollegHtml(v: GildenView) {
   const k = v.kollegium;
   if (!k) return "";
-  return `<div class="gkoll"><b>Kollegium im Nebel</b>${k.banned ? ` <span class="gtag auf">Zauberverbot</span>` : ""}` +
-    (k.bau ? `<h5>Turmbau (${Math.round(k.bau.progress * 100)} %)</h5><div class="gbar"><span style="width:${Math.round(k.bau.progress * 100)}%"></span></div><div class="dim">${k.bau.mat.map((m) => `${esc(m.good)} ${m.got}/${m.need}`).join(" · ")}${k.bau.wait ? ` – ${esc(k.bau.wait)}` : ""}</div>` : "") +
-    `<h5>Im Buch (${k.book.length})</h5><div>${k.book.length ? k.book.map(esc).join(" · ") : `<span class="dim">noch leer</span>`}</div>` +
-    `<h5>Widerlegt (${k.debunked.length})</h5><div>${k.debunked.length ? k.debunked.map(esc).join(" · ") : `<span class="dim">noch nichts</span>`}</div>` +
-    `<h5>Zauber</h5><div>${k.spells.map((s) => s.known ? `<b>${esc(s.name)}</b>: wirkt ${esc(s.rule ?? "?")}` : `${esc(s.name)} <span class="dim">(Regel unbekannt, ${s.tries} Versuche)</span>`).join("<br>")}</div></div>`;
+  return `<div class="gkoll"><b>${T.collegeHead}</b>${k.banned ? ` <span class="gtag auf">${T.spellBan}</span>` : ""}` +
+    (k.bau ? `<h5>${T.towerBuild(Math.round(k.bau.progress * 100))}</h5><div class="gbar"><span style="width:${Math.round(k.bau.progress * 100)}%"></span></div><div class="dim">${k.bau.mat.map((m) => `${esc(m.good)} ${m.got}/${m.need}`).join(" · ")}${k.bau.wait ? ` – ${esc(k.bau.wait)}` : ""}</div>` : "") +
+    `<h5>${T.inBook(k.book.length)}</h5><div>${k.book.length ? k.book.map(esc).join(" · ") : `<span class="dim">${T.empty}</span>`}</div>` +
+    `<h5>${T.refuted(k.debunked.length)}</h5><div>${k.debunked.length ? k.debunked.map(esc).join(" · ") : `<span class="dim">${T.nothingYet}</span>`}</div>` +
+    `<h5>${T.spells}</h5><div>${k.spells.map((s) => s.known ? T.spellKnown(esc(s.name), esc(s.rule ?? "?")) : T.spellUnknown(esc(s.name), s.tries)).join("<br>")}</div></div>`;
 }
 
-/** tab "Gilden" in the Übersicht */
+/** tab "Guilds" in the overview */
 export function drawGilden(dash: HTMLElement, v: GildenView | undefined, onAgent?: (id: string) => void) {
   let box = dash.querySelector<HTMLElement>("#dashGilden");
   if (!v) { if (box) box.style.display = "none"; return; }
@@ -100,9 +96,9 @@ export function drawGilden(dash: HTMLElement, v: GildenView | undefined, onAgent
   }
   box.style.display = "";
   if (box.matches(":hover") && performance.now() - lastDash < 4000) return; // let clicks land
-  const th = v.thefts.map((t) => `J${t.year}: ${t.n}${t.org ? ` (${t.org} organisiert)` : ""}`).join(" · ");
-  const html = `<div class="dd">Gilden <span class="dim">(Beobachter-Sicht: geheime Gilden sind markiert)</span></div>` +
-    `<div class="dim">Diebstähle: ${th || "keine"}${v.murders ? ` · Morde des Witwenmachers: ${v.murders}` : ""}</div>` +
+  const th = v.thefts.map((t) => T.theft(t.year, t.n, t.org)).join(" · ");
+  const html = `<div class="dd">${T.dashHead} <span class="dim">${T.dashHeadNote}</span></div>` +
+    `<div class="dim">${T.thefts(th, v.murders)}</div>` +
     `<div class="gcards">${v.guilds.map(card).join("")}</div>` +
     (v.relations.length ? `<div class="grel">${v.relations.map((r) => `<span class="${r.v > 0 ? "plus" : "minus"}">${esc(r.a)} – ${esc(r.b)}: ${esc(r.label)}</span>`).join("")}</div>` : "") +
     kollegHtml(v);
@@ -127,8 +123,8 @@ export function updateGildenPanel(b: Building, v: GildenView | undefined) {
   }
   if (!v) { el.innerHTML = ""; return; }
   el.innerHTML = here.map((g) => `<div class="dd" style="color:${COL[g.kind]}">${SYM[g.kind]} ${esc(g.place)}: ${esc(g.name)}${tags(g)}</div>` +
-    `<div>${esc(g.title)}: ${esc(g.master ?? "–")} · ${g.members} Mitglieder · Kasse ${g.kasse} Taler</div>` +
-    (g.secret ? `<div class="dim">Das Dorf ahnt nichts von diesen Treffen.</div>` : "") +
+    `<div>${T.panelLine(esc(g.title), esc(g.master ?? "–"), g.members, g.kasse)}</div>` +
+    (g.secret ? `<div class="dim">${T.villageUnaware}</div>` : "") +
     (g.events[0] ? `<div class="dim">${esc(g.events[0].when)}: ${esc(g.events[0].text)}</div>` : "")).join("") +
     (b.kind === "kollegium" ? kollegHtml(v) : "");
 }
@@ -147,6 +143,6 @@ export function renderGilden(d: AgentDetail) {
   const gs = d.gilden ?? [];
   el.innerHTML = gs.map((g) => {
     const col = COL[g.kind as GildeView["kind"]] ?? "#c0a060";
-    return `<span class="gb${g.secret ? " secret" : ""}" style="background:${col}" title="${g.secret ? "Geheime Mitgliedschaft – das Dorf weiß nichts davon" : "Mitglied"}${g.since ? ` seit ${esc(g.since)}` : ""}">${SYM[g.kind as GildeView["kind"]] ?? ""} ${esc(g.name)}${g.title ? ` · ${esc(g.title)}` : ""}${g.secret ? ` <span class="gtag geheim">geheim</span>` : ""}${g.exposed ? ` <span class="gtag auf">aufgeflogen</span>` : ""}</span>`;
+    return `<span class="gb${g.secret ? " secret" : ""}" style="background:${col}" title="${T.memberTitle(!!g.secret, g.since ? esc(g.since) : undefined)}">${SYM[g.kind as GildeView["kind"]] ?? ""} ${esc(g.name)}${g.title ? ` · ${esc(g.title)}` : ""}${g.secret ? ` <span class="gtag geheim">${T.secretTag}</span>` : ""}${g.exposed ? ` <span class="gtag auf">${T.exposedTag}</span>` : ""}</span>`;
   }).join("");
 }

@@ -1,4 +1,4 @@
-// [Welt] GPU grass: instanced tufts of blades in a grid that follows the camera (one draw call, no CPU work per
+// [World] GPU grass: instanced tufts of blades in a grid that follows the camera (one draw call, no CPU work per
 // frame besides a few uniforms). Each instance decides in the vertex shader whether it grows (terrain type,
 // roads, plaza, buildings, river banks, slopes, unexplored land) and sways in the wind. Lit like the rest of the
 // scene (Lambert + shadows + fog + cloud shadows). Density / radius by quality; hidden when zoomed out.

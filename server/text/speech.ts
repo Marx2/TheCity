@@ -1,0 +1,228 @@
+// Names, job/emotion/season words and template-based small talk, per language.
+import { tx } from "../../shared/i18n.ts";
+import type { Emotion, Season } from "../../shared/protocol.ts";
+
+type Tone = "pos" | "neg" | "angry" | "afraid";
+type Topic =
+  | "greeting" | "weather" | "work" | "food" | "faith" | "gossip" | "discovery"
+  | "grief" | "feelings" | "stranger" | "festival" | "purse" | "fear";
+type Lines = Partial<Record<Tone, string[]>> & { any?: string[] };
+
+const en = {
+  male: [
+    "John", "William", "Thomas", "Richard", "Robert", "Henry", "Walter", "Hugh", "Geoffrey", "Roger",
+    "Simon", "Peter", "Edmund", "Edward", "Alan", "Gilbert", "Ralph", "Nicholas", "Stephen", "Martin",
+    "Adam", "Oswald", "Godfrey", "Baldwin", "Osbert", "Piers", "Giles", "Leonard", "Jasper", "Benedict",
+  ],
+  female: [
+    "Alice", "Joan", "Agnes", "Margaret", "Katherine", "Eleanor", "Matilda", "Isabel", "Cecily", "Edith",
+    "Emma", "Maud", "Beatrice", "Avice", "Joanna", "Alys", "Ela", "Rose", "Helen", "Anne",
+    "Mary", "Elizabeth", "Margery", "Sybil", "Christine", "Philippa", "Juliana", "Ursula", "Hawise", "Lena",
+  ],
+  strangerSurnames: ["Fletcher", "Archer", "Fuller", "Baxter", "Thatcher", "Wright", "Tanner", "Hollis", "Marsh", "Ward"],
+  /** family names of the founding houses */
+  houseSurnames: [
+    "Berger", "Hunter", "Miller", "Smith", "Wagner", "Bower", "Fisher", "Weaver", "Brandon", "Leach",
+    "Moss", "Hoffer", "Groves", "Stone", "Winter", "Cooper", "Eggar", "Pickard", "Reed", "Holt",
+    "Kern", "Long",
+  ],
+  season: { spring: "spring", summer: "summer", autumn: "autumn", winter: "winter" } as Record<Season, string>,
+  job: {
+    farmer: "farmer", woodcutter: "woodcutter", miller: "miller", baker: "baker", smith: "smith",
+    priest: "priest", innkeeper: "innkeeper", merchant: "merchant", teacher: "teacher", scholar: "scholar",
+    child: "child", elder: "elder",
+    healer: "healer", hunter: "hunter", weaver: "weaver", watchman: "night watchman",
+    juggler: "juggler", philosopher: "philosopher", mathematician: "master of reckoning", mystic: "stargazer",
+    charcoaler: "charcoal burner", miner: "miner",
+    pilgrim: "pilgrim", peddler: "travelling peddler",
+    carpenter: "carpenter", brickmaker: "brickmaker", limeburner: "lime burner", glassmaker: "glassmaker",
+    tanner: "tanner",
+  } as Record<string, string>,
+  /** feminine overrides (empty: English job words have no gender) */
+  jobF: {} as Record<string, string>,
+  /** masculine overrides */
+  jobM: {} as Record<string, string>,
+  emotion: {
+    calm: "calm", joy: "cheerful", sadness: "sad", anger: "angry", fear: "afraid",
+    curious: "curious", love: "in love", grief: "grieving", shame: "ashamed",
+  } as Record<Emotion, string>,
+  fallbackThird: "him",
+  fallbackNews: "nothing new.",
+  fallbackJob: "farmer",
+  /** small-talk templates; {L} listener, {T} third person, {N} news, {S} season, {J} speaker's job */
+  say: {
+    greeting: {
+      pos: ["Good day, {L}!", "Well met, {L}, good to see you.", "Hello {L}, how are you?", "Morning, {L}!"],
+      neg: ["Oh, {L}... hello.", "Hello {L}. Not a good day."],
+      angry: ["What do you want, {L}?", "{L}. I have no time."],
+      afraid: ["{L}! You startled me.", "Oh, it's you, {L}."],
+    },
+    weather: {
+      pos: ["What a glorious {S} this year!", "In this weather everything grows by itself.", "Can you smell that? {S} is here."],
+      neg: ["This {S} weighs on the mind.", "Grey on grey, like my heart."],
+      angry: ["This weather will drive me mad!", "Another one of these dreary {S} days."],
+      afraid: ["I don't like the look of the sky.", "I think something is brewing."],
+    },
+    work: {
+      pos: ["The work is going well.", "Things are running smoothly today, {L}, truly.", "As a {J} you are never bored."],
+      neg: ["The work just won't go today.", "My back aches from all the toil."],
+      angry: ["I toil and toil, and for what?", "If one more person meddles..."],
+      afraid: ["If this goes on, it won't be enough.", "I'm afraid I won't manage."],
+    },
+    food: {
+      pos: ["The baker has fresh bread today.", "The stores look good.", "Stew tonight!"],
+      neg: ["I've barely eaten since yesterday.", "My stomach is growling, {L}."],
+      angry: ["Who is hoarding the grain again?", "The prices at the Jug are robbery!"],
+      afraid: ["What if the winter gets too long?", "Will the grain last until the next harvest?"],
+    },
+    faith: {
+      pos: ["The priest preached beautifully.", "I pray every evening, it gives me peace.", "God means well by us."],
+      neg: ["I no longer know what is right.", "I should go to confession again."],
+      angry: ["The priest should mind his own business!", "Prayer doesn't fill a plate."],
+      afraid: ["Could this be a punishment from God?", "I have sinned, {L}..."],
+    },
+    gossip: {
+      any: ["Have you heard? {N}", "Between us, {L}: {N}", "They say {N}", "Do you know yet? {N}"],
+    },
+    discovery: {
+      any: ["Imagine this: {N}", "I tried it out: {N}", "You must know this: {N}"],
+    },
+    grief: {
+      any: ["I miss {T} so much.", "Since {T} is gone, everything is empty.", "May {T} rest in peace."],
+    },
+    feelings: {
+      pos: ["I'm simply in a good mood today!", "Life is beautiful, {L}.", "I'm so curious what comes next."],
+      neg: ["My heart is heavy.", "I don't know what's wrong with me either."],
+      angry: ["I've had enough, {L}!", "Just leave me alone."],
+      afraid: ["I can't sleep at night.", "Something is wrong, I can feel it."],
+    },
+    stranger: {
+      pos: ["The newcomer seems quite nice.", "A new face does the village good."],
+      neg: ["The stranger looks so sad."],
+      angry: ["What does the stranger want here?", "I wouldn't trust the newcomer an inch."],
+      afraid: ["I lock the door at night now.", "Where might they have come from?"],
+    },
+    festival: {
+      any: ["To the village! Cheers!", "We haven't had a festival like this in ages!", "Dance with me, {L}!", "Another jug, innkeeper!"],
+    },
+    purse: {
+      any: ["Did you lose something, {L}?", "I found something there...", "What would you do if you found money?"],
+    },
+    fear: {
+      any: ["Let's hope it doesn't strike us.", "Stay healthy, {L}.", "I'm afraid for the children."],
+    },
+  } as Record<Topic, Lines>,
+};
+
+const de: typeof en = {
+  male: [
+    "Johann", "Friedrich", "Karl", "Heinrich", "Wilhelm", "Georg", "Ludwig", "Anton", "Josef", "Franz",
+    "Konrad", "Matthias", "Peter", "Paul", "Jakob", "Michael", "Martin", "Lorenz", "Kaspar", "Benedikt",
+    "Valentin", "Sebastian", "Albert", "Emil", "Otto", "Hermann", "Alois", "Xaver", "Leonhard", "Simon",
+  ],
+  female: [
+    "Anna", "Maria", "Elisabeth", "Margarethe", "Katharina", "Barbara", "Magdalena", "Theresia", "Sophie", "Luise",
+    "Agnes", "Rosa", "Franziska", "Helene", "Klara", "Johanna", "Gertrud", "Ottilie", "Walburga", "Christine",
+    "Regina", "Veronika", "Hedwig", "Mathilde", "Emma", "Ida", "Paula", "Cäcilia", "Afra", "Lena",
+  ],
+  strangerSurnames: ["Lindner", "Vogt", "Haller", "Reiter", "Falk", "Kranz", "Seidl", "Wolf", "Ambros", "Thaler"],
+  houseSurnames: [
+    "Berger", "Huber", "Maier", "Schmid", "Wagner", "Bauer", "Fischer", "Weber", "Brandl", "Lechner",
+    "Moser", "Hofer", "Gruber", "Steiner", "Winkler", "Kofler", "Egger", "Pichler", "Riedl", "Holzer",
+    "Kern", "Lang",
+  ],
+  season: { spring: "Frühling", summer: "Sommer", autumn: "Herbst", winter: "Winter" },
+  job: {
+    farmer: "Bauer", woodcutter: "Holzfäller", miller: "Müller", baker: "Bäcker", smith: "Schmied",
+    priest: "Pfarrer", innkeeper: "Wirt", merchant: "Händler", teacher: "Lehrer", scholar: "Gelehrter",
+    child: "Kind", elder: "Altenteiler",
+    healer: "Heiler", hunter: "Jäger", weaver: "Weber", watchman: "Nachtwächter",
+    juggler: "Gaukler", philosopher: "Philosoph", mathematician: "Rechenmeister", mystic: "Sterndeuterin",
+    charcoaler: "Köhler", miner: "Bergmann",
+    pilgrim: "Pilger", peddler: "Wanderhändler",
+    carpenter: "Zimmermann", brickmaker: "Ziegler", limeburner: "Kalkbrenner", glassmaker: "Glasmacher",
+    tanner: "Gerber",
+  },
+  jobF: {
+    farmer: "Bäuerin", woodcutter: "Holzfällerin", miller: "Müllerin", baker: "Bäckerin", smith: "Schmiedin",
+    priest: "Pfarrerin", innkeeper: "Wirtin", merchant: "Händlerin", teacher: "Lehrerin", scholar: "Gelehrte",
+    elder: "Altenteilerin", healer: "Heilerin", hunter: "Jägerin", weaver: "Weberin", watchman: "Nachtwächterin",
+    juggler: "Gauklerin", philosopher: "Philosophin", mathematician: "Rechenmeisterin",
+    charcoaler: "Köhlerin", miner: "Bergfrau",
+    pilgrim: "Pilgerin", peddler: "Wanderhändlerin",
+    carpenter: "Zimmerin", brickmaker: "Zieglerin", limeburner: "Kalkbrennerin", glassmaker: "Glasmacherin",
+    tanner: "Gerberin",
+  },
+  jobM: { mystic: "Sterndeuter" },
+  emotion: {
+    calm: "ruhig", joy: "fröhlich", sadness: "traurig", anger: "wütend", fear: "ängstlich",
+    curious: "neugierig", love: "verliebt", grief: "trauernd", shame: "beschämt",
+  },
+  fallbackThird: "ihn",
+  fallbackNews: "nichts Neues.",
+  fallbackJob: "Bauer",
+  say: {
+    greeting: {
+      pos: ["Grüß dich, {L}!", "Servus {L}, schön dich zu sehen.", "Na {L}, wie geht's?", "Guten Tag, {L}!"],
+      neg: ["Ach, {L}… grüß dich.", "Hallo {L}. Kein guter Tag heute."],
+      angry: ["Was willst du, {L}?", "{L}. Ich hab keine Zeit."],
+      afraid: ["{L}! Hast du mich erschreckt.", "Ach du bist's, {L}."],
+    },
+    weather: {
+      pos: ["Herrlicher {S} dieses Jahr!", "Bei dem Wetter wächst alles von allein.", "Riechst du das? Der {S} ist da."],
+      neg: ["Dieser {S} drückt aufs Gemüt.", "Grau in grau, wie mein Herz."],
+      angry: ["Das Wetter macht mich noch wahnsinnig!", "Schon wieder so ein {S}stag."],
+      afraid: ["Der Himmel gefällt mir nicht.", "Ich glaub, da zieht was auf."],
+    },
+    work: {
+      pos: ["Die Arbeit geht gut voran.", "Heute läuft's {L}, wirklich.", "Als {J} hat man nie Langeweile."],
+      neg: ["Die Arbeit will heute nicht.", "Mir tut der Rücken weh vom Schuften."],
+      angry: ["Ich schufte und schufte, und wofür?", "Wenn mir noch einer reinredet…"],
+      afraid: ["Wenn das so weitergeht, reicht es nicht.", "Ich hab Angst, dass ich's nicht schaffe."],
+    },
+    food: {
+      pos: ["Die Bäckerin hat heute frisches Brot.", "Die Vorräte sehen gut aus.", "Heut Abend gibt's Eintopf!"],
+      neg: ["Ich hab seit gestern kaum was gegessen.", "Der Magen knurrt, {L}."],
+      angry: ["Wer hortet denn da wieder das Korn?", "Die Preise beim Krug sind Wucher!"],
+      afraid: ["Was, wenn der Winter zu lang wird?", "Reicht das Korn bis zur nächsten Ernte?"],
+    },
+    faith: {
+      pos: ["Der Pfarrer hat schön gepredigt.", "Ich bete jeden Abend, das gibt mir Ruhe.", "Gott meint es gut mit uns."],
+      neg: ["Ich weiß nicht mehr, was richtig ist.", "Ich sollte mal wieder zur Beichte."],
+      angry: ["Der Pfarrer soll sich um seinen Kram kümmern!", "Beten füllt keinen Teller."],
+      afraid: ["Ob das eine Strafe Gottes ist?", "Ich hab gesündigt, {L}…"],
+    },
+    gossip: {
+      any: ["Hast du schon gehört? {N}", "Unter uns, {L}: {N}", "Man sagt, {N}", "Weißt du's schon? {N}"],
+    },
+    discovery: {
+      any: ["Stell dir vor, {N}", "Ich hab's ausprobiert: {N}", "Das musst du wissen: {N}"],
+    },
+    grief: {
+      any: ["Ich vermisse {T} so sehr.", "Seit {T} fort ist, ist alles leer.", "Möge {T} in Frieden ruhen."],
+    },
+    feelings: {
+      pos: ["Ich bin heut einfach gut gelaunt!", "Das Leben ist schön, {L}.", "Ich bin so neugierig, was noch kommt."],
+      neg: ["Mir ist schwer ums Herz.", "Ich weiß auch nicht, was mit mir los ist."],
+      angry: ["Mir reicht's, {L}!", "Lass mich bloß in Ruhe."],
+      afraid: ["Ich kann nachts nicht schlafen.", "Irgendwas stimmt nicht, ich spür's."],
+    },
+    stranger: {
+      pos: ["Der Neue scheint ganz nett zu sein.", "Ein neues Gesicht tut dem Dorf gut."],
+      neg: ["Der Fremde schaut so traurig drein."],
+      angry: ["Was will der Fremde hier?", "Dem Neuen trau ich nicht über den Weg."],
+      afraid: ["Ich schließ jetzt nachts die Tür ab.", "Woher kommt der wohl?"],
+    },
+    festival: {
+      any: ["Auf das Dorf! Prost!", "So ein Fest hatten wir lang nicht!", "Tanz mit mir, {L}!", "Noch ein Krug, Wirt!"],
+    },
+    purse: {
+      any: ["Hast du was verloren, {L}?", "Ich hab da was gefunden…", "Was würdest du tun, wenn du Geld findest?"],
+    },
+    fear: {
+      any: ["Hoffentlich trifft's uns nicht.", "Bleib gesund, {L}.", "Ich hab Angst um die Kinder."],
+    },
+  },
+};
+
+export const T = tx({ en, de });

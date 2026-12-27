@@ -6,8 +6,8 @@ ws.onmessage = (e) => {
   if (m.type === "init" && before === undefined) {
     before = m.time.speed;
     ws.send(JSON.stringify({ type: "setSpeed", speed: 0 }));
-    ws.send(JSON.stringify({ type: "setSpeed", speed: 0, pw: "falsch" }));
-    setTimeout(() => { const w2 = new WebSocket("ws://localhost:8420/ws"); w2.onmessage = (e2) => { const m2 = JSON.parse(String(e2.data)); if (m2.type === "init") { console.log("vorher", before, "nachher", m2.time.speed, "antworten", got.join(",")); process.exit(0); } }; }, 1500);
+    ws.send(JSON.stringify({ type: "setSpeed", speed: 0, pw: "wrong" }));
+    setTimeout(() => { const w2 = new WebSocket("ws://localhost:8420/ws"); w2.onmessage = (e2) => { const m2 = JSON.parse(String(e2.data)); if (m2.type === "init") { console.log("before", before, "after", m2.time.speed, "replies", got.join(",")); process.exit(0); } }; }, 1500);
   }
   if (m.type === "godAuth") got.push(`${m.ok}/${m.ctx}`);
 };

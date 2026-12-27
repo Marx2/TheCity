@@ -1,7 +1,8 @@
-// [Monatsbericht] "Berichte" panel: monthly reports of innovations (server/monatsbericht.ts).
+// [Monthly report] "Reports" panel: monthly reports of innovations (server/monatsbericht.ts).
 // Self-contained like zeitung.ts: creates its own top-bar button, panel and styles; data via GET /reports and /reports/<id>.
-import { ico } from "./icons.ts"; // [Oberfläche]
+import { ico } from "./icons.ts"; // [UI]
 import type { Bericht, BerichtIndexEntry } from "../shared/protocol.ts";
+import { T } from "./text/berichte.ts";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 /** escape + the little markdown the reports use (**bold**) */
@@ -25,7 +26,7 @@ const CSS = `
     repeating-linear-gradient(0deg, rgba(90,60,20,.025) 0 2px, transparent 2px 4px),
     linear-gradient(180deg, #f4e8c8, #ead9b0);
   box-shadow: 0 0 0 6px rgba(236,200,120,.35), 0 18px 50px rgba(20,14,8,.5), 0 2px 8px rgba(20,14,8,.3), inset 0 0 60px rgba(120,80,30,.2);
-  border: 1px solid #120c07; /* [Oberfläche] parchment in a thin wooden frame */
+  border: 1px solid #120c07; /* [UI] parchment in a thin wooden frame */
   outline: 5px solid #3a281a; outline-offset: 0; margin-top: 5px;
   font-family: var(--serif); font-size: 15px; }
 #berichte.open { display: flex; flex-direction: column; }
@@ -82,15 +83,15 @@ export function initBerichte() {
   document.head.appendChild(st);
   const btn = document.createElement("button");
   btn.id = "berichtBtn";
-  btn.title = "Jahresberichte: was es im Dorf Neues gibt";
-  btn.className = "tb"; // [Oberfläche]
-  btn.innerHTML = `${ico("berichte")}<span class="tl">Berichte</span><span class="dot"></span>`;
+  btn.title = T.btnTitle;
+  btn.className = "tb"; // [UI]
+  btn.innerHTML = `${ico("berichte")}<span class="tl">${T.btnLabel}</span><span class="dot"></span>`;
   const dash = document.getElementById("dashBtn");
   if (dash?.parentElement) dash.parentElement.insertBefore(btn, dash); else document.getElementById("topbar")?.appendChild(btn);
   const panel = document.createElement("section");
   panel.id = "berichte";
-  panel.innerHTML = `<div class="bbar"><span class="bttl">Jahresberichte · Neuerungen im Dorf</span>` +
-    `<button id="bMd" title="Bericht als Markdown öffnen (für Discord)">Markdown</button><button id="berClose" class="x" title="Schließen (Esc)">${ico("close")}</button></div>` +
+  panel.innerHTML = `<div class="bbar"><span class="bttl">${T.barTitle}</span>` +
+    `<button id="bMd" title="${T.mdTitle}">${T.md}</button><button id="berClose" class="x" title="${T.closeTitle}">${ico("close")}</button></div>` +
     `<div class="bwrap"><div class="blist" id="bList"></div><div class="bbody" id="bBody"></div></div>`;
   document.body.appendChild(panel);
   btn.onclick = () => {
@@ -116,7 +117,7 @@ async function refresh(openNewest: boolean, reload?: string) {
     if (!r.ok) return;
     index = await r.json();
   } catch { return; }
-  const newest = index.find((e) => e.kind !== "wesen") ?? index[0]; // [Wesenbericht] the live Wesen entry is not "new"
+  const newest = index.find((e) => e.kind !== "wesen") ?? index[0]; // [Being report] the live Being entry is not "new"
   $("berichtBtn").classList.toggle("unread", !!newest && newest.id !== seen && !isOpen());
   if (openNewest || !selected) selected = newest?.id;
   renderList();
@@ -139,31 +140,29 @@ async function load(id: string) {
 function renderList() {
   const el = document.getElementById("bList");
   if (!el) return;
-  el.innerHTML = index.map((e) => `<div data-id="${esc(e.id)}" class="${e.id === selected ? "sel" : ""} ${e.kind === "rueckblick" ? "rb" : ""} ${e.kind === "wesen" ? "wb" : ""}">${esc(e.kind === "rueckblick" ? "Rückblick" : e.title.replace(/^(Monatsbericht|Jahresbericht),? /, ""))}<small>${esc(e.dateLabel)}</small></div>`).join("");
+  el.innerHTML = index.map((e) => `<div data-id="${esc(e.id)}" class="${e.id === selected ? "sel" : ""} ${e.kind === "rueckblick" ? "rb" : ""} ${e.kind === "wesen" ? "wb" : ""}">${esc(e.kind === "rueckblick" ? T.retrospective : e.kind === "monat" || e.kind === "jahr" ? e.title.replace(/^[^,]*, ?/, "") : e.title)}<small>${esc(e.dateLabel)}</small></div>`).join("");
   el.querySelectorAll<HTMLElement>("div[data-id]").forEach((d) => (d.onclick = () => void load(d.dataset.id!)));
 }
-
-const TAG_DE: Record<string, string> = { neu: "neu", weg: "weg", plus: "▲", minus: "▼" };
 
 function renderBody() {
   const body = document.getElementById("bBody");
   if (!body) return;
   const r = current;
-  if (!r) { body.innerHTML = `<div class="empty">Noch gibt es keinen Bericht. Am Ende jedes Dorfjahres erscheint einer.</div>`; return; }
+  if (!r) { body.innerHTML = `<div class="empty">${T.empty}</div>`; return; }
   const secs = r.sections.filter((s) => s.items.length).map((s) =>
-    `<section class="sec"><h3>${esc(s.title)}</h3><ul>${s.items.map((i) => `<li>${i.tag && TAG_DE[i.tag] ? `<span class="tg ${i.tag}">${TAG_DE[i.tag]}</span>` : ""}${md(i.text)}</li>`).join("")}</ul></section>`).join("");
+    `<section class="sec"><h3>${esc(s.title)}</h3><ul>${s.items.map((i) => `<li>${i.tag && T.tag[i.tag] ? `<span class="tg ${i.tag}">${T.tag[i.tag]}</span>` : ""}${md(i.text)}</li>`).join("")}</ul></section>`).join("");
   const g = r.gerede;
-  const gStatus = g.status === "ausstehend" ? "Die Auswertung der Gespräche läuft noch …" : g.status === "aus" ? "Ohne KI keine Auswertung der Gespräche – nur die Stichwortzählung." : g.status === "keine" ? "Keine oder zu wenige Gesprächsprotokolle aus diesem Zeitraum." : g.status === "fehler" ? "Die KI-Auswertung ist fehlgeschlagen." : "Nichts Neues im Gerede.";
+  const gStatus = T.gStatus[g.status];
   const gItems = g.items.length
-    ? `<ul>${g.items.map((i) => `<li><b>${esc(i.term)}</b>${i.art ? ` <i>(${esc(i.art)})</i>` : ""} – ${esc(i.was)} <span class="n">· in ${i.n} Gespräch${i.n === 1 ? "" : "en"}</span>${i.example ? `<q>${esc(i.example)}</q>` : ""}</li>`).join("")}</ul>`
+    ? `<ul>${g.items.map((i) => `<li><b>${esc(i.term)}</b>${i.art ? ` <i>(${esc(i.art)})</i>` : ""} – ${esc(i.was)} <span class="n">· ${T.inConv(i.n)}</span>${i.example ? `<q>${esc(i.example)}</q>` : ""}</li>`).join("")}</ul>`
     : `<div class="sub" style="color:#6b5134">${gStatus}</div>`;
-  const chips = g.counts.length ? `<div class="chips"><b>Stichworte</b> <i>(Gespräche mit Erwähnung, von ${g.dialogues})</i>: ${g.counts.map((c) => `<span title="${esc(c.example ?? "")}">${esc(c.term)} ${c.n}</span>`).join("")}</div>` : "";
+  const chips = g.counts.length ? `<div class="chips">${T.keywords(g.dialogues)} ${g.counts.map((c) => `<span title="${esc(c.example ?? "")}">${esc(c.term)} ${c.n}</span>`).join("")}</div>` : "";
   body.innerHTML =
-    `<h1>${esc(r.title)}</h1><div class="date">${esc(r.dateLabel)}${r.kind === "rueckblick" ? " · Bestandsaufnahme" : ""}</div>` +
+    `<h1>${esc(r.title)}</h1><div class="date">${esc(r.dateLabel)}${r.kind === "rueckblick" ? T.stocktaking : ""}</div>` +
     `<p class="intro">${md(r.intro)}</p>` +
     `<div class="facts">${r.facts.map((f) => `<span><b>${esc(f.label)}</b>${esc(f.value)}</span>`).join("")}</div>` +
     `<div class="cols">${secs}</div>` +
-    (r.kind === "wesen" ? `<div class="foot">Laufender Bericht, bei jedem Öffnen neu aus der Simulation erstellt · <a href="/reports/wesen.md" target="_blank">als Text</a></div>` : // [Wesenbericht]
-    `<div class="gerede"><h3>Worüber das Dorf spricht</h3><div class="sub">Nur im Gerede – diese Dinge gibt es in der Simulation (noch) nicht. Sie stammen aus den von der KI geschriebenen Gesprächen.</div>${gItems}${chips}</div>` +
-    `<div class="foot">Aus der Simulation erstellt${r.introAi ? " · Einleitung und Gerede-Auswertung mit Nemotron" : g.status === "ki" ? " · Gerede-Auswertung mit Nemotron" : ""} · Datei: data/reports/${esc(r.id)}.md</div>`);
+    (r.kind === "wesen" ? `<div class="foot">${T.liveFoot}</div>` : // [Being report]
+    `<div class="gerede"><h3>${T.talkTitle}</h3><div class="sub">${T.talkSub}</div>${gItems}${chips}</div>` +
+    `<div class="foot">${T.foot(!!r.introAi, g.status === "ki", esc(r.id))}</div>`);
 }

@@ -1,16 +1,16 @@
-// TheCity — [Häuser] individuelle Häuser und Renovierungen durch die Bewohner.
+// TheCity — [Houses] individual houses and renovations by the inhabitants.
 //
 // Every house (Building.kind === "house") carries a persistent `look` (shared/protocol.ts HouseLook) that the
 // client turns into an individual model (roof shape, materials, annexes, plot, decorations, decay).
 // This module keeps that state alive:
 //   • init: wealth class (tier), owner family, built year for every house (old saves too)
 //   • daily decay of the state of repair (faster for poor, old or depressed households, empty houses, winter)
-//   • about every 9–16 days per household a decision (Jeff via AIBrain.chooseLater, rule fallback):
-//     streichen, Blumenkästen, Zunftzeichen, reparieren, Garten, Anbau (Holzstoß/Schuppen/Backofen/Stall/Anbau),
-//     zweites Stockwerk, neues Dach (Reet → Ziegel), nichts
+//   • about every 9–16 days per household a decision (via AIBrain.chooseLater, rule fallback):
+//     paint, flower boxes, guild sign, repair, garden, annex (woodpile/shed/bake oven/pen/extension),
+//     second storey, new roof (thatch → tiles), nothing
 //   • works take 1–5 days; an adult of the household is visibly sent home to work on it in the late afternoon
-//   • temporary decorations: Trauerflor after a death, Kranz after a wedding, Taufkranz after a birth,
-//     Girlanden at festivals
+//   • temporary decorations: mourning crepe after a death, wreath after a wedding, christening wreath after a birth,
+//     garlands at festivals
 //   • neighbours react (admiration or envy → life.ts envy), the chronicle reports via story() (category "haus")
 //   • building materials: coins (partly to woodcutters/smiths of the village), nails/iron from the smithy module
 //     when present (defensive: (sim as any).smithy?.take?.("naegel", n), see docs/haeuser.md)
@@ -18,6 +18,9 @@
 import { DAYS_PER_YEAR, MINUTES_PER_DAY, type Building, type HouseLook } from "../shared/protocol.ts";
 import type { Agent, Sim } from "./sim.ts";
 import { clamp } from "./rng.ts";
+import { T } from "./text/houses.ts";
+import { isDeparture } from "./text/sim.ts";
+import { houseFamily } from "./world.ts";
 
 export interface HousesSave {
   next: Record<string, number>;
@@ -33,7 +36,7 @@ interface HJob {
   days: number;
   done: number;
   lastDay: number;       // last day someone was sent to work
-  doing: string;         // German intent while working
+  doing: string;         // intent text while working
 }
 
 interface Opt {
@@ -43,42 +46,35 @@ interface Opt {
   nails?: number;
   iron?: number;
   what?: string;
-  /** criteria text for Jeff */
-  de: string;
+  /** criteria text for the AI */
+  desc: string;
   /** rule weight */
   w: number;
   doing: string;
 }
 
-/** Zunftzeichen per job */
-const SIGN: Record<string, { key: string; de: string; pl?: boolean }> = {
-  smith: { key: "schmied", de: "ein Hufeisen" },
-  baker: { key: "baecker", de: "eine Brezel" },
-  innkeeper: { key: "wirt", de: "ein Wirtshausschild" },
-  healer: { key: "heiler", de: "ein Kräuterbund" },
-  weaver: { key: "weber", de: "eine Spindel" },
-  hunter: { key: "jaeger", de: "ein Hirschgeweih" },
-  miller: { key: "mueller", de: "ein kleines Mühlrad" },
-  merchant: { key: "haendler", de: "eine Waage" },
-  woodcutter: { key: "holz", de: "zwei gekreuzte Äxte", pl: true },
-  scholar: { key: "gelehrt", de: "ein Buch" },
-  teacher: { key: "gelehrt", de: "ein Buch" },
+/** guild sign per job (texts: T.signs[key]) */
+const SIGN: Record<string, { key: string; pl?: boolean }> = {
+  smith: { key: "schmied" },
+  baker: { key: "baecker" },
+  innkeeper: { key: "wirt" },
+  healer: { key: "heiler" },
+  weaver: { key: "weber" },
+  hunter: { key: "jaeger" },
+  miller: { key: "mueller" },
+  merchant: { key: "haendler" },
+  woodcutter: { key: "holz", pl: true },
+  scholar: { key: "gelehrt" },
+  teacher: { key: "gelehrt" },
 };
-const ANNEX: Record<string, { cost: number; days: number; nails: number; de: string; done: string; doing: string; log: string }> = {
-  holz: { cost: 6, days: 1, nails: 0, de: "einen Holzstoß an der Hauswand aufschichten", done: "einen Holzstoß aufgeschichtet", doing: "schichtet Holz an der Hauswand auf", log: "Holzstoß aufgeschichtet" },
-  schuppen: { cost: 40, days: 2, nails: 40, de: "einen kleinen Schuppen anbauen", done: "einen Schuppen angebaut", doing: "zimmert an einem Schuppen", log: "Schuppen angebaut" },
-  backofen: { cost: 35, days: 2, nails: 0, de: "einen Backofen im Hof mauern", done: "einen Backofen im Hof gemauert", doing: "mauert einen Backofen im Hof", log: "Backofen im Hof gemauert" },
-  stall: { cost: 65, days: 3, nails: 60, de: "einen Stall für Ziegen und Hühner bauen", done: "einen Stall gebaut", doing: "baut am neuen Stall", log: "Stall gebaut" },
-  anbau: { cost: 110, days: 4, nails: 90, de: "einen gemauerten Anbau mit eigener Stube errichten", done: "einen Anbau errichtet", doing: "mauert am Anbau", log: "Anbau mit eigener Stube errichtet" },
+/** annex costs (texts: T.annex[key]) */
+const ANNEX: Record<string, { cost: number; days: number; nails: number }> = {
+  holz: { cost: 6, days: 1, nails: 0 },
+  schuppen: { cost: 40, days: 2, nails: 40 },
+  backofen: { cost: 35, days: 2, nails: 0 },
+  stall: { cost: 65, days: 3, nails: 60 },
+  anbau: { cost: 110, days: 4, nails: 90 },
 };
-const PLOT: Record<string, { de: string; done: string; log: string }> = {
-  garten: { de: "einen Gemüsegarten anlegen", done: "einen Gemüsegarten angelegt", log: "Gemüsegarten angelegt" },
-  obstbaum: { de: "einen Obstbaum pflanzen", done: "einen Obstbaum gepflanzt", log: "Obstbaum gepflanzt" },
-  beet: { de: "ein Blumenbeet anlegen", done: "ein Blumenbeet angelegt", log: "Blumenbeet angelegt" },
-  bank: { de: "eine Bank vors Haus stellen", done: "eine Bank vors Haus gestellt", log: "Bank vors Haus gestellt" },
-  brunnen: { de: "einen eigenen Brunnen graben", done: "einen eigenen Brunnen gegraben", log: "Eigenen Brunnen gegraben" },
-};
-const ANNEX_NAME: Record<string, string> = { holz: "Holzstoß", schuppen: "Schuppen", backofen: "Backofen", stall: "Stall", anbau: "Anbau" };
 const BIG = new Set(["schuppen", "stall", "anbau"]);
 const IDLE_KINDS = new Set(["home", "home_out", "plaza", "visit", "idle"]);
 
@@ -107,7 +103,7 @@ export class Houses {
     const ad = this.adults(b);
     const cnt = new Map<string, number>();
     for (const a of ad) cnt.set(this.sur(a), (cnt.get(this.sur(a)) ?? 0) + 1 + (this.s.age(a) > 40 ? 0.5 : 0));
-    let best = look?.family ?? b.name.replace(/^(Neues )?Haus /, ""), bn = 0;
+    let best = look?.family ?? this.s.families.get(b.id) ?? houseFamily(b.name), bn = 0;
     for (const [k, n] of cnt) if (n > bn) { bn = n; best = k; }
     return best;
   }
@@ -123,7 +119,7 @@ export class Houses {
     const s = this.s;
     let built = 0;
     if (b.id.startsWith("bL")) {
-      const e = [...s.chronicle].reverse().find((c) => c.text.includes(`${b.name} steht`));
+      const e = [...s.chronicle].reverse().find((c) => T.builtEntry(c.text, b.name));
       built = e?.year ?? s.year();
     } else if (fresh && s.T > MINUTES_PER_DAY * 2) built = s.year();
     const w = this.wealth(b);
@@ -157,17 +153,14 @@ export class Houses {
 
   onDeath(a: Agent) {
     const b = this.s.bById.get(a.info.homeId);
-    if (!b || b.kind !== "house" || a.cause === "weggezogen" || a.cause === "verbannt" || a.cause === "weitergezogen") return;
+    if (!b || b.kind !== "house" || isDeparture(a.cause)) return;
     if (!this.household(b).length || this.blocked(b.id)) return;
     const L = this.ensure(b, true);
     L.deco = (L.deco ?? []).filter((d) => d.kind !== "trauer" && d.kind !== "girlande" && d.kind !== "kranz");
     L.deco.push({ kind: "trauer", until: this.day() + this.s.rng.int(21, 35) });
-    this.log(b, `Trauerflor für ${a.info.name}`);
+    this.log(b, T.log.mourning(a.info.name));
     this.c("trauer");
-    this.s.story(`trauerflor:${b.id}`, 20, "misc", this.s.rng.pick([
-      `Am Haus der Familie ${L.family} hängt ein schwarzer Flor. Man trauert um ${a.info.name}.`,
-      `Schwarzer Flor an der Tür von ${b.name}: Die Familie trauert um ${a.info.name}.`,
-    ]), [a.info.id], 0);
+    this.s.story(`trauerflor:${b.id}`, 20, "misc", this.s.rng.pick(T.mourningStory(L.family!, b.name, a.info.name)), [a.info.id], 0);
     this.send(b);
   }
 
@@ -180,8 +173,8 @@ export class Houses {
       const L = this.ensure(b, true);
       if (L.deco?.some((d) => d.kind === "trauer")) continue;
       L.deco = [...(L.deco ?? []).filter((d) => d.kind !== "kranz"), { kind: "kranz", until: this.day() + 10 }];
-      this.log(b, `Hochzeitskranz für ${this.s.first(m)} und ${this.s.first(f)}`);
-      if (!told) told = this.s.story(`hauskranz:${b.id}`, 15, "festival", `Über der Tür von ${b.name} hängt ein Hochzeitskranz aus Tannengrün und Bändern.`, [m.info.id, f.info.id], 0);
+      this.log(b, T.log.wreath(this.s.first(m), this.s.first(f)));
+      if (!told) told = this.s.story(`hauskranz:${b.id}`, 15, "festival", T.weddingWreath(b.name), [m.info.id, f.info.id], 0);
       this.send(b);
     }
     this.c("kranz");
@@ -193,7 +186,7 @@ export class Houses {
     const L = this.ensure(b, true);
     if (L.deco?.some((d) => d.kind === "trauer")) return;
     L.deco = [...(L.deco ?? []).filter((d) => d.kind !== "taufe"), { kind: "taufe", until: this.day() + 12 }];
-    this.log(b, `Taufkranz für ${this.s.first(baby)}`);
+    this.log(b, T.log.christening(this.s.first(baby)));
     this.c("taufe");
     this.send(b);
   }
@@ -208,7 +201,7 @@ export class Houses {
       for (let i = s.chronicle.length - 1; i >= 0; i--) {
         const e = s.chronicle[i]!;
         if (e.id < from) break;
-        if (e.kind === "festival" && /fest|Erntedank|Kirchweih/i.test(e.text) && !/Hochzeit|Richtfest|Tauf/i.test(e.text)) { this.garlands(); break; }
+        if (e.kind === "festival" && T.festivalRe.test(e.text) && !T.notFestivalRe.test(e.text)) { this.garlands(); break; }
       }
     }
     if (!this.jobs.length) return;
@@ -223,7 +216,7 @@ export class Houses {
       if (!w) continue;
       j.lastDay = today;
       const { outside } = s.taskHelpers(w);
-      s.assign(w, outside(s.neighbourTiles(b.door, 1), "working", s.rng.range(60, 120), "geht nach Hause, um am Haus zu arbeiten", j.doing, { kind: "haus_arbeit" }));
+      s.assign(w, outside(s.neighbourTiles(b.door, 1), "working", s.rng.range(60, 120), T.goHomeToWork, j.doing, { kind: "haus_arbeit" }));
       this.c("worktasks");
     }
   }
@@ -243,10 +236,7 @@ export class Houses {
       this.send(b);
       n++;
     }
-    if (n >= 3) s.story("girlanden", 60, "festival", s.rng.pick([
-      `Zum Fest hängen an ${n} Häusern bunte Girlanden.`,
-      `Das Dorf schmückt sich: Girlanden und Bänder an vielen Häusern.`,
-    ]), [], 0);
+    if (n >= 3) s.story("girlanden", 60, "festival", s.rng.pick(T.garlands(n)), [], 0);
     this.c("girlanden", n);
   }
 
@@ -263,7 +253,7 @@ export class Houses {
       // rebuilt after a fire
       if (this.charredSeen.has(b.id) && !charred.has(b.id) && !v.burning?.includes(b.id)) {
         L.condition = 1; L.deco = []; L.flowers = false; L.sign = undefined; L.annex = (L.annex ?? []).filter((x) => x === "backofen");
-        this.log(b, "Nach dem Brand neu aufgebaut");
+        this.log(b, T.log.rebuilt);
         this.jobs = this.jobs.filter((j) => j.house !== b.id);
         dirty = true;
       }
@@ -277,7 +267,7 @@ export class Houses {
       // family change (new owners)
       const hh = this.household(b);
       const fam = hh.length ? this.famOf(b, L) : L.family;
-      if (fam && fam !== L.family && this.adults(b).length) { L.family = fam; this.log(b, `Familie ${fam} wohnt nun hier`); dirty = true; }
+      if (fam && fam !== L.family && this.adults(b).length) { L.family = fam; this.log(b, T.log.familyMoved(fam)); dirty = true; }
       // decay
       const old = L.condition;
       L.condition = Math.round(clamp(L.condition - this.decayRate(b, hh), 0.05, 1) * 10000) / 10000;
@@ -326,17 +316,14 @@ export class Houses {
     const ids = this.household(b).map((a) => a.info.id).slice(0, 2);
     if (L.condition < 0.5 && seen > 0.5) {
       this.lowSeen[b.id] = 0.5;
-      this.log(b, "Moos auf dem Dach, die Farbe blättert");
+      this.log(b, T.log.moss);
       this.c("verfall");
-      s.story(`verfall:${b.id}`, 40, "misc", s.rng.pick([
-        `Auf dem Dach von ${b.name} wächst Moos, die Farbe an den Läden blättert ab.`,
-        `${b.name} wirkt vernachlässigt: Moos auf den Ziegeln, ein Fensterladen hängt schief.`,
-      ]), ids, 0);
+      s.story(`verfall:${b.id}`, 40, "misc", s.rng.pick(T.neglected(b.name)), ids, 0);
     } else if (L.condition < 0.3 && seen > 0.3) {
       this.lowSeen[b.id] = 0.3;
-      this.log(b, "Das Haus verfällt zusehends");
+      this.log(b, T.log.decaying);
       this.c("verfall");
-      s.story(`verfall:${b.id}`, 40, "misc", `${b.name} verfällt zusehends. ${this.household(b).length ? `Der Familie ${L.family} fehlt das Geld für eine Ausbesserung.` : "Niemand wohnt mehr darin."}`, ids, 0);
+      s.story(`verfall:${b.id}`, 40, "misc", T.decayingStory(b.name, L.family!, this.household(b).length > 0), ids, 0);
     }
   }
 
@@ -347,18 +334,18 @@ export class Houses {
     const budget = money - 25;
     const o: Opt[] = [];
     const press = (this.pressure.get(b.id) ?? -1) >= this.day() ? 1.7 : 1;
-    const paintAge = this.daysSince(L, /gestrichen/);
+    const paintAge = this.daysSince(L, T.paintedRe);
     if (L.condition < 0.75) {
       const cost = Math.round(6 + 30 * (1 - L.condition));
-      if (cost <= budget) o.push({ key: "reparieren", cost, days: L.condition < 0.4 ? 3 : 2, nails: 30, de: `Das Haus ausbessern (Dach flicken, Läden richten), kostet ${cost} Taler`, w: (1 - L.condition) * 3.5, doing: "bessert das Dach aus" });
+      if (cost <= budget) o.push({ key: "reparieren", cost, days: L.condition < 0.4 ? 3 : 2, nails: 30, desc: T.opt.repair(cost), w: (1 - L.condition) * 3.5, doing: T.doing.reparieren });
     }
-    if (12 <= budget && paintAge > 90) o.push({ key: "streichen", cost: 12, days: 1, de: "Fensterläden und Tür frisch streichen (12 Taler)", w: 0.5 * press + (L.condition < 0.85 ? 0.3 : 0), doing: "streicht die Fensterläden" });
-    if (!L.flowers && 5 <= budget && s.season() !== "winter") o.push({ key: "blumen", cost: 5, days: 1, de: "Blumenkästen vor die Fenster hängen (5 Taler)", w: 0.55 * press, doing: "hängt Blumenkästen vor die Fenster" });
+    if (12 <= budget && paintAge > 90) o.push({ key: "streichen", cost: 12, days: 1, desc: T.opt.paint, w: 0.5 * press + (L.condition < 0.85 ? 0.3 : 0), doing: T.doing.streichen });
+    if (!L.flowers && 5 <= budget && s.season() !== "winter") o.push({ key: "blumen", cost: 5, days: 1, desc: T.opt.flowers, w: 0.55 * press, doing: T.doing.blumen });
     // Zunftzeichen
     for (const a of hh) {
       const sg = SIGN[a.info.job];
       if (!sg || L.sign === sg.key || s.age(a) < 18) continue;
-      if (15 <= budget) o.push({ key: "zeichen", what: sg.key, cost: 15, days: 1, iron: 1, de: `Ein Zunftzeichen über die Tür hängen: ${sg.de} (15 Taler)`, w: L.sign ? 0.3 : 1.1, doing: "hängt ein Zunftzeichen auf" });
+      if (15 <= budget) o.push({ key: "zeichen", what: sg.key, cost: 15, days: 1, iron: 1, desc: T.opt.sign(T.signs[sg.key]!.full), w: L.sign ? 0.3 : 1.1, doing: T.doing.zeichen });
       break;
     }
     // annexes
@@ -369,21 +356,21 @@ export class Houses {
       const A = ANNEX[k]!;
       if (A.cost > budget * (k === "holz" ? 1 : 0.6)) continue;
       const w = k === "holz" ? 0.45 : (0.25 + Math.min(1, money / 600) * 0.6) * press;
-      o.push({ key: "anbau", what: k, cost: A.cost, days: A.days, nails: A.nails, de: `${A.de[0]!.toUpperCase()}${A.de.slice(1)} (${A.cost} Taler)`, w, doing: A.doing });
+      o.push({ key: "anbau", what: k, cost: A.cost, days: A.days, nails: A.nails, desc: T.opt.annex(T.annex[k]!.ask, A.cost), w, doing: T.annex[k]!.doing });
       break; // one annex at a time, in this order of ambition
     }
     // second storey
     const floors = L.floors ?? defaultFloors(b, L);
-    if (floors === 1 && L.tier >= 1 && 170 <= budget * 0.6) o.push({ key: "stockwerk", cost: 170, days: 5, nails: 120, de: "Ein zweites Stockwerk aufsetzen (170 Taler)", w: 0.35 + Math.min(0.8, money / 1500) * press, doing: "zimmert am neuen Stockwerk" });
+    if (floors === 1 && L.tier >= 1 && 170 <= budget * 0.6) o.push({ key: "stockwerk", cost: 170, days: 5, nails: 120, desc: T.opt.storey, w: 0.35 + Math.min(0.8, money / 1500) * press, doing: T.doing.stockwerk });
     // new roof
-    if (L.tier === 0 && !L.roof && 80 <= budget * 0.7) o.push({ key: "dach", cost: 80, days: 3, nails: 60, de: "Das Strohdach durch ein Ziegeldach ersetzen (80 Taler)", w: 0.6 + (L.condition < 0.6 ? 0.4 : 0), doing: "deckt das Dach mit Ziegeln" });
+    if (L.tier === 0 && !L.roof && 80 <= budget * 0.7) o.push({ key: "dach", cost: 80, days: 3, nails: 60, desc: T.opt.roof, w: 0.6 + (L.condition < 0.6 ? 0.4 : 0), doing: T.doing.dach });
     // plot
     const plot = L.plot ?? [];
     const cand = ["garten", "obstbaum", "beet", "bank", ...(L.tier >= 2 ? ["brunnen"] : [])].filter((k) => !plot.includes(k));
     if (cand.length && plot.length < 3 && 4 <= budget) {
       const k = cand[this.hash(b.id + plot.length) % cand.length]!;
       const cost = k === "brunnen" ? 45 : 4;
-      if (cost <= budget * 0.6) o.push({ key: "hof", what: k, cost, days: k === "brunnen" ? 3 : 1, de: `${PLOT[k]!.de[0]!.toUpperCase()}${PLOT[k]!.de.slice(1)} (${cost} Taler)`, w: 0.4, doing: k === "garten" ? "gräbt einen Gemüsegarten um" : k === "brunnen" ? "gräbt einen Brunnen" : "werkelt im Hof" });
+      if (cost <= budget * 0.6) o.push({ key: "hof", what: k, cost, days: k === "brunnen" ? 3 : 1, desc: T.opt.plot(T.plot[k]!.ask, cost), w: 0.4, doing: k === "garten" ? T.doing.gardenDig : k === "brunnen" ? T.doing.wellDig : T.doing.yard });
     }
     return o;
   }
@@ -424,12 +411,10 @@ export class Houses {
     };
     const ai = s.ai;
     if (ai && s.speed <= 60) {
-      const crit: Record<string, string> = { nichts: "Nichts am Haus machen und das Geld sparen" };
-      for (const o of opts) crit[o.key + (o.what ? "_" + o.what : "")] = o.de;
-      const lage = `Familie ${L.family}: ${ad.length} Erwachsene, ${hh.length - ad.length} Kinder, zusammen ${Math.round(this.wealth(b))} Taler. ` +
-        `Zustand des Hauses: ${condDe(L.condition)}. ${L.annex?.length ? `Schon vorhanden: ${L.annex.map((x) => ANNEX_NAME[x] ?? x).join(", ")}. ` : ""}` +
-        `${(this.pressure.get(b.id) ?? -1) >= this.day() ? "Die Nachbarn haben gerade ihr Haus verschönert. " : ""}`;
-      ai.chooseLater(head, `${lage}${head.info.name} überlegt, ob die Familie in diesen Tagen etwas am Haus tut. Was ist vernünftig und passt zu ${head.info.sex === "f" ? "ihr" : "ihm"}?`, crit, (k) => {
+      const crit: Record<string, string> = { nichts: T.opt.nothing };
+      for (const o of opts) crit[o.key + (o.what ? "_" + o.what : "")] = o.desc;
+      const lage = T.situation(L.family!, ad.length, hh.length - ad.length, Math.round(this.wealth(b)), condText(L.condition), (L.annex ?? []).map((x) => T.annex[x]?.name ?? x), (this.pressure.get(b.id) ?? -1) >= this.day());
+      ai.chooseLater(head, `${lage}${T.ask(head.info.name, head.info.sex)}`, crit, (k) => {
         if (k === undefined) { apply(rule(), false); return; }
         if (k === "nichts") { apply(null, true); return; }
         apply(opts.find((o) => o.key + (o.what ? "_" + o.what : "") === k) ?? rule(), true);
@@ -455,11 +440,11 @@ export class Houses {
     const cost = o.cost + extra;
     this.pay(b, cost, fromSmithy ? (o.nails ?? 0) * 0.15 + (o.iron ?? 0) * 3 : 0);
     this.jobs.push({ house: b.id, kind: o.key, what: o.what, days: o.days, done: 0, lastDay: -1, doing: o.doing });
-    L.work = workDe(o);
+    L.work = workLabel(o);
     this.c("start:" + o.key + (o.what ? ":" + o.what : ""));
     this.c(ai ? "ai" : "rule");
     this.c("spent", cost);
-    if (o.days >= 3) s.remember(head, `Wir haben ${o.de.replace(/ \(.*\)$/, "").replace(/^\w/, (c) => c.toLowerCase())} begonnen. Das kostet, aber es lohnt sich.`);
+    if (o.days >= 3) s.remember(head, T.startedMemory(o.desc));
     this.send(b);
   }
 
@@ -491,59 +476,61 @@ export class Houses {
       case "reparieren":
         L.condition = clamp(Math.max(L.condition, 0.55) + 0.4, 0, 1);
         delete this.lowSeen[b.id];
-        this.log(b, "Ausgebessert: Dach geflickt, Läden gerichtet");
-        text = r.pick([`Familie ${fam} hat ihr Haus ausgebessert: Das Dach ist geflickt, die Läden hängen wieder gerade.`, `An ${b.name} wurde gehämmert: Das Haus ist wieder in Schuss.`]);
+        this.log(b, T.log.repaired);
+        text = r.pick(T.repairedStory(fam, b.name));
         notable = 0.5;
         break;
       case "streichen":
         L.paint = (L.paint ?? 0) + 1;
         L.condition = clamp(L.condition + 0.12);
-        this.log(b, "Fensterläden und Tür frisch gestrichen");
-        text = r.pick([`Familie ${fam} hat ihr Haus frisch gestrichen.`, `Neue Farbe an ${b.name}: Läden und Tür leuchten frisch gestrichen.`]);
+        this.log(b, T.log.painted);
+        text = r.pick(T.paintedStory(fam, b.name));
         notable = 0.6;
         break;
       case "blumen":
         L.flowers = true;
-        this.log(b, "Blumenkästen vor die Fenster gehängt");
-        text = `Vor den Fenstern von ${b.name} blühen jetzt Blumenkästen.`;
+        this.log(b, T.log.flowers);
+        text = T.flowersStory(b.name);
         notable = 0.4;
         break;
       case "zeichen": {
         L.sign = j.what;
         const sg = Object.values(SIGN).find((x) => x.key === j.what);
-        this.log(b, `Zunftzeichen aufgehängt: ${sg?.de.replace(/^(ein|eine|zwei) /, "") ?? "Schild"}`);
+        const st = sg ? T.signs[sg.key] : undefined;
+        this.log(b, T.log.signHung(st?.bare ?? T.signFallbackBare));
         const who = this.household(b).find((a) => SIGN[a.info.job]?.key === j.what);
-        text = `Am Haus ${who ? `von ${who.info.name}` : `der Familie ${fam}`} ${sg?.pl ? "hängen" : "hängt"} nun ${sg?.de ?? "ein Zunftzeichen"} über der Tür.`;
+        text = T.signStory(who?.info.name, fam, !!sg?.pl, st?.full ?? T.signFallbackFull);
         notable = 0.5;
         break;
       }
       case "anbau": {
         const A = ANNEX[j.what!]!;
         L.annex = [...(L.annex ?? []), j.what!];
-        this.log(b, A.log);
-        text = j.what === "holz" ? "" : r.pick([`Familie ${fam} hat ${A.done}.`, `${b.name} wächst: Die Familie hat ${A.done}.`]);
+        const AT = T.annex[j.what!]!;
+        this.log(b, AT.log);
+        text = j.what === "holz" ? "" : r.pick([T.annexDone(fam, AT.done), T.annexGrows(b.name, AT.done)]);
         notable = j.what === "holz" ? 0 : 1;
         break;
       }
       case "stockwerk":
         L.floors = 2;
         L.condition = clamp(L.condition + 0.2);
-        this.log(b, "Ein zweites Stockwerk aufgesetzt");
-        text = `${b.name} hat ein zweites Stockwerk bekommen. Familie ${fam} hat nun mehr Platz.`;
+        this.log(b, T.log.storey);
+        text = T.storeyStory(b.name, fam);
         notable = 1.5;
         break;
       case "dach":
         L.roof = "ziegel";
         L.condition = clamp(L.condition + 0.25);
-        this.log(b, "Neues Ziegeldach statt Stroh");
-        text = `Familie ${fam} hat das alte Strohdach durch ein Ziegeldach ersetzt.`;
+        this.log(b, T.log.roof);
+        text = T.roofStory(fam);
         notable = 1.2;
         break;
       case "hof": {
-        const P = PLOT[j.what!]!;
+        const P = T.plot[j.what!]!;
         L.plot = [...(L.plot ?? []), j.what!];
         this.log(b, P.log);
-        text = j.what === "brunnen" ? `Familie ${fam} hat ${P.done}.` : "";
+        text = j.what === "brunnen" ? T.annexDone(fam, P.done) : "";
         notable = j.what === "brunnen" ? 1 : 0.2;
         break;
       }
@@ -579,13 +566,13 @@ export class Houses {
         s.setEmotion(a, "anger", 0.25 + 0.1 * notable);
         if (owner) s.setRel(a, owner, (a.rel[owner.info.id] ?? 0) - 0.03 * notable);
         if (a.life) { a.life.envy = clamp(a.life.envy + 0.04 * notable); if (owner && a.life.envy > 0.15) a.life.envyOf = owner.info.id; }
-        s.remember(a, `Die ${L.family} protzen mit ihrem Haus. Woher haben die das Geld?`);
-        if (notable >= 1 && owner) s.story(`hausneid:${a.info.id}`, 40, "conflict", `${a.info.name} tuschelt über das herausgeputzte Haus der Familie ${L.family}.`, [a.info.id, owner.info.id], 0);
+        s.remember(a, T.envyMemory(L.family!));
+        if (notable >= 1 && owner) s.story(`hausneid:${a.info.id}`, 40, "conflict", T.envyStory(a.info.name, L.family!), [a.info.id, owner.info.id], 0);
       } else {
         this.c("bewunderung");
         s.setEmotion(a, r.chance(0.5) ? "joy" : "curious", 0.2 + 0.1 * notable);
         if (owner) s.setRel(a, owner, (a.rel[owner.info.id] ?? 0) + 0.02 * notable);
-        s.remember(a, `Das Haus der ${L.family} ist schön geworden.`);
+        s.remember(a, T.admireMemory(L.family!));
         // keeping up with the neighbours
         if (theirW > 60 && r.chance(0.5)) { this.pressure.set(o.id, this.day() + 20); this.next[o.id] = Math.min(this.next[o.id] ?? 0, this.day() + r.int(2, 6)); }
       }
@@ -611,17 +598,11 @@ export function defaultFloors(b: Building, L: HouseLook): 1 | 2 {
   return ((h >>> 0) % 100) < (L.tier >= 2 ? 80 : 55) ? 2 : 1;
 }
 
-function condDe(c: number) { return c > 0.85 ? "sehr gut" : c > 0.65 ? "ordentlich" : c > 0.45 ? "etwas heruntergekommen" : c > 0.25 ? "schlecht, Moos und schiefe Läden" : "baufällig"; }
-function workDe(o: Opt) {
+function condText(c: number) { return T.condition[c > 0.85 ? 0 : c > 0.65 ? 1 : c > 0.45 ? 2 : c > 0.25 ? 3 : 4]!; }
+function workLabel(o: Opt) {
   switch (o.key) {
-    case "reparieren": return "Ausbesserung";
-    case "streichen": return "Anstrich";
-    case "blumen": return "Blumenkästen";
-    case "zeichen": return "Zunftzeichen";
-    case "anbau": return ANNEX_NAME[o.what!] ?? "Anbau";
-    case "stockwerk": return "zweites Stockwerk";
-    case "dach": return "neues Ziegeldach";
-    case "hof": return PLOT[o.what!]?.done.replace(/^einen? /, "").replace(/ \w+$/, "") ?? "Hof";
+    case "anbau": return T.annex[o.what!]?.name ?? T.workFallbackAnbau;
+    case "hof": return T.plot[o.what!]?.work ?? T.plotFallbackWork;
+    default: return T.work[o.key] ?? o.key;
   }
-  return o.key;
 }

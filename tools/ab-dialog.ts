@@ -1,6 +1,7 @@
-// A/B-Test: echte erfasste Dialog-Prompts (data/llm-capture.jsonl, Antworten von Nemotron) noch einmal
-// an das gerade geladene Modell schicken und beide Antworten mit denselben Regeln bewerten.
-// Aufruf: bun tools/ab-dialog.ts [anzahl=300] [modell=gemma-4-26b] [parallel=3]
+// A/B test: resend real captured dialogue prompts (data/llm-capture.jsonl, answers from Nemotron) to the
+// currently loaded model and score both answers with the same rules.
+// Usage: bun tools/ab-dialog.ts [count=300] [model=gemma-4-26b] [parallel=3]
+// The prompt patterns below match the captured prompt text (English and German worlds; see server/text/brain.ts).
 import { readFileSync, writeFileSync } from "node:fs";
 import { looseJson } from "../server/ai/llm.ts";
 
@@ -22,13 +23,14 @@ for (const l of readFileSync("data/llm-capture.jsonl", "utf8").split("\n")) {
 const pick: Rec[] = [];
 for (let i = 0; i < N && all.length; i++) pick.push(all[Math.floor((i * all.length) / N)]!);
 
+// Bavarian dialect markers: only meaningful for German captures
 const DIALECT = /\b(nit|net|hab|Leut|is|gell|des|bissl|ham|nix|grad|auf'm|in'n|mei|i)\b|'s\b/i;
 interface Score { json: boolean; lines: number; want: number; alt: number; self: number; dialect: number; long: number; outcomeOk: boolean | null; trunc: boolean; ms: number; outTok: number; chars: number }
 function score(r: Rec, out: string, ms: number, outTok: number, finish?: string): Score {
   const u = r.req.messages[1]!.content;
-  const want = Number(u.match(/Schreibe (\d+) Zeilen/)?.[1] ?? 0);
-  const planned = u.match(/Vorgegebener Ausgang: (\w+)/)?.[1] ?? null;
-  const na = (u.match(/A \(([^)]+)\) beginnt/)?.[1] ?? "").toLowerCase(), nb = (u.match(/dann B \(([^)]+)\)/)?.[1] ?? "").toLowerCase();
+  const want = Number(u.match(/(?:Write|Schreibe) (\d+) (?:lines|Zeilen)/)?.[1] ?? 0);
+  const planned = u.match(/(?:Prescribed outcome|Vorgegebener Ausgang): (\w+)/)?.[1] ?? null;
+  const na = (u.match(/A \(([^)]+)\) (?:begins|beginnt)/)?.[1] ?? "").toLowerCase(), nb = (u.match(/(?:then|dann) B \(([^)]+)\)/)?.[1] ?? "").toLowerCase();
   const j = looseJson(out);
   const z: { wer?: string; text?: string }[] = Array.isArray(j?.zeilen) ? j.zeilen : [];
   let alt = 0, self = 0, dialect = 0, long = 0, chars = 0;
@@ -59,12 +61,12 @@ async function worker() {
       const ms = performance.now() - t0;
       resA.push(score(r, r.out, r.ms, r.usage?.completion_tokens ?? 0, r.finish));
       resB.push(score(r, out, ms, j.usage?.completion_tokens ?? 0, j.choices?.[0]?.finish_reason));
-      if (samples.length < 25 && i % 12 === 0) samples.push(`### Beispiel ${i}\n**Auftrag (Ende):** ${r.req.messages[1]!.content.split("\n").slice(-3).join(" ")}\n\n**Nemotron:**\n${fmt(r.out)}\n\n**${MODEL}:**\n${fmt(out)}\n`);
+      if (samples.length < 25 && i % 12 === 0) samples.push(`### Example ${i}\n**Task (end):** ${r.req.messages[1]!.content.split("\n").slice(-3).join(" ")}\n\n**Nemotron:**\n${fmt(r.out)}\n\n**${MODEL}:**\n${fmt(out)}\n`);
     } catch (e) { errs++; }
     if (++done % 25 === 0) console.log(`${done}/${pick.length}`);
   }
 }
-function fmt(out: string) { const j = looseJson(out); if (!j?.zeilen) return "```\n" + out.slice(0, 600) + "\n```"; return j.zeilen.map((z: any) => `- ${z.wer}: ${z.text}`).join("\n") + `\n- _(Ausgang: ${j.ausgang})_`; }
+function fmt(out: string) { const j = looseJson(out); if (!j?.zeilen) return "```\n" + out.slice(0, 600) + "\n```"; return j.zeilen.map((z: any) => `- ${z.wer}: ${z.text}`).join("\n") + `\n- _(outcome: ${j.ausgang})_`; }
 
 await Promise.all(Array.from({ length: PAR }, worker));
 
@@ -73,24 +75,24 @@ function sum(rs: Score[]) {
   const ms = rs.map((r) => r.ms).sort((a, b) => a - b), oc = rs.filter((r) => r.outcomeOk !== null);
   const pct = (x: number, d: number) => (d ? ((100 * x) / d).toFixed(1) + " %" : "-");
   return {
-    "gültiges JSON": pct(ok.length, n),
-    "Zeilenzahl genau": pct(ok.filter((r) => r.lines === r.want).length, ok.length),
-    "Sprecherwechsel korrekt": pct(ok.reduce((a, r) => a + r.alt, 0), L),
-    "redet sich selbst an": pct(ok.reduce((a, r) => a + r.self, 0), L),
-    "Zeilen mit Dialekt/Umgangssprache": pct(ok.reduce((a, r) => a + r.dialect, 0), L),
-    "Zeilen > 110 Zeichen": pct(ok.reduce((a, r) => a + r.long, 0), L),
-    "Ausgang wie vorgegeben": pct(oc.filter((r) => r.outcomeOk).length, oc.length),
-    "abgeschnitten": pct(rs.filter((r) => r.trunc).length, n),
-    "Ø Zeichen pro Zeile": (ok.reduce((a, r) => a + r.chars, 0) / L).toFixed(0),
-    "Ø Ausgabe-Token": (rs.reduce((a, r) => a + r.outTok, 0) / (n || 1)).toFixed(0),
-    "Antwortzeit Median": (ms[n >> 1]! / 1000).toFixed(2) + " s",
-    "Antwortzeit 95 %": (ms[Math.floor(n * 0.95)]! / 1000).toFixed(2) + " s",
+    "valid JSON": pct(ok.length, n),
+    "exact line count": pct(ok.filter((r) => r.lines === r.want).length, ok.length),
+    "speaker alternation correct": pct(ok.reduce((a, r) => a + r.alt, 0), L),
+    "addresses itself": pct(ok.reduce((a, r) => a + r.self, 0), L),
+    "lines with dialect/colloquial speech": pct(ok.reduce((a, r) => a + r.dialect, 0), L),
+    "lines > 110 characters": pct(ok.reduce((a, r) => a + r.long, 0), L),
+    "outcome as prescribed": pct(oc.filter((r) => r.outcomeOk).length, oc.length),
+    "truncated": pct(rs.filter((r) => r.trunc).length, n),
+    "avg characters per line": (ok.reduce((a, r) => a + r.chars, 0) / L).toFixed(0),
+    "avg output tokens": (rs.reduce((a, r) => a + r.outTok, 0) / (n || 1)).toFixed(0),
+    "response time median": (ms[n >> 1]! / 1000).toFixed(2) + " s",
+    "response time 95 %": (ms[Math.floor(n * 0.95)]! / 1000).toFixed(2) + " s",
   };
 }
 const A = sum(resA), B = sum(resB);
-let md = `# A/B-Test Dialoge: Nemotron vs. ${MODEL}\n\n${resB.length} echte Dialog-Prompts aus der Erfassung, ${PAR} parallel, Fehler: ${errs}.\n` +
-  `Nemotron-Zeiten stammen aus dem Live-Betrieb (unter Last), ${MODEL} wurde im Test gemessen.\n\n| Messgröße | Nemotron | ${MODEL} |\n|---|---|---|\n`;
+let md = `# A/B test dialogues: Nemotron vs. ${MODEL}\n\n${resB.length} real dialogue prompts from the capture, ${PAR} in parallel, errors: ${errs}.\n` +
+  `Nemotron timings come from live operation (under load); ${MODEL} was measured in the test.\n\n| Metric | Nemotron | ${MODEL} |\n|---|---|---|\n`;
 for (const k of Object.keys(A)) md += `| ${k} | ${(A as any)[k]} | ${(B as any)[k]} |\n`;
-md += "\n## Beispiele nebeneinander\n\n" + samples.join("\n");
+md += "\n## Examples side by side\n\n" + samples.join("\n");
 writeFileSync("data/ab-dialog.md", md);
-console.log(md.split("## Beispiele")[0]);
+console.log(md.split("## Examples")[0]);

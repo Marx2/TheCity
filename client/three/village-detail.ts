@@ -1,4 +1,4 @@
-// [Optik] Village life & detail: everything small that makes the village feel inhabited.
+// [Visuals] Village life & detail: everything small that makes the village feel inhabited.
 //  • roads: kerb stones near the centre, wheel ruts, street lanterns (glow at night), signposts at crossings
 //  • plots & fields: rail fences around fields, pastures with sheep / cows, haystacks (summer/autumn),
 //    vegetable patches at the farms, wood piles, barrels / crates / sacks at workshops and the market
@@ -13,7 +13,7 @@ import * as THREE from "three";
 import type { Building, Season, Terrain, WorldMap } from "../../shared/protocol.ts";
 import { rng, strSeed } from "./models/kit.ts";
 import type { TerrainData } from "./terrain3d.ts";
-import { natureExtras } from "./props.ts"; // [Natur]
+import { natureExtras } from "./props.ts"; // [Nature]
 import { quality } from "./quality.ts";
 
 // ---------------------------------------------------------------- templates (merged, vertex-coloured, non-indexed)
@@ -148,7 +148,7 @@ function templates(): Tpls {
     t.woodpile = tpl(p);
     t.woodSnow = tpl([[box(0.6, 0.04, 0.24), 0xf4f8fc, M(0, 0.25, 0)], [box(0.5, 0.03, 0.34), 0xf4f8fc, M(0, 0.17, 0, 0.7, 0, 0)]]);
   }
-  // Heumandl: hay stack around a pole
+  // hay stook: hay stack around a pole
   t.hay = tpl([
     [lathe([[0, 0], [0.24, 0], [0.25, 0.08], [0.2, 0.26], [0.11, 0.4], [0.03, 0.47], [0, 0.48]], 12), 0xc0a058],
     [cyl(0.012, 0.012, 0.16, 5), woodD, M(0, 0.52, 0)],
@@ -198,7 +198,7 @@ function templates(): Tpls {
     p.push([lathe([[0, 0], [0.12, 0], [0.1, 0.08], [0, 0.08]], 8), 0x8a8478]);
     t.maypole = tpl(p);
   }
-  // ---- [Natur] garden & farmyard clutter
+  // ---- [Nature] garden & farmyard clutter
   // picket fence segment along +x (length 1): pointed pickets between two rails, weathered whitewash
   {
     const p: TPart[] = [[box(0.04, 0.3, 0.04), woodD, M(0, 0.15, 0)], [box(1.0, 0.03, 0.018), 0xd8d0bc, M(0.5, 0.09, -0.012)], [box(1.0, 0.03, 0.018), 0xd8d0bc, M(0.5, 0.2, -0.012)]];
@@ -358,7 +358,7 @@ function templates(): Tpls {
 // ---------------------------------------------------------------- baking into layer/chunk buffers
 type Layer = "static" | "snow" | "hay" | "crops" | "flSpring" | "flSummer" | "flAutumn" | "laundry" | "reeds" | "glass" | "pool";
 const SWAY: Partial<Record<Layer, number>> = { flSpring: 0.02, flSummer: 0.02, flAutumn: 0.02, laundry: 0.06, reeds: 0.05 };
-const SHADOW: Partial<Record<Layer, boolean>> = { static: quality === "hoch", hay: quality !== "niedrig", laundry: quality === "hoch" }; // [Natur] small clutter casts no shadows below "hoch"
+const SHADOW: Partial<Record<Layer, boolean>> = { static: quality === "hoch", hay: quality !== "niedrig", laundry: quality === "hoch" }; // [Nature] small clutter casts no shadows below "hoch"
 class Buf {
   pos: number[] = []; nrm: number[] = []; col: number[] = []; sway: number[] = [];
 }
@@ -378,7 +378,7 @@ const CH = 32;
 export function createVillageDetail(map: WorldMap, buildings: Building[], terrain: TerrainData): VillageDetail {
   const W = map.width, Hh = map.height;
   const tp = templates();
-  const fract = (v: number) => v - Math.floor(v); // [Freie Ausrichtung]
+  const fract = (v: number) => v - Math.floor(v); // [Free orientation]
   const LOOSE = new Set<Tpl | undefined>([tp.sack, tp.bench, tp.crate, tp.barrel, tp.chopBlock, tp.trough, tp.skeps, tp.basket, tp.pumpkin, tp.hay, tp.scarecrow, tp.pots, tp.stone]);
   const root = new THREE.Group();
   root.name = "village-detail";
@@ -397,7 +397,7 @@ export function createVillageDetail(map: WorldMap, buildings: Building[], terrai
     if (b.door.x >= 0 && b.door.y >= 0 && b.door.x < W && b.door.y < Hh) occ[b.door.y * W + b.door.x] = 1;
   }
   for (const p of map.props) if (p.kind !== "flowers" && p.kind !== "wheat") { const x = Math.floor(p.x), y = Math.floor(p.y); if (x >= 0 && y >= 0 && x < W && y < Hh && !occ[y * W + x]) occ[y * W + x] = 2; }
-  for (const i of natureExtras(map, buildings).blocked) if (!occ[i]) occ[i] = 2; // [Natur] fruit trees / willows from props.ts
+  for (const i of natureExtras(map, buildings).blocked) if (!occ[i]) occ[i] = 2; // [Nature] fruit trees / willows from props.ts
   const isGreen = (x: number, y: number) => { const t = ter(x, y); return t === "grass" || t === "meadow"; };
   const free = (x: number, y: number) => isGreen(x, y) && !occ[y * W + x] && known(x, y);
   const use = (x: number, y: number) => { if (x >= 0 && y >= 0 && x < W && y < Hh) occ[y * W + x] = 3; };
@@ -418,7 +418,7 @@ export function createVillageDetail(map: WorldMap, buildings: Building[], terrai
     let b = bufs.get(key);
     if (!b) bufs.set(key, (b = new Buf()));
     const gy = y ?? hAt(x, z);
-    if (LOOSE.has(t)) rotY += (fract(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) - 0.5) * 0.9; // [Freie Ausrichtung] loose items stand at natural angles (±26°)
+    if (LOOSE.has(t)) rotY += (fract(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) - 0.5) * 0.9; // [Free orientation] loose items stand at natural angles (±26°)
     tmp.compose(v3.set(x, gy, z), new THREE.Quaternion().setFromAxisAngle(n3.set(0, 1, 0), rotY), new THREE.Vector3(s, s, s));
     if (extra) tmp.multiply(extra);
     nm.getNormalMatrix(tmp);
@@ -538,7 +538,7 @@ export function createVillageDetail(map: WorldMap, buildings: Building[], terrai
       if (bldg[(y + dy) * W + x + dx]) continue;
       if (R() < 0.22) continue; // gaps / gates
       // the edge between the tiles, fence slightly outside the field
-      const fen = strSeed(`sw${Math.floor(x / 7)},${Math.floor(y / 7)}`) % 3 === 0 ? tp.stoneWall! : tp.fence!; // [Natur] dry stone walls on some field edges
+      const fen = strSeed(`sw${Math.floor(x / 7)},${Math.floor(y / 7)}`) % 3 === 0 ? tp.stoneWall! : tp.fence!; // [Nature] dry stone walls on some field edges
       if (dx) { const fx = dx > 0 ? x + 1.04 : x - 0.04; add("static", fen, fx, y, -Math.PI / 2, 1, undefined, (hAt(fx, y) + hAt(fx, y + 1)) / 2); }
       else { const fz = dy > 0 ? y + 1.04 : y - 0.04; add("static", fen, x, fz, 0, 1, undefined, (hAt(x, fz) + hAt(x + 1, fz)) / 2); }
     }
@@ -575,7 +575,7 @@ export function createVillageDetail(map: WorldMap, buildings: Building[], terrai
       for (let y = z0; y < z0 + ph; y++) for (let x = x0; x < x0 + pw; x++) use(x, y);
       fenceRect(x0, z0, pw, ph, Math.floor(fr() * 18));
       pastures.push({ x0: x0 + 0.35, z0: z0 + 0.35, x1: x0 + pw - 0.35, z1: z0 + ph - 0.35, kind: fi % 2 ? "cow" : "sheep" });
-      add("static", tp.trough!, x0 + 0.5, z0 + 0.3, 0); // [Natur] water trough
+      add("static", tp.trough!, x0 + 0.5, z0 + 0.3, 0); // [Nature] water trough
     }
     // vegetable patch
     const vr = findRect(cx, cz, 2, 2, 2, 7);
@@ -585,7 +585,7 @@ export function createVillageDetail(map: WorldMap, buildings: Building[], terrai
       const rot = fr() < 0.5 ? 0 : Math.PI / 2;
       add("crops", tp.bed!, x0 + 1, z0 + 1, rot);
       add("crops", tp.crops!, x0 + 1, z0 + 1, rot);
-      // [Natur] wattle fence around the patch (gap on one side)
+      // [Nature] wattle fence around the patch (gap on one side)
       const hw = rot ? 0.6 : 0.82, hd = rot ? 0.82 : 0.6;
       add("static", tp.wattle!, x0 + 1 - hw, z0 + 1 - hd, 0, 1, undefined, undefined, new THREE.Matrix4().makeScale(hw * 2, 1, 1));
       add("static", tp.wattle!, x0 + 1 - hw, z0 + 1 + hd, 0, 1, undefined, undefined, new THREE.Matrix4().makeScale(hw * 0.8, 1, 1));
@@ -608,7 +608,7 @@ export function createVillageDetail(map: WorldMap, buildings: Building[], terrai
     for (let k = 0; k < 2; k++) add("static", tp.barrel!, d.x + 0.15 + k * 0.17, d.y + 0.2, fr() * 6);
     add("static", tp.sack!, d.x + 0.85, d.y + 0.25, fr() * 6);
     chickenSpots.push([d.x + 0.5, d.y + 0.9]);
-    // [Natur] parked hay cart, bee skeps, a chopping block
+    // [Nature] parked hay cart, bee skeps, a chopping block
     const cr = findRect(cx, cz, 1, 1, 2, 5);
     if (cr) { use(cr[0], cr[1]); const rr = fr() * 6; add("static", tp.cart!, cr[0] + 0.5, cr[1] + 0.5, rr); add("hay", tp.cartHay!, cr[0] + 0.5, cr[1] + 0.5, rr); }
     const br = findRect(cx, cz, 1, 1, 3, 7);
@@ -639,7 +639,7 @@ export function createVillageDetail(map: WorldMap, buildings: Building[], terrai
     const r = rng(strSeed(b.id + ":props"));
     if (b.kind === "woodcutter") near(b, (x, z, rot) => { add("static", tp.woodpile!, x, z, rot, 1); add("snow", tp.woodSnow!, x, z, rot, 1); }, 3, "wp");
     if (b.kind === "bakery") { near(b, (x, z, rot) => { add("static", tp.woodpile!, x, z, rot, 0.8); add("snow", tp.woodSnow!, x, z, rot, 0.8); }, 1, "wp"); near(b, (x, z) => add("static", tp.sack!, x, z, r() * 6, 1), 3, "sk"); }
-    if (b.kind === "mill" || b.kind === "woodcutter") { // [Natur] parked cart with sacks / logs
+    if (b.kind === "mill" || b.kind === "woodcutter") { // [Nature] parked cart with sacks / logs
       const c = findRect(b.x + b.w / 2, b.y + b.h / 2, 1, 1, 2, 4);
       if (c) { use(c[0], c[1]); const rr = r() * 6; add("static", tp.cart!, c[0] + 0.5, c[1] + 0.5, rr); add("static", b.kind === "mill" ? tp.cartSacks! : tp.cartLogs!, c[0] + 0.5, c[1] + 0.5, rr); }
     }
@@ -661,7 +661,7 @@ export function createVillageDetail(map: WorldMap, buildings: Building[], terrai
     }
   }
 
-  // ---- [Natur] around the houses: flower beds and pots at the front, firewood at a side wall, a bench by the door,
+  // ---- [Nature] around the houses: flower beds and pots at the front, firewood at a side wall, a bench by the door,
   //      fenced back gardens (picket or wattle) with bee skeps; scarecrows on the fields; lanterns at public doors
   const houses = buildings.filter((b) => b.kind === "house");
   const front = (b: Building): [number, number] => b.door.y >= b.y + b.h ? [0, 1] : b.door.y < b.y ? [0, -1] : b.door.x >= b.x + b.w ? [1, 0] : [-1, 0];
@@ -867,7 +867,7 @@ export function createVillageDetail(map: WorldMap, buildings: Building[], terrai
       if (!inVillage(x, y, 12) || !free(x, y)) continue;
       const mead = ter(x, y) === "meadow";
       const r = rng(strSeed(`fl${x},${y}`));
-      if (r() > (mead ? 0.85 : 0.18) * (quality === "niedrig" ? 0.4 : quality === "mittel" ? 0.7 : 1)) continue; // [Natur] density by quality
+      if (r() > (mead ? 0.85 : 0.18) * (quality === "niedrig" ? 0.4 : quality === "mittel" ? 0.7 : 1)) continue; // [Nature] density by quality
       const n = mead ? 2 + Math.floor(r() * 3) : 1;
       for (let i = 0; i < n; i++) {
         const fx = x + 0.1 + r() * 0.8, fz = y + 0.1 + r() * 0.8, rot = r() * 6, s = 0.8 + r() * 0.5;

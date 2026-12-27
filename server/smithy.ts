@@ -1,10 +1,10 @@
-// TheCity — "Schmiede": Produktionskette Stufe 1 (Köhler → Holzkohle, Bergleute → Erz, Schmied → Eisen → Werkzeug/Nägel/Spieße).
+// TheCity — [Smithy]: production chain stage 1 (charcoal burner → charcoal, miners → ore, smith → iron → tools/nails/spears).
 //
-// Everything lives in this module; sim.ts only calls a few hooks marked [Schmiede]:
-//   preDecide(a)   – night watch at the burning Kohlenmeiler (before "sleep" in decide())
-//   workplaceFor / workTask – the new jobs Köhler(in) and Bergmann/Bergfrau, the smith's chain work, wood deliveries
+// Everything lives in this module; sim.ts only calls a few hooks marked [Smithy]:
+//   preDecide(a)   – night watch at the burning charcoal stack (before "sleep" in decide())
+//   workplaceFor / workTask – the new jobs charcoal burner and miner, the smith's chain work, wood deliveries
 //   toolMult(a)    – worn / new / hardened tools change the output of farmers (updateNeeds)
-//   daily()        – Meiler burn + fire risk, tool wear and orders, staffing, council motions, stories
+//   daily()        – stack burn + fire risk, tool wear and orders, staffing, council motions, stories
 //   view() / detail(a) / save() / load()
 // Other modules may call (documented in docs/schmiede.md):
 //   have(good), take(good, n), toolMult(a), wear(a, v), huntBonus(n) (drama.ts wolf hunt)
@@ -12,14 +12,15 @@ import { MINUTES_PER_DAY, type Building, type Job, type SmithyView } from "../sh
 import type { Agent, Sim } from "./sim.ts";
 import { clamp } from "./rng.ts";
 import { convinced } from "./knowledge.ts";
-import { jobDe } from "./speech.ts";
+import { jobLabel } from "./speech.ts";
+import { T } from "./text/smithy.ts";
 
 type Task = Parameters<Sim["assign"]>[1];
 interface Pt { x: number; y: number }
 
 export type Good = "holzkohle" | "erz" | "eisen" | "werkzeug" | "naegel" | "spiesse";
 export const GOODS: Good[] = ["holzkohle", "erz", "eisen", "werkzeug", "naegel", "spiesse"];
-export const GOOD_DE: Record<Good, string> = { holzkohle: "Holzkohle", erz: "Erz", eisen: "Eisen", werkzeug: "Werkzeug", naegel: "Nägel & Beschläge", spiesse: "Spieße" };
+export const GOOD_LABEL = T.goods as Record<Good, string>;
 
 type MeilerPhase = "schichten" | "brennt" | "kuehlt";
 interface Meiler { x: number; y: number; phase: MeilerPhase; wood: number; next: number; end: number; fire?: boolean; burns: number }
@@ -47,28 +48,27 @@ export interface SmithySave {
 }
 
 // ---------------------------------------------------------------- tuning
-// [Wirtschaft] every producing trade needs a tool now (economy.ts); without one (quality 0) work runs at 35 %
+// [Economy] every producing trade needs a tool now (economy.ts); without one (quality 0) work runs at 35 %
 const TOOL_USERS: Job[] = ["farmer", "woodcutter", "miner", "charcoaler", "miller", "baker", "smith", "hunter", "weaver", "carpenter", "brickmaker", "limeburner", "glassmaker", "tanner"];
 const WEAR = 0.005;                 // tool quality lost per working day (hardened: ×0.6)
-const STACK = 60;                   // wood units per Meiler batch
+const STACK = 60;                   // wood units per stack batch
 const COAL_YIELD = 0.5;             // charcoal per wood unit
 const BURN_DAYS: [number, number] = [5, 7];
 const FIRE_RISK = { watched: 0.006, unwatched: 0.07 };
 const ORE_PER_HOUR = 0.27;          // per miner (× tool × skill)
-const SMELT = { erz: 2, holzkohle: 2 };      // → 1 eisen (Schmelzofen, Luppe ausschmieden)
+const SMELT = { erz: 2, holzkohle: 2 };      // → 1 eisen (smelting furnace, hammering out the bloom)
 const FORGE_COAL = 0.5;             // charcoal per forged piece
 const NAILS_PER_IRON = 60, SPEARS_PER_IRON = 2;
 const CAP: Record<Good, number> = { holzkohle: 45, erz: 30, eisen: 12, werkzeug: 8, naegel: 900, spiesse: 12 };
 const TOOL_PRICE = 6;
-const IMPORT_PRICE = 9;             // Taler per bar of foreign iron (merchant)
+const IMPORT_PRICE = 9;             // coins per bar of foreign iron (merchant)
 const COST = { meiler: 40, grube: 90 };
 const START: Record<Good, number> = { holzkohle: 6, erz: 0, eisen: 3, werkzeug: 1, naegel: 300, spiesse: 3 };
 
-const TOOL_DE: Partial<Record<Job, string>> = { farmer: "Sense", woodcutter: "Axt", miner: "Keilhaue", charcoaler: "Schaufel",
-  miller: "Mühlhaue", baker: "Backschieber", smith: "Hammer & Zange", hunter: "Bogen & Messer", weaver: "Webkamm", carpenter: "Säge", brickmaker: "Ziegelform", limeburner: "Kalkschaufel", glassmaker: "Glaspfeife", tanner: "Schabeisen" /* [Entwicklung] */ }; // [Wirtschaft]
+// [Economy] tool of each job (names in T.tools)
 
 export class Smithy {
-  /** [Wirtschaft] the smithy goods live in the village store (economy.ts); this is the same object */
+  /** [Economy] the smithy goods live in the village store (economy.ts); this is the same object */
   get goods(): Record<Good, number> { return this.s.economy.g as unknown as Record<Good, number>; }
   meiler?: Meiler;
   meilerSite?: Pt;
@@ -96,10 +96,8 @@ export class Smithy {
   private get r() { return this.s.rng; }
   private day() { return this.s.dayAbs(); }
   private cnt(k: string, v = 1) { this.stats[k] = (this.stats[k] ?? 0) + v; }
-  private er(a: Agent) { return a.info.sex === "f" ? "sie" : "er"; }
-  private ihr(a: Agent) { return a.info.sex === "f" ? "ihre" : "seine"; }
-  private jn(a: Agent, job: Job = a.info.job) { return jobDe(job, a.info.sex); }
-  private add(g: Good, n: number) { this.s.economy.change(g, n, "schmiede"); } // [Wirtschaft] through the village store
+  private jn(a: Agent, job: Job = a.info.job) { return jobLabel(job, a.info.sex); }
+  private add(g: Good, n: number) { this.s.economy.change(g, n, "schmiede"); } // [Economy] through the village store
   private workers(job: Job) { return this.s.living().filter((a) => a.info.job === job); }
   private near(c: Pt, rad: number, list: Pt[]) { return list.filter((p) => Math.abs(p.x - c.x) <= rad && Math.abs(p.y - c.y) <= rad); }
   private ring(c: Pt, r0: number, r1: number): Pt[] {
@@ -137,15 +135,15 @@ export class Smithy {
   toolMult(a: Agent): number {
     if (!TOOL_USERS.includes(a.info.job)) return 1;
     const q = this.tool(a);
-    return q <= 0.02 ? 0.35 : 0.8 + 0.3 * q; // [Wirtschaft] broken / no tool: 35 %
+    return q <= 0.02 ? 0.35 : 0.8 + 0.3 * q; // [Economy] broken / no tool: 35 %
   }
-  /** [Wirtschaft] does this job need a tool */
+  /** [Economy] does this job need a tool */
   usesTool(a: Agent): boolean { return TOOL_USERS.includes(a.info.job); }
   wear(a: Agent, v: number) {
     if (!TOOL_USERS.includes(a.info.job)) return;
     this.tools[a.info.id] = Math.max(0, this.tool(a) - v * (this.hard.has(a.info.id) ? 0.6 : 1));
   }
-  /** drama.ts wolf hunt: extra success chance from Spieße (some break) */
+  /** drama.ts wolf hunt: extra success chance from spears (some break) */
   huntBonus(hunters: number): number {
     const sp = this.have("spiesse");
     if (!sp || hunters <= 0) return 0;
@@ -162,7 +160,7 @@ export class Smithy {
   // ------------------------------------------------------------ persistence
   save(): SmithySave {
     return {
-      v: 1, goods: Object.fromEntries(GOODS.map((k) => [k, this.goods[k]])) as Record<Good, number> /* [Wirtschaft] stored in economy too */, meiler: this.meiler, meilerSite: this.meilerSite, pit: this.pit, pitOpen: this.pitOpen,
+      v: 1, goods: Object.fromEntries(GOODS.map((k) => [k, this.goods[k]])) as Record<Good, number> /* [Economy] stored in economy too */, meiler: this.meiler, meilerSite: this.meilerSite, pit: this.pit, pitOpen: this.pitOpen,
       tools: this.tools, hard: [...this.hard], orders: this.orders, prev: this.prev, short: this.short,
       asked: this.asked, rejected: this.rejected, declined: this.declined, firsts: this.firsts, stats: this.stats,
       lastHire: this.lastHire, freezeUntil: this.freezeUntil,
@@ -170,7 +168,7 @@ export class Smithy {
   }
   load(d?: Partial<SmithySave>) {
     if (!d) return;
-    this.s.economy.migrateSmithy({ ...START, ...(d.goods ?? {}) }); // [Wirtschaft] used by economy.load() for old saves
+    this.s.economy.migrateSmithy({ ...START, ...(d.goods ?? {}) }); // [Economy] used by economy.load() for old saves
     this.meiler = d.meiler; this.meilerSite = d.meilerSite; this.pit = d.pit; this.pitOpen = !!d.pitOpen;
     this.tools = d.tools ?? {}; this.hard = new Set(d.hard ?? []); this.orders = d.orders ?? []; this.prev = d.prev ?? {};
     this.short = d.short ?? {}; this.asked = d.asked ?? {}; this.rejected = d.rejected ?? {}; this.declined = d.declined ?? {};
@@ -178,16 +176,16 @@ export class Smithy {
   }
 
   // ------------------------------------------------------------ sites
-  /** Kohlenmeiler: open ground at the forest edge near the woodcutter hut, away from houses */
+  /** charcoal stack: open ground at the forest edge near the woodcutter hut, away from houses */
   private findMeilerSite(): Pt | undefined {
-    const s = this.s, W = s.map.width, H = s.map.height, T = s.map.terrain;
+    const s = this.s, W = s.map.width, H = s.map.height, TER = s.map.terrain;
     const wc = s.buildings.find((b) => b.kind === "woodcutter")?.door ?? { x: 12, y: 21 };
-    const ter = (x: number, y: number) => (x < 0 || y < 0 || x >= W || y >= H ? "water" : T[y * W + x]);
+    const ter = (x: number, y: number) => (x < 0 || y < 0 || x >= W || y >= H ? "water" : TER[y * W + x]);
     const treeAt = new Set(s.map.props.filter((p) => p.kind.startsWith("tree")).map((p) => Math.floor(p.y) * W + Math.floor(p.x)));
     let best: Pt | undefined, bv = -Infinity;
     for (let y = Math.max(1, wc.y - 14); y <= Math.min(H - 2, wc.y + 14); y++) for (let x = Math.max(1, wc.x - 14); x <= Math.min(W - 2, wc.x + 14); x++) {
       const i = y * W + x;
-      if (!(T[i] === "grass" || T[i] === "meadow") || !s.walkable(i) || treeAt.has(i)) continue;
+      if (!(TER[i] === "grass" || TER[i] === "meadow") || !s.walkable(i) || treeAt.has(i)) continue;
       if (s.buildings.some((b) => x >= b.x - 3 && x < b.x + b.w + 3 && y >= b.y - 3 && y < b.y + b.h + 3)) continue;
       let forest = 0, bad = 0;
       for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
@@ -201,24 +199,24 @@ export class Smithy {
     }
     return best;
   }
-  /** Erzgrube: a rock face (rock tile with open ground in front), not too close to the village */
+  /** ore mine: a rock face (rock tile with open ground in front), not too close to the village */
   private findPit(): Pit | undefined {
-    const s = this.s, W = s.map.width, H = s.map.height, T = s.map.terrain;
+    const s = this.s, W = s.map.width, H = s.map.height, TER = s.map.terrain;
     const known = (i: number) => !s.map.known || ((Buffer.from(s.map.known, "base64")[i >> 3] ?? 0) >> (i & 7)) & 1;
     let best: Pit | undefined, bv = -Infinity;
     for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
       const i = y * W + x;
-      if (T[i] !== "rock") continue;
+      if (TER[i] !== "rock") continue;
       const d = Math.hypot(x - 26, y - 22);
       if (d < 15 || d > 45) continue;
       let rock = 0;
-      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (T[(y + dy) * W + x + dx] === "rock") rock++;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (TER[(y + dy) * W + x + dx] === "rock") rock++;
       if (rock < 14) continue;
       for (const [dx, dy] of [[0, 1], [1, 0], [-1, 0], [0, -1]] as const) {
         const mi = (y + dy) * W + x + dx;
-        if (!(T[mi] === "grass" || T[mi] === "meadow") || !s.walkable(mi) || !known(mi)) continue;
+        if (!(TER[mi] === "grass" || TER[mi] === "meadow") || !s.walkable(mi) || !known(mi)) continue;
         const v = rock - d * 0.5 + (dy === 1 ? 2 : 0);
-        if (v > bv) { bv = v; best = { x, y, mx: x + dx, my: y + dy, name: "Erzgrube am Felsenhang" }; }
+        if (v > bv) { bv = v; best = { x, y, mx: x + dx, my: y + dy, name: T.pitName }; }
       }
     }
     return best;
@@ -231,8 +229,8 @@ export class Smithy {
     return this.smithyB()?.id ?? a?.info.homeId;
   }
 
-  /** Köhler night watch while the Meiler burns (before the sleep rule): one Köhler per night watches in the
-   *  evening and then sleeps in the Köhlerhütte right beside the Meiler (wakes when the smoke changes) */
+  /** charcoal burner night watch while the stack burns (before the sleep rule): one burner per night watches in the
+   *  evening and then sleeps in the hut right beside the stack (wakes when the smoke changes) */
   preDecide(a: Agent): boolean {
     if (a.info.job !== "charcoaler") return false;
     const m = this.meiler, s = this.s;
@@ -248,11 +246,11 @@ export class Smithy {
     if (a.needs.hunger > 0.7) return false;
     const { outside } = s.taskHelpers(a);
     if (h >= 20.5 && h < 22.5) {
-      s.assign(a, outside(this.ring(m, 2, 2), "working", Math.max(15, (22.5 - h) * 60), "geht zur Nachtwache am Meiler", "wacht am glimmenden Meiler und stopft Risse mit Erde", { kind: "meilerwache", noTalk: true,
+      s.assign(a, outside(this.ring(m, 2, 2), "working", Math.max(15, (22.5 - h) * 60), T.watchWalk, T.watchDo, { kind: "meilerwache", noTalk: true,
         onDone: () => this.cnt("watches") }));
     } else {
       const hut = this.ring({ x: m.x + 2, y: m.y + 1 }, 0, 1);
-      s.assign(a, outside(hut, "sleeping", Math.max(20, (h < 5.5 ? 5.5 - h : 29.5 - h) * 60), "geht in die Köhlerhütte am Meiler", "schläft in der Köhlerhütte neben dem Meiler", { kind: "meilerwache", noTalk: true, wander: undefined }));
+      s.assign(a, outside(hut, "sleeping", Math.max(20, (h < 5.5 ? 5.5 - h : 29.5 - h) * 60), T.hutWalk, T.hutDo, { kind: "meilerwache", noTalk: true, wander: undefined }));
     }
     return true;
   }
@@ -269,7 +267,7 @@ export class Smithy {
       case "woodcutter": {
         const m = this.meiler;
         if (!m || m.wood >= STACK * 1.6 || left < 60 || !r.chance(m.wood < STACK * 0.5 ? 0.18 : 0.08)) return undefined;
-        return { ...outside(this.ring(m, 2, 2), "working", r.range(20, 35), "bringt Holz zum Kohlenmeiler", "schichtet Scheite am Meiler auf", { kind: "work", carryWalk: "wood",
+        return { ...outside(this.ring(m, 2, 2), "working", r.range(20, 35), T.woodWalk, T.woodDo, { kind: "work", carryWalk: "wood",
           onDone: (x) => { m.wood += 5 * this.toolMult(x); this.cnt("woodDelivered", 5); } }) };
       }
     }
@@ -282,23 +280,23 @@ export class Smithy {
     const { outside } = s.taskHelpers(a);
     if (!m) return undefined;
     const forest = this.near(m, 7, s.tiles.forest);
-    // charcoal ready → open the Meiler and carry the coal to the smithy
+    // charcoal ready → open the stack and carry the coal to the smithy
     if (m.phase === "kuehlt" && s.T >= m.end) {
-      return outside(this.ring(m, 2, 2), "working", r.range(60, 100), "geht zum ausgekühlten Meiler", "bricht den Meiler auf und zieht die Kohle heraus", { kind: "work", carryDo: "charcoal",
+      return outside(this.ring(m, 2, 2), "working", r.range(60, 100), T.coalOpenWalk, T.coalOpenDo, { kind: "work", carryDo: "charcoal",
         onDone: (x) => { if (m.phase === "kuehlt" && this.s.T >= m.end) this.harvest(x); } });
     }
     const sm = this.smithyB();
     if (sm && this.goods.holzkohle >= 4 && r.chance(0.12)) {
-      return { kind: "work", activity: "working", duration: r.range(10, 20), intentWalk: "trägt Säcke mit Holzkohle zur Schmiede", intentDo: "lädt Holzkohle in der Schmiede ab", dest: sm.door, enter: sm.id, carryWalk: "charcoal" };
+      return { kind: "work", activity: "working", duration: r.range(10, 20), intentWalk: T.coalCarryWalk, intentDo: T.coalCarryDo, dest: sm.door, enter: sm.id, carryWalk: "charcoal" };
     }
     if (m.phase === "brennt" && r.chance(0.45)) {
-      return outside(this.ring(m, 2, 2), "working", dur, "geht zum rauchenden Meiler", r.pick(["deckt den Meiler mit Erde und Grassoden ab", "stößt Luftlöcher in die Meilerdecke", "prüft den Rauch des Meilers"]), { kind: "work" });
+      return outside(this.ring(m, 2, 2), "working", dur, T.coalTendWalk, r.pick(T.coalTendDo), { kind: "work" });
     }
     // stacking wood (for this batch or the next one)
-    if (m.wood >= STACK * 1.6) return outside(this.ring(m, 2, 2), "working", dur, "geht zum Kohlenplatz", "spaltet Scheite und deckt den Holzstoß ab", { kind: "work" });
+    if (m.wood >= STACK * 1.6) return outside(this.ring(m, 2, 2), "working", dur, T.coalStackWalk, T.coalStackDo, { kind: "work" });
     const pool = forest.length ? forest : s.tiles.forest;
     const dest = pool.length ? r.pick(pool) : m;
-    return { kind: "work", activity: "working", duration: dur, intentWalk: "geht Holz für den Meiler schlagen", intentDo: "schlägt Knüppelholz für den Meiler", dest, wander: { tiles: this.near(dest, 2, pool), next: 0 }, carryWalk: "tools", carryDo: "wood",
+    return { kind: "work", activity: "working", duration: dur, intentWalk: T.coalCutWalk, intentDo: T.coalCutDo, dest, wander: { tiles: this.near(dest, 2, pool), next: 0 }, carryWalk: "tools", carryDo: "wood",
       onDone: (x) => {
         m.wood += dur / 60 * 2.6 * this.toolMult(x);
         this.wear(x, 0.0015);
@@ -315,8 +313,8 @@ export class Smithy {
     m.end = s.T + Math.round(r.range(BURN_DAYS[0], BURN_DAYS[1]) * MINUTES_PER_DAY);
     m.fire = false;
     this.cnt("burns");
-    if (!m.burns) s.addChron("event", `${by.info.name} hat zum ersten Mal den Kohlenmeiler am Waldrand entzündet. Tagelang soll er nun schwelen – und nachts muss jemand wachen.`, [by.info.id], 0);
-    else s.story(`meiler:${by.info.id}`, 20, "misc", `Am Waldrand raucht wieder der Meiler: ${by.info.name} hat einen neuen Holzstoß entzündet.`, [by.info.id], 0);
+    if (!m.burns) s.addChron("event", T.igniteFirst(by.info.name), [by.info.id], 0);
+    else s.story(`meiler:${by.info.id}`, 20, "misc", T.igniteAgain(by.info.name), [by.info.id], 0);
     m.burns++;
   }
 
@@ -327,9 +325,9 @@ export class Smithy {
     this.cnt("coal", coal);
     m.next = 0; m.phase = "schichten"; m.fire = false;
     if (by) {
-      s.remember(by, `Habe den Meiler aufgebrochen: ${coal} Körbe Holzkohle.`);
-      if (!this.firsts.coal) { this.firsts.coal = this.day(); s.addChron("event", `Die erste Holzkohle aus dem eigenen Meiler: ${by.info.name} hat ${coal} Körbe gezogen. Die Esse muss nicht mehr mit fremder Kohle brennen.`, [by.info.id], 0); }
-      else s.story(`kohle:${by.info.id}`, 25, "misc", `${by.info.name} hat den Meiler aufgebrochen – ${coal} Körbe schwarze Holzkohle.`, [by.info.id], 0);
+      s.remember(by, T.harvestMem(coal));
+      if (!this.firsts.coal) { this.firsts.coal = this.day(); s.addChron("event", T.harvestFirst(by.info.name, coal), [by.info.id], 0); }
+      else s.story(`kohle:${by.info.id}`, 25, "misc", T.harvestAgain(by.info.name, coal), [by.info.id], 0);
     }
     if (m.wood >= STACK && this.goods.holzkohle < CAP.holzkohle && by) this.ignite(by);
   }
@@ -341,12 +339,12 @@ export class Smithy {
     const mouth = { x: p.mx, y: p.my };
     const sm = this.smithyB();
     if (sm && this.goods.erz >= 3 && r.chance(0.15)) {
-      return { kind: "work", activity: "working", duration: r.range(10, 20), intentWalk: "karrt Erz zur Schmiede", intentDo: "kippt Erz vor der Esse ab", dest: sm.door, enter: sm.id, carryWalk: "ore" };
+      return { kind: "work", activity: "working", duration: r.range(10, 20), intentWalk: T.oreCarryWalk, intentDo: T.oreCarryDo, dest: sm.door, enter: sm.id, carryWalk: "ore" };
     }
     if (this.goods.erz >= CAP.erz) {
-      return outside(this.ring(mouth, 0, 1), "working", dur, "geht zur Erzgrube", "setzt neue Stempel und sichert den Stollen", { kind: "work", carryWalk: "tools" });
+      return outside(this.ring(mouth, 0, 1), "working", dur, T.oreFullWalk, T.oreFullDo, { kind: "work", carryWalk: "tools" });
     }
-    return outside(this.ring(mouth, 0, 1), "working", dur, `geht zur ${p.name}`, r.pick(["hackt Erz im Stollen", "bricht Erzbrocken aus dem Fels", "schlägt mit der Keilhaue Erz los"]), { kind: "work", carryWalk: "tools", carryDo: "ore",
+    return outside(this.ring(mouth, 0, 1), "working", dur, T.oreWalk(T.pitRef(p.name)), r.pick(T.oreDo), { kind: "work", carryWalk: "tools", carryDo: "ore",
       onDone: (x) => {
         const sk = x.life?.skill ?? 0.3;
         const ore = dur / 60 * ORE_PER_HOUR * this.toolMult(x) * (0.8 + sk * 0.4);
@@ -355,7 +353,7 @@ export class Smithy {
         if (x.life) x.life.skill = clamp(sk + 0.002);
         x.needs.energy = clamp(x.needs.energy - 0.07); // hard, tiring work
         if (r.chance(0.0035 * dur / 100)) this.accident(x);
-        else if (!this.firsts.ore) { this.firsts.ore = this.day(); s.addChron("event", `Erz! ${x.info.name} hat in der ${p.name} die ersten rostbraunen Brocken aus dem Fels gehauen.`, [x.info.id], 0); }
+        else if (!this.firsts.ore) { this.firsts.ore = this.day(); s.addChron("event", T.oreFirst(x.info.name, T.pitRef(p.name)), [x.info.id], 0); }
       } });
   }
 
@@ -365,10 +363,10 @@ export class Smithy {
     if (dr.injured) dr.injured[a.info.id] = s.T + r.int(3, 8) * MINUTES_PER_DAY;
     s.setEmotion(a, "fear", 0.85);
     a.mood = Math.max(-1, a.mood - 0.3);
-    s.remember(a, "Im Stollen ist Gestein heruntergebrochen – ich bin verletzt.");
+    s.remember(a, T.accidentMem);
     this.cnt("accidents");
     for (const f of s.friendsOf(a, 3)) s.setEmotion(f, "fear", 0.4);
-    s.story(`grubenunglueck:${a.info.id}`, 20, "event", `Unglück in der Erzgrube: Ein Stück Fels hat ${a.info.name} getroffen. ${this.er(a) === "sie" ? "Sie" : "Er"} wurde verletzt herausgetragen und muss sich ein paar Tage schonen.`, [a.info.id], 3);
+    s.story(`grubenunglueck:${a.info.id}`, 20, "event", T.accidentStory(a.info.name, a.info.sex), [a.info.id], 3);
   }
 
   private smithTask(a: Agent, wp: Building, dur: number): Task | undefined {
@@ -377,34 +375,34 @@ export class Smithy {
     const { inside, outside } = s.taskHelpers(a);
     // 1) smelting: ore + charcoal → iron (bloomery, then the bloom is hammered out)
     if (g.erz >= SMELT.erz && g.holzkohle >= SMELT.holzkohle + 1 && g.eisen < CAP.eisen && r.chance(0.7)) {
-      const ofen = s.buildings.find((b) => b.kind === "smelter"); // [Transport] the Schmelzofen beside the smithy (visible work outside)
-      const at = (intentWalk: string, intentDo: string, extra: Parameters<typeof inside>[5]) => ofen ? outside([ofen.door], "working", dur, "geht zum Schmelzofen", intentDo, extra) : inside(wp, "working", dur, intentWalk, intentDo, extra);
-      return at("geht zur Esse", "schmilzt Erz im Schmelzofen und schmiedet die Luppe aus", { kind: "work",
+      const ofen = s.buildings.find((b) => b.kind === "smelter"); // [Transport] the smelting furnace beside the smithy (visible work outside)
+      const at = (intentWalk: string, intentDo: string, extra: Parameters<typeof inside>[5]) => ofen ? outside([ofen.door], "working", dur, T.smeltWalkFurnace, intentDo, extra) : inside(wp, "working", dur, intentWalk, intentDo, extra);
+      return at(T.smeltWalkForge, T.smeltDo, { kind: "work",
         onDone: (x) => {
           if (g.erz < SMELT.erz || g.holzkohle < SMELT.holzkohle) return;
           this.add("erz", -SMELT.erz); this.add("holzkohle", -SMELT.holzkohle); this.add("eisen", 1); this.cnt("iron");
-          if (!this.firsts.iron) { this.firsts.iron = this.day(); s.addChron("discovery", `Eigenes Eisen! ${x.info.name} hat aus Erz und Holzkohle die erste Luppe geschmolzen und ausgeschmiedet. Das Dorf braucht nun kein fremdes Eisen mehr.`, [x.info.id], 4); s.setEmotion(x, "joy", 0.8); }
+          if (!this.firsts.iron) { this.firsts.iron = this.day(); s.addChron("discovery", T.ironFirst(x.info.name), [x.info.id], 4); s.setEmotion(x, "joy", 0.8); }
         } });
     }
     // 2) forging from iron
     const prod = g.eisen >= 1 && g.holzkohle >= FORGE_COAL ? this.wantProduct() : undefined;
     if (prod) {
       const hard = prod === "werkzeug" && this.hardened();
-      const what = prod === "werkzeug" ? (hard ? "schmiedet Werkzeug und härtet es in Eichenrindensud" : "schmiedet Sensen, Äxte und Keilhauen") : prod === "naegel" ? "schmiedet Nägel und Türbeschläge" : "schmiedet Spießeisen";
-      return inside(wp, "working", dur, "geht zum Amboss", what, { kind: "work",
+      const what = prod === "werkzeug" ? (hard ? T.forgeToolsHard : T.forgeTools) : prod === "naegel" ? T.forgeNails : T.forgeSpears;
+      return inside(wp, "working", dur, T.anvilWalk, what, { kind: "work",
         onDone: (x) => {
           if (g.eisen < 1) return;
           this.add("eisen", -1); this.add("holzkohle", -FORGE_COAL);
-          if (prod === "werkzeug") { this.add("werkzeug", 1); this.cnt("tools"); if (hard && !this.firsts.hard) { this.firsts.hard = this.day(); s.addChron("discovery", `${x.info.name} härtet die Klingen jetzt in Eichenrindensud – das Werkzeug aus der Dorfschmiede bricht nicht mehr so leicht.`, [x.info.id], 3); } }
+          if (prod === "werkzeug") { this.add("werkzeug", 1); this.cnt("tools"); if (hard && !this.firsts.hard) { this.firsts.hard = this.day(); s.addChron("discovery", T.hardFirst(x.info.name), [x.info.id], 3); } }
           else if (prod === "naegel") { this.add("naegel", NAILS_PER_IRON); this.cnt("nails", NAILS_PER_IRON); if (this.short.naegel && g.naegel >= this.short.naegel) delete this.short.naegel; }
-          else { this.add("spiesse", SPEARS_PER_IRON); this.cnt("spears", SPEARS_PER_IRON); if (!this.firsts.spear) { this.firsts.spear = this.day(); s.story("spiesse", 30, "misc", `In der Schmiede hängen neue Spieße: ${x.info.name} hat Spießeisen für die Wolfsjagd geschmiedet.`, [x.info.id], 2); } }
+          else { this.add("spiesse", SPEARS_PER_IRON); this.cnt("spears", SPEARS_PER_IRON); if (!this.firsts.spear) { this.firsts.spear = this.day(); s.story("spiesse", 30, "misc", T.spearsFirst(x.info.name), [x.info.id], 2); } }
           if (x.life) x.life.skill = clamp(x.life.skill + 0.002);
         } });
     }
     // 3) no iron: mend the most worn tool in the village (cannot make it new)
     const worn = s.living().filter((x) => TOOL_USERS.includes(x.info.job) && this.tool(x) < 0.45).sort((p, q) => this.tool(p) - this.tool(q))[0];
     if (worn && r.chance(0.6)) {
-      return inside(wp, "working", Math.min(dur, r.range(45, 80)), "geht zur Schmiede", `flickt und schärft die ${TOOL_DE[worn.info.job] ?? "Hacke"} von ${s.first(worn)}`, { kind: "work",
+      return inside(wp, "working", Math.min(dur, r.range(45, 80)), T.mendWalk, T.mend(s.first(worn), T.tools[worn.info.job] ?? T.defaultTool), { kind: "work",
         onDone: (x) => {
           if (!worn.alive) return;
           this.tools[worn.info.id] = Math.min(0.55, this.tool(worn) + 0.15);
@@ -453,10 +451,10 @@ export class Smithy {
         this.cnt("meilerFires");
         const k = this.workers("charcoaler");
         const who = k.length ? r.pick(k) : undefined;
-        if (who) { s.setEmotion(who, watched ? "fear" : "shame", 0.8); s.remember(who, watched ? "In der Nacht ist der Meiler durchgebrannt – wir konnten nur einen Teil retten." : "Der Meiler ist durchgebrannt, weil niemand Wache hielt."); }
+        if (who) { s.setEmotion(who, watched ? "fear" : "shame", 0.8); s.remember(who, watched ? T.fireMemWatched : T.fireMemUnwatched); }
         s.addChron("event", watched
-          ? `Feuer im Kohlenmeiler! Mitten in der Nacht brach die Glut durch die Erddecke. ${who ? who.info.name : "Der Köhler"} schaufelte Erde, bis der Morgen kam – doch ein großer Teil des Holzes ist verbrannt.`
-          : `Der Kohlenmeiler ist in der Nacht durchgebrannt – niemand hielt Wache. Am Morgen war vom Holzstoß nur Asche übrig, und der Waldrand ist angesengt.`, who ? [who.info.id] : [], 0);
+          ? T.fireWatched(who?.info.name)
+          : T.fireUnwatched, who ? [who.info.id] : [], 0);
         if (!watched) for (const a of s.living().filter((x) => x.info.temperament.anxiety > 0.6)) s.setEmotion(a, "fear", 0.4);
       }
       if (s.T >= m.end || m.fire) { m.phase = "kuehlt"; m.end = s.T + MINUTES_PER_DAY; }
@@ -473,11 +471,11 @@ export class Smithy {
     const working = !s.isSunday();
     const users = s.living().filter((a) => TOOL_USERS.includes(a.info.job) && s.age(a) >= 14);
     for (const a of users) {
-      if (working) this.wear(a, WEAR * r.range(0.6, 1.4) * (this.s.entw?.mult("werkzeug") ?? 1)); // [Entwicklung] Lederriemen, Hemmrad
+      if (working) this.wear(a, WEAR * r.range(0.6, 1.4) * (this.s.entw?.mult("werkzeug") ?? 1)); // [Development] Lederriemen, Hemmrad
       if (this.tool(a) < 0.3 && !this.orders.includes(a.info.id)) {
         this.orders.push(a.info.id);
         this.cnt("orders");
-        s.story(`werkzeugbitte:${a.info.id}`, 40, "misc", `${a.info.name} bittet in der Schmiede um ${a.info.job === "woodcutter" ? "eine neue Axt" : a.info.job === "miner" ? "eine neue Keilhaue" : a.info.job === "charcoaler" ? "eine neue Schaufel" : "eine neue Sense"} – die alte ist ${r.pick(["schartig und stumpf", "kaum noch zu gebrauchen", "am Stiel gebrochen"])}.`, [a.info.id], 2);
+        s.story(`werkzeugbitte:${a.info.id}`, 40, "misc", T.toolRequest(a.info.name, T.newTool(a.info.job), r.pick(T.toolReasons)), [a.info.id], 2);
       }
     }
     // hand out tools: orders first, then the most worn
@@ -497,16 +495,16 @@ export class Smithy {
       const price = Math.min(a.coins, TOOL_PRICE);
       a.coins -= price; if (sm) sm.coins += price; else s.treasury += price;
       this.cnt("toolsGiven");
-      s.remember(a, `Habe ${a.info.job === "woodcutter" ? "eine neue Axt" : a.info.job === "miner" ? "eine neue Keilhaue" : a.info.job === "charcoaler" ? "eine neue Schaufel" : "eine neue Sense"}${sm ? ` von ${sm.info.name}` : ""} bekommen.`);
+      s.remember(a, T.toolGotMem(T.newTool(a.info.job), sm?.info.name));
       s.setEmotion(a, "joy", 0.4);
       if (sm) s.setRel(a, sm, (a.rel[sm.info.id] ?? 0) + 0.03);
-      s.story(`neuwerkzeug:${a.info.id}`, 30, "misc", `${a.info.name} hat ${hard ? "gehärtetes " : "neues "}Werkzeug aus der Dorfschmiede${sm ? ` von ${sm.info.name}` : ""} – ${a.info.job === "farmer" ? "die Sense schneidet wieder wie Butter" : a.info.job === "woodcutter" ? "die Axt beißt wieder ins Holz" : "jetzt geht die Arbeit leichter"}.`, [a.info.id, ...(sm ? [sm.info.id] : [])], 2);
+      s.story(`neuwerkzeug:${a.info.id}`, 30, "misc", T.toolGivenStory(a.info.name, hard, sm?.info.name, a.info.job), [a.info.id, ...(sm ? [sm.info.id] : [])], 2);
     }
     // forget tools of the dead / of people who no longer use them
     if (d % 30 === 0) for (const id of Object.keys(this.tools)) { const a = s.agents.get(id); if (!a?.alive) { delete this.tools[id]; this.hard.delete(id); } }
   }
 
-  // ------------------------------------------------------------ staffing (Köhler, Bergleute)
+  // ------------------------------------------------------------ staffing (charcoal burners, miners)
   private talent(a: Agent, job: Job): number {
     const t = a.info.temperament;
     if (job === "charcoaler") return (1 - t.sociability) * 0.6 + (1 - t.anxiety) * 0.3 + (a.info.job === "woodcutter" ? 0.4 : 0);
@@ -524,7 +522,7 @@ export class Smithy {
     // hard times: the new workers go back to the fields (miners first)
     if (!this.reserveOK() && s.land.ration > 0) {
       const back = [...this.workers("miner"), ...this.workers("charcoaler")].slice(0, 1);
-      for (const a of back) this.release(a, "Die Vorräte sind knapp");
+      for (const a of back) this.release(a, T.whyProvisions);
       if (back.length) this.freezeUntil = d + 30;
       return;
     }
@@ -533,7 +531,7 @@ export class Smithy {
     for (const job of ["charcoaler", "miner"] as const) {
       const have = this.workers(job);
       if (have.length > want[job] && d - this.lastHire > 20 && (job === "miner" ? this.goods.erz > 20 : this.goods.holzkohle > 30)) {
-        this.release(have[have.length - 1]!, job === "miner" ? "Es liegt genug Erz auf Halde" : "Es ist genug Kohle da");
+        this.release(have[have.length - 1]!, job === "miner" ? T.whyOre : T.whyCoal);
         this.lastHire = d;
         return;
       }
@@ -555,7 +553,7 @@ export class Smithy {
     if (!cands.length) return;
     const { a, v } = cands[0]!;
     this.lastHire = d;
-    const site = job === "charcoaler" ? "am Kohlenmeiler" : `in der ${this.pit?.name ?? "Erzgrube"}`;
+    const site = job === "charcoaler" ? T.askSiteCoal : T.askSitePit(T.pitRef(this.pit?.name ?? T.pitFallback));
     const apply = (yes: boolean) => {
       this.asking.delete(a.info.id);
       if (!a.alive || this.workers(job).length >= this.targets()[job]) return;
@@ -565,8 +563,8 @@ export class Smithy {
     if (s.ai) {
       this.asking.add(a.info.id);
       const old = this.jn(a);
-      s.ai.chooseLater(a, `Das Dorf sucht ${job === "charcoaler" ? (a.info.sex === "f" ? "eine Köhlerin" : "einen Köhler") : (a.info.sex === "f" ? "eine Bergfrau" : "einen Bergmann")} ${site}. ${a.info.name} (${old}) wird gefragt. Was tut ${this.er(a)}?`,
-        { ja: `${this.jn(a, job)} werden – ${job === "charcoaler" ? "einsam im Wald, rußig, nachts Wache am Meiler" : "harte, gefährliche Arbeit im Stollen"}, aber das Dorf braucht es und der Schmied zahlt`, nein: `${old} bleiben` },
+      s.ai.chooseLater(a, T.askPrompt(job, a.info.sex, site, a.info.name, old),
+        { ja: T.askYes(this.jn(a, job), job), nein: T.askNo(old) },
         (k) => apply(k === undefined ? r.chance(clamp(v, 0.15, 0.85)) : k === "ja"));
       return;
     }
@@ -581,10 +579,10 @@ export class Smithy {
     if (hat) a.info.look.hat = hat; else delete a.info.look.hat;
     this.tools[a.info.id] = Math.max(this.tool(a), 0.6);
     this.cnt("hired:" + job);
-    s.remember(a, job === "charcoaler" ? "Bin jetzt Köhler am Waldrand." : "Arbeite jetzt in der Erzgrube.");
+    s.remember(a, T.hireMem(job));
     s.addChron("misc", job === "charcoaler"
-      ? `${a.info.name}, bisher ${old}, wird ${this.jn(a, job)} und zieht hinaus zum Kohlenmeiler am Waldrand.`
-      : `${a.info.name}, bisher ${old}, fährt nun als ${this.jn(a, job)} in die ${this.pit?.name ?? "Erzgrube"} ein.`, [a.info.id], 0);
+      ? T.hireChronCoal(a.info.name, old, this.jn(a, job))
+      : T.hireChronMine(a.info.name, old, this.jn(a, job), T.pitRef(this.pit?.name ?? T.pitFallback)), [a.info.id], 0);
   }
   private release(a: Agent, why: string) {
     const s = this.s;
@@ -595,11 +593,11 @@ export class Smithy {
     const hat = s.makeLook(job, a.info.sex).hat;
     if (hat) a.info.look.hat = hat; else delete a.info.look.hat;
     this.cnt("released");
-    s.remember(a, `Habe die Arbeit als ${old} aufgegeben.`);
-    s.story(`zurueck:${a.info.id}`, 30, "misc", `${why}: ${a.info.name} legt die Arbeit als ${old} nieder und ist wieder ${this.jn(a)}.`, [a.info.id], 0);
+    s.remember(a, T.releaseMem(old));
+    s.story(`zurueck:${a.info.id}`, 30, "misc", T.releaseStory(why, a.info.name, old, this.jn(a)), [a.info.id], 0);
   }
 
-  // ------------------------------------------------------------ council motions (drama Dorfrat)
+  // ------------------------------------------------------------ council motions (drama village council)
   private dr() { return this.s.drama as unknown as { extMotions?: Record<string, unknown>; motion?: (q: unknown) => void; hasMotion?: (e: string, k?: string) => boolean }; }
   private avgTool() {
     const u = this.s.living().filter((a) => TOOL_USERS.includes(a.info.job) && this.s.age(a) >= 14);
@@ -612,7 +610,7 @@ export class Smithy {
     const sm = this;
     const smithLean = (a: Agent) => (a.info.job === "smith" ? 0.45 : 0) + (sm.tools[a.info.id] !== undefined && sm.tool(a) < 0.4 ? 0.2 : 0);
     dr.extMotions["smithy_meiler"] = {
-      text: () => ({ title: `Soll das Dorf für ${COST.meiler} Taler aus der Gemeinschaftskasse einen Kohlenmeiler am Waldrand anlegen?`, yes: "Ein Köhler soll am Waldrand Holzkohle brennen", no: "Man kauft Kohle wie bisher, wenn überhaupt", lage: `Die Esse braucht Holzkohle. Werkzeug im Dorf ist zu ${Math.round(sm.avgTool() * 100)} % in Ordnung. Ein Meiler schwelt tagelang und muss nachts bewacht werden. In der Kasse liegen ${Math.round(sm.s.treasury)} Taler.` }),
+      text: () => T.motionMeiler(COST.meiler, Math.round(sm.avgTool() * 100), Math.round(sm.s.treasury)),
       lean: (a: Agent) => 0.12 + smithLean(a) + (a.info.job === "woodcutter" || a.info.job === "farmer" ? 0.15 : 0) + (a.beliefs.Neues ?? 0) * 0.2 - a.info.temperament.anxiety * 0.15,
       apply: (_q: unknown, pass: boolean) => {
         if (!pass) { sm.rejected["meiler"] = sm.day(); return ""; }
@@ -620,7 +618,7 @@ export class Smithy {
       },
     };
     dr.extMotions["smithy_grube"] = {
-      text: () => ({ title: `Soll das Dorf für ${COST.grube} Taler einen Stollen in den Felsenhang treiben und eine Erzgrube öffnen?`, yes: "Bergleute sollen Erz für die Schmiede graben", no: "Der Fels bleibt unberührt", lage: `Am Felsenhang zeigt der Stein rostbraune Adern. Mit eigenem Erz und Holzkohle könnte der Schmied selbst Eisen schmelzen. Grubenarbeit ist hart und gefährlich. In der Kasse liegen ${Math.round(sm.s.treasury)} Taler.` }),
+      text: () => T.motionGrube(COST.grube, Math.round(sm.s.treasury)),
       lean: (a: Agent) => 0.08 + smithLean(a) + (a.beliefs.Neues ?? 0) * 0.25 + (a.beliefs.Obrigkeit ?? 0) * 0.05 - a.info.temperament.anxiety * 0.2,
       apply: (_q: unknown, pass: boolean) => {
         if (!pass) { sm.rejected["grube"] = sm.day(); return ""; }
@@ -635,8 +633,8 @@ export class Smithy {
     this.asked[kind] = this.day();
     this.cnt("motions");
     if (by) this.s.story(`antrag:${kind}`, 30, "misc", kind === "meiler"
-      ? `${by.info.name} trägt dem Dorfrat vor: Ohne Holzkohle keine heiße Esse – das Dorf braucht einen eigenen Kohlenmeiler.`
-      : `${by.info.name} hat am Felsenhang rostbraunes Gestein gefunden und will, dass der Dorfrat eine Erzgrube öffnen lässt.`, [by.info.id], 0);
+      ? T.motionMeilerStory(by.info.name)
+      : T.motionGrubeStory(by.info.name), [by.info.id], 0);
   }
   private dailyMotions() {
     const s = this.s, d = this.day();
@@ -655,7 +653,7 @@ export class Smithy {
     this.meiler = { x: site.x, y: site.y, phase: "schichten", wood: 0, next: 0, end: 0, burns: 0 };
     this.cnt("built:meiler");
     this.lastHire = -99;
-    return `Am Waldrand wird ein Platz für den Kohlenmeiler gerodet. Jetzt braucht es jemanden, der das Holz aufschichtet und den Meiler hütet.`;
+    return T.meilerBuilt;
   }
   openPit(): string {
     const s = this.s;
@@ -666,7 +664,7 @@ export class Smithy {
     s.treasury = Math.max(0, s.treasury - COST.grube);
     this.cnt("built:grube");
     this.lastHire = -99;
-    return `Am Felsenhang werden Stempel gesetzt und ein Stollen angeschlagen – die ${p.name} ist offen.`;
+    return T.pitOpened(T.pitRef(p.name));
   }
 
   /** surplus goes to travelling traders; keeps the stocks bounded */
@@ -681,7 +679,7 @@ export class Smithy {
       if (pay >= price * 0.8) {
         const fromSmith = Math.min(smith.coins * 0.5, pay); smith.coins -= fromSmith; s.treasury -= pay - fromSmith; merchant.coins += pay * 0.3;
         this.add("eisen", 2); this.cnt("importIron", 2); this.cnt("importTaler", pay);
-        s.story("eisenkauf", 45, "misc", `${merchant.info.name} bringt zwei Barren Eisen aus der Stadt – teuer, wie ${smith.info.name} klagt. Eigenes Eisen wäre besser.`, [merchant.info.id, smith.info.id], 0);
+        s.story("eisenkauf", 45, "misc", T.ironImport(merchant.info.name, smith.info.name), [merchant.info.id, smith.info.id], 0);
       }
     }
     const sell = (good: Good, n: number, price: number) => { this.add(good, -n); if (smith) smith.coins += price * 0.7; s.treasury += price * 0.3; this.cnt("sold:" + good, n); };
@@ -701,7 +699,7 @@ export class Smithy {
     const sb = this.smithyB();
     const h = s.hour();
     const forging = !!sb && h > 6 && h < 18 && s.living().some((a) => a.info.job === "smith" && a.inside === sb.id && a.phase === "do" && a.task?.activity === "working");
-    const smelting = s.living().some((a) => a.info.job === "smith" && a.phase === "do" && !!a.task?.intentDo?.startsWith("schmilzt Erz")); // [Transport] Schmelzofen glow
+    const smelting = s.living().some((a) => a.info.job === "smith" && a.phase === "do" && !!a.task?.intentDo?.startsWith(T.smeltDo)); // [Transport] smelting furnace glow
     const users = s.living().filter((a) => TOOL_USERS.includes(a.info.job) && s.age(a) >= 14);
     this.viewCache = {
       goods: { holzkohle: Math.floor(this.goods.holzkohle), erz: Math.floor(this.goods.erz), eisen: Math.floor(this.goods.eisen), werkzeug: Math.floor(this.goods.werkzeug), naegel: Math.floor(this.goods.naegel), spiesse: Math.floor(this.goods.spiesse) },
@@ -721,10 +719,10 @@ export class Smithy {
   detail(a: Agent): { werkzeug?: { q: number; text: string } } {
     if (!TOOL_USERS.includes(a.info.job) || this.s.age(a) < 14) return {};
     const q = this.tool(a), hard = this.hard.has(a.info.id);
-    const name = TOOL_DE[a.info.job] ?? "Werkzeug";
-    const state = q >= 0.95 ? "neu" : q >= 0.6 ? "gut" : q >= 0.3 ? "abgenutzt" : "verschlissen";
-    const order = this.orders.includes(a.info.id) ? " · beim Schmied bestellt" : "";
-    return { werkzeug: { q: Math.round(q * 100) / 100, text: `${name}: ${state}${hard ? ", gehärtet" : ""}${order}` } };
+    const name = T.tools[a.info.job] ?? T.defaultToolName;
+    const state = q >= 0.95 ? T.toolState.new : q >= 0.6 ? T.toolState.good : q >= 0.3 ? T.toolState.worn : T.toolState.wornOut;
+    const order = this.orders.includes(a.info.id) ? T.toolOrdered : "";
+    return { werkzeug: { q: Math.round(q * 100) / 100, text: `${name}: ${state}${hard ? T.toolHardened : ""}${order}` } };
   }
 
   debugStats(): string {

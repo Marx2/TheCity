@@ -16,8 +16,9 @@ import { getTexture } from "./texlib.ts";
 import { quality } from "./quality.ts";
 import { Grass } from "./grass.ts";
 import { buildWater, type WaterUniforms } from "./water.ts";
-import { SEELEN_ENV } from "./seelen3d.ts"; // [Engel/Dämon]
-import { createVillageDetail, type VillageDetail } from "./village-detail.ts"; // [Optik]
+import { SEELEN_ENV } from "./seelen3d.ts"; // [Angel/Demon]
+import { createVillageDetail, type VillageDetail } from "./village-detail.ts"; // [Visuals]
+import { T } from "../text/three.ts";
 
 interface PersonEntry {
   model: PersonModel;
@@ -29,7 +30,7 @@ interface PersonEntry {
 /** People read better slightly larger than true scale next to the buildings. */
 export const PEOPLE_SCALE = 1.3;
 
-/** [Welt] with a still camera the shadow map is redrawn only every N-th frame */
+/** [World] with a still camera the shadow map is redrawn only every N-th frame */
 const SHADOW_EVERY = quality === "hoch" ? 1 : quality === "mittel" ? 2 : 3;
 const SEASONS: Season[] = ["spring", "summer", "autumn", "winter"];
 const sstep = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -57,8 +58,8 @@ export class World3D {
   terrain: TerrainData | null = null;
   private water: { mesh: THREE.Mesh; uniforms: WaterUniforms; dispose(): void } | null = null;
   private props: PropsModel | null = null;
-  detail: VillageDetail | null = null; // [Optik] fences, animals, lanterns, laundry, flowers …
-  grass: Grass | null = null; // [Welt] GPU grass tufts near the camera
+  detail: VillageDetail | null = null; // [Visuals] fences, animals, lanterns, laundry, flowers …
+  grass: Grass | null = null; // [World] GPU grass tufts near the camera
   private buildings = new Map<string, BuildingModel>();
   private bInfo = new Map<string, { b: Building; top: THREE.Vector3; frame?: THREE.BufferGeometry }>();
   private bFrameSel: THREE.Mesh;
@@ -81,7 +82,7 @@ export class World3D {
   private ovList: OverlayInput[] = [];
   private ovPool: OverlayInput[] = [];
   private maxAniso: number;
-  private shadowCam = new THREE.Vector3(); // [Welt]
+  private shadowCam = new THREE.Vector3(); // [World]
   private shadowFrame = 0;
   /** draw calls / triangles of the previous frame (all passes incl. shadows) */
   readonly stats = { calls: 0, tris: 0 };
@@ -93,7 +94,7 @@ export class World3D {
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.0;
     r.shadowMap.enabled = true;
-    r.shadowMap.type = THREE.PCFShadowMap; // [Welt] VSM also draws every shadow *receiver* into the shadow map (≈2× cost)
+    r.shadowMap.type = THREE.PCFShadowMap; // [World] VSM also draws every shadow *receiver* into the shadow map (≈2× cost)
     r.info.autoReset = false;
     host.appendChild(r.domElement);
     r.domElement.id = "gl";
@@ -163,13 +164,13 @@ export class World3D {
       } catch (e) { console.error("createBuilding failed", b.kind, e); }
     }
     try {
-      this.props = createProps(map.props, this.ctx, { map, buildings }); // [Natur] env for willows, orchards, undergrowth
-      this.fieldCode = ""; // [Wirtschaft] re-apply field states to the new props
+      this.props = createProps(map.props, this.ctx, { map, buildings }); // [Nature] env for willows, orchards, undergrowth
+      this.fieldCode = ""; // [Economy] re-apply field states to the new props
       this.props.setSeason(season);
       if (map.known) this.props.setKnown?.((x, y) => t.isKnown(x, y)); // [Land] fog of war
       this.worldGroup.add(this.props.root);
     } catch (e) { console.error("createProps failed", e); }
-    try { this.detail = createVillageDetail(map, buildings, t); this.worldGroup.add(this.detail.root); } catch (e) { console.error("createVillageDetail failed", e); } // [Optik]
+    try { this.detail = createVillageDetail(map, buildings, t); this.worldGroup.add(this.detail.root); } catch (e) { console.error("createVillageDetail failed", e); } // [Visuals]
     if (quality !== "niedrig") try {
       this.grass = new Grass(t.grassInputs, buildings);
       const pond = this.detail?.stats().info.pond as { x: number; z: number; r: number } | null | undefined;
@@ -179,7 +180,7 @@ export class World3D {
     this.applySeason(season, 1);
   }
 
-  /** [Häuser] a house changed its look: rebuild only this building model */
+  /** [Houses] a house changed its look: rebuild only this building model */
   rebuildBuilding(b: Building) {
     const old = this.buildings.get(b.id);
     if (!old || !this.terrain) return;
@@ -195,7 +196,7 @@ export class World3D {
     } catch (e) { console.error("rebuildBuilding failed", b.id, e); }
   }
 
-  /** [Wirtschaft] field states (EconomyView.fields: one char per field tile, row-major) → crop height/colour per tile */
+  /** [Economy] field states (EconomyView.fields: one char per field tile, row-major) → crop height/colour per tile */
   private fieldCode = "";
   private fieldsLive = false;
   setFields(code: string | undefined, map: WorldMap) {
@@ -210,7 +211,7 @@ export class World3D {
     const W = map.width;
     const fn = (x: number, y: number) => { const k = idx.get(y * W + x); return k === undefined ? undefined : code[k]; };
     this.props.setFields?.(fn);
-    this.terrain?.setFields(fn); // [Welt] ground under the crops follows the field state
+    this.terrain?.setFields(fn); // [World] ground under the crops follows the field state
   }
 
   /** [Land] the explored-tiles mask changed */
@@ -229,7 +230,7 @@ export class World3D {
     for (const [id, p] of this.people) { this.scene.remove(p.model.root); p.model.dispose(); this.overlay.remove(id); }
     this.people.clear();
     if (this.props) { this.worldGroup.remove(this.props.root); this.props.dispose(); this.props = null; }
-    if (this.detail) { this.worldGroup.remove(this.detail.root); this.detail.dispose(); this.detail = null; } // [Optik]
+    if (this.detail) { this.worldGroup.remove(this.detail.root); this.detail.dispose(); this.detail = null; } // [Visuals]
     if (this.grass) { this.worldGroup.remove(this.grass.mesh); this.grass.dispose(); this.grass = null; }
     if (this.water) { this.worldGroup.remove(this.water.mesh); this.water.dispose(); this.water = null; }
     if (this.terrain) { this.worldGroup.remove(this.terrain.mesh, this.terrain.skirt, this.terrain.bridgeGroup); this.terrain.dispose(); this.terrain = null; }
@@ -257,7 +258,7 @@ export class World3D {
     p.dying = performance.now();
     if (p.model.root.visible) {
       this.tmpV.copy(p.model.root.position); this.tmpV.y += p.model.headHeight * PEOPLE_SCALE + 0.1;
-      this.overlay.marker(this.tmpV, cause === "weggezogen" || cause === "weitergezogen" /* [Engel/Dämon] */ ? "→ fortgezogen" : `† ${cause}`, performance.now()); // [Leben] departures
+      this.overlay.marker(this.tmpV, T.leftCause.test(cause) /* [Angel/Demon] */ ? T.movedAway : T.diedMark(cause), performance.now()); // [Life] departures
     }
     this.overlay.remove(id);
   }
@@ -276,7 +277,7 @@ export class World3D {
     let wheat = 0;
     if (season === "summer") wheat = sstep(20, 60, dayInSeason);
     else if (season === "autumn") wheat = 1 - sstep(25, 40, dayInSeason);
-    t.uniforms.uWheat.value = this.fieldsLive ? 0 : wheat; // [Wirtschaft] crops per tile come from the field states
+    t.uniforms.uWheat.value = this.fieldsLive ? 0 : wheat; // [Economy] crops per tile come from the field states
     if (this.water) this.water.uniforms.uIce.value = season === "winter" ? sstep(15, 35, dayInSeason) * (1 - sstep(75, 89, dayInSeason)) * 0.75 : 0;
   }
 
@@ -416,14 +417,14 @@ export class World3D {
     for (const b of this.buildings.values()) { b.setNight(ls.night); b.update(dt, ts); }
     this.props?.update(dt, ts);
     this.props?.view?.(this.camCtl.cam.position); // [Land] near/far detail
-    this.detail?.update(dt, ts, ls.night, f.season, this.camCtl.cam.position); // [Optik]
+    this.detail?.update(dt, ts, ls.night, f.season, this.camCtl.cam.position); // [Visuals]
     this.renderer.toneMappingExposure = 1.0 + ls.night * 0.45 + ls.golden * 0.12 + (1 - ls.dayness) * (1 - ls.night) * 0.15;
 
     // people
     const list = this.ovList; list.length = 0;
     let pi = 0;
     const far = this.camCtl.cdist;
-    SEELEN_ENV.night = ls.night; SEELEN_ENV.dist = far; // [Engel/Dämon] halo / embers only up close or at night
+    SEELEN_ENV.night = ls.night; SEELEN_ENV.dist = far; // [Angel/Demon] halo / embers only up close or at night
     const showBadges = far < 55;
     for (const [id, p] of this.people) {
       const v = f.agents.get(id);
@@ -509,7 +510,7 @@ export class World3D {
     this.hoverName.name = hb ? hb.b.name : "";
     this.hoverName.id = hb ? hb.b.id : "";
 
-    // [Welt] shadow map: redraw every frame while the camera moves, otherwise every N-th frame (moving people / sun)
+    // [World] shadow map: redraw every frame while the camera moves, otherwise every N-th frame (moving people / sun)
     {
       const sm = this.renderer.shadowMap;
       sm.autoUpdate = false;

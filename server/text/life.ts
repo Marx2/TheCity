@@ -1,0 +1,447 @@
+// Text of server/life.ts (life goals, migration, apprenticeship, festivals, weddings, money flows), per language.
+import { tx } from "../../shared/i18n.ts";
+import type { Job } from "../../shared/protocol.ts";
+
+const an = (w: string) => (/^[aeiou]/i.test(w) ? "an " : "a ") + w;
+const he = (f: boolean) => (f ? "she" : "he");
+const his = (f: boolean) => (f ? "her" : "his");
+
+/** where a newcomer family lodges */
+export interface ArrivalWhere { kind: "empty" | "host" | "tavern"; name?: string }
+
+const coin = (n: number) => `${n} ${n === 1 ? "coin" : "coins"}`;
+
+const en = {
+  /** gendered job label (English has none) */
+  jobName: (label: string, _female: boolean) => label,
+  masters: {
+    farmer: ["Master Farmer", "Master Farmer"], woodcutter: ["Master Woodcutter", "Master Woodcutter"], miller: ["Master Miller", "Master Miller"],
+    baker: ["Master Baker", "Master Baker"], smith: ["Master Smith", "Master Smith"], weaver: ["Master Weaver", "Master Weaver"],
+    hunter: ["Master Huntsman", "Master Huntswoman"], healer: ["Master Healer", "Master Healer"],
+  } as Partial<Record<Job, [string, string]>>,
+  masterFallback: "Master",
+  festivals: {
+    fruehling: { name: "Spring Festival", text: ["Spring Festival! The maypole is up and there is dancing on the village square.", "The Spring Festival draws everyone to the village square: ribbons on the maypole, music and fresh ale."] },
+    sommer: { name: "Midsummer Festival", text: ["Midsummer! The village celebrates under the open sky until deep into the night.", "Midsummer bonfire on the village square: the young ones leap over the flames."] },
+    ernte: { name: "Harvest Thanksgiving", text: ["Harvest Thanksgiving: sheaves and pumpkins adorn the church, then there is feasting on the village square.", "Harvest Thanksgiving! The village gives thanks for the harvest and celebrates with bread, cider and music."] },
+    kirchweih: { name: "Church Fair", text: ["Church Fair! After the festive service there is cake, dancing and dice on the village square.", "The Church Fair is celebrated: stalls at the market, music and far too much cake."] },
+    licht: { name: "Festival of Lights", text: ["Festival of Lights! In the longest night of the year every house puts a light in the window, and a fire burns on the square.", "The Festival of Lights brightens the winter night: lanterns, mulled wine and songs around the fire."] },
+  } as Record<string, { name: string; text: string[] }>,
+  festivalFallback: "Village festival! There is dancing, drinking and laughter on the village square.",
+  goals: {
+    familie: "founding a family", kind: "having a child", haus: "a house of one's own", meister: "becoming a master", reich: "getting rich",
+    entdecken: "uncovering a secret of nature", ansehen: "standing in the village", rache: "revenge", fromm: "a pilgrimage to the mountain chapel", welt: "seeing the world",
+  } as Record<string, string>,
+  goalCourting: (tn: string) => `founding a family (courting ${tn})`,
+  goalRevenge: (tn: string) => `revenge on ${tn}`,
+  goalMaster: (title: string) => `becoming ${title}`,
+  goalRich: (aim: number) => `getting rich (${coin(aim)})`,
+  goalBuilding: "a house of one's own (under construction)",
+
+  // next-step descriptions (options in the AI prompt)
+  stepCourt: (tn: string, female: boolean) => `Visit ${tn} and court ${female ? "her" : "him"}`,
+  stepFamily: "Spend time at home with the family",
+  stepBuild: "Keep building on the house",
+  stepSave: "Work extra and save for a house of one's own",
+  stepPractice: "Practise in the workshop after work to become a master",
+  stepRich: "Work overtime and look for deals to get rich",
+  stepExplore: "Head out into nature to get to the bottom of a mystery",
+  stepStanding: "Help someone in the village to win esteem",
+  stepSlander: (tn: string) => `Stir up feeling against ${tn}`,
+  stepPilgrimage: "Set out on the pilgrimage to the mountain chapel",
+  stepPray: "Pray long in the church or give alms",
+  stepDream: "Dream of faraway places at the edge of the village and save money for the journey",
+  freeIntent: (female: boolean) => `thinks about ${his(female)} life goal …`,
+  freePrompt: (name: string, female: boolean, goal: string, pct: number) => `${name} has some free time. ${female ? "Her" : "His"} life goal: ${goal} (progress ${pct}%). What does ${he(female)} do now?`,
+  freeOptionIdle: "Simply enjoy the evening (the inn, friends, peace and quiet)",
+
+  // work tasks of the new jobs
+  healerWalk: (p: string) => `goes to ${p} with herbs`,
+  healerDo: (p: string) => `treats ${p} with herbs and poultices`,
+  healStory: (x: string, p: string) => `${x} tends to ${p} with herbs and poultices.`,
+  herbsWalk: "goes to gather healing herbs",
+  herbsDo: "gathers healing herbs",
+  hunterWalk: "heads into the forest with a bow",
+  hunterDo: "stalks through the forest",
+  huntEmptyMem: "I came back from the forest without any game.",
+  marketWalk: "carries cloth to the market",
+  marketDo: "sells cloth and clothes at the market",
+  loomWalk: "goes to the loom",
+  loomDo: "weaves cloth at the loom",
+  lanternsWalk: "checks lanterns and hearths",
+  lanternsDo: "checks lanterns, gates and hearths",
+  snackWalk: "grabs a bite to eat",
+  snackDo: "eats a quick bite",
+  roundsWalk: (_female: boolean) => "makes the rounds as night watchman",
+  roundsDo: "keeps the night watch and calls out the hours",
+  afterWatchWalk: "goes to sleep after the night watch",
+  afterWatchDo: "sleeps after the night watch",
+
+  // goal steps
+  courtWalk: (t: string) => `looks for ${t}`,
+  courtDo: (t: string) => `courts ${t}`,
+  familyWalk: "goes home to the family",
+  familyDo: "spends time with the family",
+  siteWalk: "goes to the building site",
+  ownSiteWalk: "goes to their own building site",
+  siteDo: "builds on their own house",
+  helpBuild: (a: string) => `helps ${a} build the house`,
+  helpBuildStory: (fr: string, a: string, female: boolean) => `${fr} helps ${a} build ${his(female)} new house.`,
+  overtimeHouseWalk: "works overtime for a house of their own",
+  overtimeHouseDo: "works extra for a house of their own",
+  practiceWalk: "goes to the workshop after work",
+  practiceDo: "practises the craft",
+  dealWalk: "travels to the market in the neighbouring village",
+  dealDo: "strikes a deal",
+  dealFailedMem: "A deal went wrong.",
+  overtimeWalk: "works overtime",
+  overtimeDo: "works late to make something of themselves",
+  exploreWalk: "sets out to solve a riddle of nature",
+  exploreDo: "examines plants, stones and water",
+  helpWalk: (p: string) => `goes to lend ${p} a hand`,
+  helpDo: (p: string) => `helps ${p} with the work`,
+  donateWalk: "brings a donation to the church",
+  donateDo: "donates to the parish",
+  donateStory: (x: string, d: number) => `${x} donates ${coin(d)} to the parish.`,
+  slanderWalk: (ally: string) => `goes to ${ally}`,
+  slanderDo: (ally: string, tgt: string) => `talks ill of ${tgt} with ${ally}`,
+  slanderStory: (x: string, ally: string, tgt: string) => `${x} stirs up feeling against ${tgt} at ${ally}'s.`,
+  slanderMem: (x: string) => `I have heard that ${x} runs me down behind my back.`,
+  confrontWalk: (t: string, female: boolean) => `goes to ${t} to have it out with ${female ? "her" : "him"}`,
+  confrontDo: (t: string) => `calls ${t} to account`,
+  madeUpStory: (x: string, t: string) => `${x} and ${t} have talked it out and buried their old grudge.`,
+  confrontStory: (x: string, t: string) => `${x} calls ${t} to account – harsh words are exchanged.`,
+  pilgrimWalk: "sets out on the pilgrimage to the mountain chapel",
+  pilgrimDo: "prays at the mountain chapel",
+  almsWalk: (p: string) => `brings ${p} alms`,
+  almsDo: (p: string) => `gives ${p} alms`,
+  prayWalk: "goes to pray in the church",
+  prayDo: "prays long in the church",
+  dreamWalk: "wanders to the edge of the village",
+  dreamDo: "gazes down the road and dreams of faraway places",
+
+  // goal ends
+  doneMaster: (name: string, title: string) => `${name} has become ${title} – a lifelong dream comes true.`,
+  doneRich: (name: string, coins: number) => `${name} has come into wealth: ${coin(coins)} lie in the chest.`,
+  doneDiscover: (name: string, short?: string) => `${name} believes they have got on the track of a secret of nature${short ? `: “${short}”` : ""}.`,
+  doneStanding: (name: string, female: boolean) => `${name} is highly regarded in the village – people now ask for ${his(female)} advice.`,
+  doneRevenge: (name: string, tn: string) => `${name} has had satisfaction: ${tn} is held in low regard in the village.`,
+  donePilgrim: (name: string) => `${name} returns from the pilgrimage to the mountain chapel – quiet and with shining eyes.`,
+  memDone: (goal: string) => `I have achieved my life's goal: ${goal}.`,
+  memFailed: (goal: string) => `My dream has been shattered: ${goal}.`,
+  memGaveUp: (goal: string) => `I have given up my goal: ${goal}.`,
+  broods: (name: string, female: boolean, goal: string) => `${name} broods: ${his(female)} dream – ${goal} – has not come true.`,
+  memNewGoal: (goal: string) => `I have set myself a goal: ${goal}.`,
+  noteReconciled: "reconciled",
+  noteMarriedElsewhere: "married someone else",
+  noteMarried: (tgt: string, winner: string) => `${tgt} has married ${winner}`,
+  noteRejected: "rejected",
+  noteTargetGone: "target is gone",
+  noteGrudgeGone: "grudge has faded",
+  notePersistent: "stubborn",
+  noteSiteLost: "building site lost",
+  noteStays: "stays after all",
+  noteDeceased: "deceased",
+  jiltedStory: (a: string, tgt: string, winner: string) => `${a} is left empty-handed: ${tgt} has married ${winner}.`,
+  rejectedStory: (tgt: string, a: string) => `${tgt} has turned ${a} down.`,
+  rivalsStory: (x: string, y: string, t: string) => `${x} and ${y} are both courting ${t} – the two have avoided each other ever since.`,
+  houseDispute: (x: string, y: string, h: string) => `${x} and ${y} have both set their eyes on the empty ${h}.`,
+  masterExam: (a: string, cur: string, title: string) => `Master's examination: ${a} outdoes ${cur} and now bears the title ${title}. ${cur} takes it hard.`,
+  masterQuarrel: (a: string, title: string, cur: string) => `${a} wants to become ${title}, but ${cur} will not give up the title.`,
+
+  // houses
+  houseBought: (a: string, h: string, female: boolean) => `${a} has bought the empty ${h} and moves in with ${his(female)} household.`,
+  houseStart: (a: string) => `${a} begins to build a house of their own. The stones for the foundation are already laid out.`,
+  houseBuilt: (a: string, female: boolean, h: string) => `Topping-out feast! ${a} has built ${his(female)} own house: ${h} stands finished.`,
+
+  // leaving
+  leaveWorld: (a: string) => `${a} ties up a bundle and sets out into the wide world. Many come to the edge of the village to say goodbye.`,
+  leaveUnhappy: (a: string, n: number, second: string | undefined, female: boolean) => n > 1
+    ? `${a} and ${n === 2 ? second : `${his(female)} family`} turn their backs on the village and move away – they were no longer happy here.`
+    : `${a} turns ${his(female)} back on the village and moves away – ${he(female)} was no longer happy here.`,
+  missMem: (x: string, female: boolean) => `${x} has moved away. I miss ${female ? "her" : "him"}.`,
+  memWorld: "I am setting out into the wide world.",
+  memLeave: "I am leaving the village.",
+  leaveWorldWalk: "sets out into the wide world with a bundle",
+  leaveWalk: "leaves the village with packed belongings",
+  leaveDo: "waves one last time",
+  goneDo: "has moved away",
+  worldPrompt: (name: string, female: boolean) => `${name} has long dreamed of seeing the world and has saved up money for the journey. Does ${he(female)} leave now, or stay in the village?`,
+  worldLeaveOpt: "sets out into the wide world",
+  stayOpt: "stays in the village",
+  unhappyPrompt: (name: string, female: boolean, withFamily: boolean) => `${name} has been unhappy in the village for weeks. Does ${he(female)} leave${withFamily ? " with the family" : ""} to make a fresh start elsewhere?`,
+  unhappyLeaveOpt: "moves away",
+  unhappyStayOpt: "stays and hopes for better times",
+  staysStory: (name: string) => `${name} wanted to go out into the world – and now stays in the village after all.`,
+
+  // arrivals
+  turnedAwayStory: "A family passing through asks for shelter – but the village no longer takes in strangers.",
+  arriveWalk: "comes up the road with bag and baggage",
+  arriveDo: "tells at the inn where the family comes from",
+  arrival: (o: { n: number; names: string[]; kids: number; female: boolean; job: string; where: ArrivalWhere; odd: boolean }) => {
+    const { n, names, kids, female, job, where, odd } = o;
+    const who = n === 1 ? `A stranger has settled in the village: ${names[0]}, ${job}`
+      : n === 2 ? `A couple has moved into the village: ${names[0]} and ${names[1]}`
+      : `A family has moved into the village: ${names[0]}, ${names[1]} and ${kids === 1 ? "a child" : `${kids} children`}`;
+    const pl = n > 1;
+    const w = where.kind === "empty" ? `move${pl ? "" : "s"} into the empty ${where.name}`
+      : where.kind === "host" ? `${pl ? "are" : "is"} staying for now with the people at ${where.name}`
+      : `${pl ? "are" : "is"} lodging at the inn for now`;
+    return `${who}. ${n === 1 ? (female ? "She" : "He") : "They"} ${w}.${odd ? ` The village had no ${job} until now.` : ""}`;
+  },
+
+  // apprenticeship
+  apprenticeDone: (a: string, job: string) => `${a} has completed the apprenticeship as ${an(job)}.`,
+  apprenticeDoneMem: "I have completed my apprenticeship.",
+  apprenticeStart: (a: string, job: string, m: string) => `${a} begins an apprenticeship as ${an(job)} with ${m}.`,
+  apprenticeSelf: (a: string, job: string, female: boolean) => `${a} wants to become ${an(job)} – there is nobody in the village who could teach it, so ${he(female)} learns it on ${his(female)} own.`,
+  apprenticeStartMem: (job: string, m: string) => `I have begun an apprenticeship as ${an(job)} with ${m}.`,
+  apprenticeSelfMem: (job: string) => `I am teaching myself to be ${an(job)}.`,
+  apprenticeOpt: (job: string, m: string | undefined, urgent: boolean) => `${job}${m ? ` (apprenticeship with ${m})` : " (nobody in the village can teach it)"}${urgent ? " – the village badly needs someone" : ""}`,
+  apprenticePrompt: (name: string, age: number, female: boolean) => `${name} is ${age} and is to learn a trade. Which apprenticeship does ${he(female)} choose, to suit talent, temperament and what the village needs?`,
+
+  // festivals, weddings, births
+  weddingWalk: (m: string, f: string) => `goes to the wedding of ${m} and ${f}`,
+  weddingDoInn: (m: string, f: string) => `celebrates the wedding of ${m} and ${f}`,
+  weddingDoDance: (m: string, f: string) => `dances at the wedding of ${m} and ${f}`,
+  weddingFeast: (n: number, inn: string | undefined, m: string, f: string) => `Wedding feast ${inn ? `at ${inn}` : "on the village square"}: ${n} guests celebrate with ${m} and ${f}.`,
+  dowryMem: (n: number) => `I received ${coin(n)} as a dowry.`,
+  christeningWalk: (b: string) => `goes to the christening of ${b}`,
+  christeningDo: (b: string, female: boolean) => `drinks a toast to little ${b}`,
+  christeningStory: (home: string, n: number, baby: string) => `Christening feast outside ${home}: ${n} guests drink a toast to ${baby}.`,
+
+  // money
+  almsStory: (g: string, p: string, gift: number) => `${g} gives ${p} alms of ${coin(gift)}.`,
+  envyStories: (a: string, w: string, female: boolean) => [
+    `${a} envies ${w} for ${his(female)} wealth – and lets others know it.`,
+    `Envy in the village: ${a} whispers about ${w}'s great fortune.`,
+  ],
+  envyMem: (w: string) => `${w} has so much more than I do. That is not fair.`,
+  harvestGood: "The barns are full – a good harvest! Many contented faces are to be seen.",
+  harvestPoor: "The harvest was meagre. People look to the winter with worry.",
+
+  // views
+  noteApprentice: (job: string, m?: string) => `Apprentice ${job}${m ? ` under ${m}` : " (self-taught)"}`,
+  noteSkill: (n: number) => `Craft skill: ${n}%`,
+  noteArrived: (year: number) => `Arrived in year ${year}`,
+  noteEnvies: (n?: string) => `Envies ${n ?? "someone"} their wealth`,
+  noteJoy: "Is full of joy these days",
+  noteBitter: "Is embittered",
+  noteMovedAway: "Has moved away from the village",
+  personaGoals: (items: string[]) => `Life goals: ${items.join("; ")}.`,
+  personaGoal: (goal: string, pct: number) => `${goal} (${pct}%)`,
+};
+
+const de: typeof en = {
+  jobName: (label, female) => {
+    if (!female) return label;
+    const F: Record<string, string> = { Bauer: "Bäuerin", Wirt: "Wirtin", Händler: "Händlerin", Lehrer: "Lehrerin", Gelehrter: "Gelehrte", Pfarrer: "Pfarrerin", Heiler: "Heilerin", Nachtwächter: "Nachtwächterin" };
+    return F[label] ?? (label.endsWith("er") ? label + "in" : label);
+  },
+  masters: {
+    farmer: ["Großbauer", "Großbäuerin"], woodcutter: ["Holzfällermeister", "Holzfällermeisterin"], miller: ["Müllermeister", "Müllermeisterin"],
+    baker: ["Bäckermeister", "Bäckermeisterin"], smith: ["Schmiedemeister", "Schmiedemeisterin"], weaver: ["Webermeister", "Webermeisterin"],
+    hunter: ["Jägermeister", "Jägermeisterin"], healer: ["Meisterheiler", "Meisterheilerin"],
+  },
+  masterFallback: "Meister",
+  festivals: {
+    fruehling: { name: "Frühlingsfest", text: ["Frühlingsfest! Der Maibaum steht, auf dem Dorfplatz wird getanzt.", "Das Frühlingsfest lockt alle auf den Dorfplatz: Bänder am Maibaum, Musik und frisches Bier."] },
+    sommer: { name: "Sommerfest", text: ["Sommerfest! Unter freiem Himmel wird bis in die Nacht gefeiert.", "Johannisfeuer auf dem Dorfplatz: die Jungen springen über die Flammen."] },
+    ernte: { name: "Erntedank", text: ["Erntedankfest: Garben und Kürbisse schmücken die Kirche, danach wird auf dem Dorfplatz geschmaust.", "Erntedank! Das Dorf dankt für die Ernte und feiert mit Brot, Most und Musik."] },
+    kirchweih: { name: "Kirchweih", text: ["Kirchweih! Nach dem Festgottesdienst gibt es Kuchen, Tanz und Würfelspiel auf dem Dorfplatz.", "Die Kirchweih wird gefeiert: Buden am Markt, Musik und viel zu viel Kuchen."] },
+    licht: { name: "Lichterfest", text: ["Lichterfest! In der längsten Zeit des Jahres stellt jedes Haus ein Licht ins Fenster, auf dem Platz brennt ein Feuer.", "Das Lichterfest erhellt die Winternacht: Laternen, Glühwein und Lieder am Feuer."] },
+  },
+  festivalFallback: "Dorffest! Auf dem Dorfplatz wird getanzt, getrunken und gelacht.",
+  goals: {
+    familie: "eine Familie gründen", kind: "ein Kind bekommen", haus: "ein eigenes Haus", meister: "Meister werden", reich: "reich werden",
+    entdecken: "ein Geheimnis der Natur lüften", ansehen: "Ansehen im Dorf", rache: "Rache", fromm: "Wallfahrt zur Bergkapelle", welt: "die Welt sehen",
+  },
+  goalCourting: (tn) => `eine Familie gründen (wirbt um ${tn})`,
+  goalRevenge: (tn) => `Rache an ${tn}`,
+  goalMaster: (title) => `${title} werden`,
+  goalRich: (aim) => `reich werden (${aim} Taler)`,
+  goalBuilding: "ein eigenes Haus (im Bau)",
+
+  stepCourt: (tn, female) => `${tn} besuchen und ${female ? "ihr" : "ihm"} den Hof machen`,
+  stepFamily: "Zeit mit der Familie zu Hause verbringen",
+  stepBuild: "Am eigenen Haus weiterbauen",
+  stepSave: "Zusätzlich arbeiten und für das eigene Haus sparen",
+  stepPractice: "Nach Feierabend in der Werkstatt üben, um Meister zu werden",
+  stepRich: "Überstunden machen und Geschäfte suchen, um reich zu werden",
+  stepExplore: "Hinaus in die Natur, um einem Geheimnis auf die Spur zu kommen",
+  stepStanding: "Jemandem im Dorf helfen, um Ansehen zu gewinnen",
+  stepSlander: (tn) => `Gegen ${tn} Stimmung machen`,
+  stepPilgrimage: "Zur Wallfahrt zur Bergkapelle aufbrechen",
+  stepPray: "Lange in der Kirche beten oder Almosen geben",
+  stepDream: "Am Dorfrand von der Ferne träumen und Reisegeld sparen",
+  freeIntent: (female) => `denkt an ${female ? "ihr" : "sein"} Lebensziel …`,
+  freePrompt: (name, female, goal, pct) => `${name} hat freie Zeit. ${female ? "Ihr" : "Sein"} Lebensziel: ${goal} (Fortschritt ${pct} %). Was tut ${female ? "sie" : "er"} jetzt?`,
+  freeOptionIdle: "Einfach den Feierabend genießen (Gasthaus, Freunde, Ruhe)",
+
+  healerWalk: (p) => `geht mit Kräutern zu ${p}`,
+  healerDo: (p) => `behandelt ${p} mit Kräutern und Umschlägen`,
+  healStory: (x, p) => `${x} versorgt ${p} mit Kräutern und Umschlägen.`,
+  herbsWalk: "geht Heilkräuter sammeln",
+  herbsDo: "sammelt Heilkräuter",
+  hunterWalk: "zieht mit dem Bogen in den Wald",
+  hunterDo: "pirscht durch den Wald",
+  huntEmptyMem: "Bin ohne Beute aus dem Wald gekommen.",
+  marketWalk: "trägt Tuch zum Markt",
+  marketDo: "verkauft Tuch und Kleider auf dem Markt",
+  loomWalk: "geht an den Webstuhl",
+  loomDo: "webt Tuch am Webstuhl",
+  lanternsWalk: "prüft Laternen und Feuerstellen",
+  lanternsDo: "prüft Laternen, Tore und Feuerstellen",
+  snackWalk: "holt sich einen Happen",
+  snackDo: "isst schnell etwas",
+  roundsWalk: (female) => "dreht als Nachtwächter seine Runde".replace("seine", female ? "ihre" : "seine"),
+  roundsDo: "hält Nachtwache und ruft die Stunden aus",
+  afterWatchWalk: "geht nach der Nachtwache schlafen",
+  afterWatchDo: "schläft nach der Nachtwache",
+
+  courtWalk: (t) => `sucht ${t}`,
+  courtDo: (t) => `macht ${t} den Hof`,
+  familyWalk: "geht heim zur Familie",
+  familyDo: "verbringt Zeit mit der Familie",
+  siteWalk: "geht zur Baustelle",
+  ownSiteWalk: "geht zur eigenen Baustelle",
+  siteDo: "baut am eigenen Haus",
+  helpBuild: (a) => `hilft ${a} beim Hausbau`,
+  helpBuildStory: (fr, a, female) => `${fr} hilft ${a} beim Bau ${female ? "ihr" : "sein"}es neuen Hauses.`,
+  overtimeHouseWalk: "macht Überstunden fürs eigene Haus",
+  overtimeHouseDo: "arbeitet zusätzlich fürs eigene Haus",
+  practiceWalk: "geht nach Feierabend in die Werkstatt",
+  practiceDo: "übt sich im Handwerk",
+  dealWalk: "reist zum Markt im Nachbardorf",
+  dealDo: "schließt ein Geschäft ab",
+  dealFailedMem: "Ein Geschäft ist schiefgegangen.",
+  overtimeWalk: "macht Überstunden",
+  overtimeDo: "arbeitet bis spät, um es zu etwas zu bringen",
+  exploreWalk: "zieht los, einem Rätsel der Natur nachzugehen",
+  exploreDo: "untersucht Pflanzen, Steine und Wasser",
+  helpWalk: (p) => `geht ${p} zur Hand`,
+  helpDo: (p) => `hilft ${p} bei der Arbeit`,
+  donateWalk: "bringt eine Spende in die Kirche",
+  donateDo: "spendet für die Gemeinde",
+  donateStory: (x, d) => `${x} spendet ${d} Taler für die Gemeinde.`,
+  slanderWalk: (ally) => `geht zu ${ally}`,
+  slanderDo: (ally, tgt) => `redet mit ${ally} schlecht über ${tgt}`,
+  slanderStory: (x, ally, tgt) => `${x} macht bei ${ally} Stimmung gegen ${tgt}.`,
+  slanderMem: (x) => `Habe erfahren, dass ${x} hinter meinem Rücken über mich herzieht.`,
+  confrontWalk: (t, female) => `geht zu ${t}, um ${female ? "sie" : "ihn"} zur Rede zu stellen`,
+  confrontDo: (t) => `stellt ${t} zur Rede`,
+  madeUpStory: (x, t) => `${x} und ${t} haben sich ausgesprochen und ihren alten Groll begraben.`,
+  confrontStory: (x, t) => `${x} stellt ${t} zur Rede – es fallen harte Worte.`,
+  pilgrimWalk: "bricht zur Wallfahrt zur Bergkapelle auf",
+  pilgrimDo: "betet an der Bergkapelle",
+  almsWalk: (p) => `bringt ${p} ein Almosen`,
+  almsDo: (p) => `gibt ${p} ein Almosen`,
+  prayWalk: "geht zum Beten in die Kirche",
+  prayDo: "betet lange in der Kirche",
+  dreamWalk: "wandert zum Dorfrand",
+  dreamDo: "schaut die Straße hinunter und träumt von der Ferne",
+
+  doneMaster: (name, title) => `${name} ist jetzt ${title} – ein Lebenstraum geht in Erfüllung.`,
+  doneRich: (name, coins) => `${name} hat es zu Wohlstand gebracht: ${coins} Taler liegen in der Truhe.`,
+  doneDiscover: (name, short) => `${name} glaubt, einem Geheimnis der Natur auf die Spur gekommen zu sein${short ? `: „${short}“` : ""}.`,
+  doneStanding: (name, female) => `${name} ist im Dorf hoch angesehen – man fragt ${female ? "sie" : "ihn"} inzwischen um Rat.`,
+  doneRevenge: (name, tn) => `${name} hat Genugtuung: ${tn} ist im Dorf schlecht angesehen.`,
+  donePilgrim: (name) => `${name} kehrt von der Wallfahrt zur Bergkapelle zurück – still und mit leuchtenden Augen.`,
+  memDone: (goal) => `Habe mein Lebensziel erreicht: ${goal}.`,
+  memFailed: (goal) => `Mein Traum ist geplatzt: ${goal}.`,
+  memGaveUp: (goal) => `Habe mein Ziel aufgegeben: ${goal}.`,
+  broods: (name, female, goal) => `${name} hadert: ${female ? "ihr" : "sein"} Traum – ${goal} – hat sich nicht erfüllt.`,
+  memNewGoal: (goal) => `Ich habe mir vorgenommen: ${goal}.`,
+  noteReconciled: "versöhnt",
+  noteMarriedElsewhere: "anderweitig verheiratet",
+  noteMarried: (tgt, winner) => `${tgt} hat ${winner} geheiratet`,
+  noteRejected: "abgewiesen",
+  noteTargetGone: "Ziel ist fort",
+  noteGrudgeGone: "Groll verflogen",
+  notePersistent: "verbissen",
+  noteSiteLost: "Bauplatz verloren",
+  noteStays: "bleibt doch",
+  noteDeceased: "verstorben",
+  jiltedStory: (a, tgt, winner) => `${a} hat das Nachsehen: ${tgt} hat ${winner} geheiratet.`,
+  rejectedStory: (tgt, a) => `${tgt} hat ${a} einen Korb gegeben.`,
+  rivalsStory: (x, y, t) => `${x} und ${y} werben beide um ${t} – die beiden gehen sich seitdem aus dem Weg.`,
+  houseDispute: (x, y, h) => `${x} und ${y} haben beide ein Auge auf das leere ${h} geworfen.`,
+  masterExam: (a, cur, title) => `Meisterprüfung: ${a} übertrifft ${cur} und trägt nun den Titel ${title}. ${cur} nimmt es schwer.`,
+  masterQuarrel: (a, title, cur) => `${a} will ${title} werden, doch ${cur} gibt den Titel nicht her.`,
+
+  houseBought: (a, h, female) => `${a} hat das leerstehende ${h} gekauft und zieht mit ${female ? "ihr" : "sein"}en Leuten ein.`,
+  houseStart: (a) => `${a} beginnt, ein eigenes Haus zu bauen. Die Steine für das Fundament liegen schon bereit.`,
+  houseBuilt: (a, female, h) => `Richtfest! ${a} hat ${female ? "ihr" : "sein"} eigenes Haus gebaut: ${h} steht.`,
+
+  leaveWorld: (a) => `${a} schnürt das Bündel und zieht hinaus in die Welt. Viele kommen zum Abschied an den Dorfrand.`,
+  leaveUnhappy: (a, n, second, female) => {
+    const names = n > 1 ? `${a} und ${n === 2 ? second : `${female ? "ihr" : "sein"}e Familie`}` : a;
+    return `${names} ${n > 1 ? "kehren" : "kehrt"} dem Dorf den Rücken und ${n > 1 ? "ziehen" : "zieht"} fort – hier ${n > 1 ? "waren sie" : `war ${female ? "sie" : "er"}`} nicht mehr glücklich.`;
+  },
+  missMem: (x, female) => `${x} ist fortgezogen. Ich vermisse ${female ? "sie" : "ihn"}.`,
+  memWorld: "Ich ziehe hinaus in die Welt.",
+  memLeave: "Ich verlasse das Dorf.",
+  leaveWorldWalk: "zieht mit einem Bündel hinaus in die Welt",
+  leaveWalk: "verlässt mit gepackten Sachen das Dorf",
+  leaveDo: "winkt ein letztes Mal",
+  goneDo: "ist fortgezogen",
+  worldPrompt: (name, female) => `${name} träumt seit Langem davon, die Welt zu sehen, und hat Reisegeld gespart. Zieht ${female ? "sie" : "er"} jetzt fort oder bleibt ${female ? "sie" : "er"} im Dorf?`,
+  worldLeaveOpt: "zieht in die Welt hinaus",
+  stayOpt: "bleibt im Dorf",
+  unhappyPrompt: (name, female, withFamily) => `${name} ist seit Wochen unglücklich im Dorf. Zieht ${female ? "sie" : "er"}${withFamily ? " mit der Familie" : ""} fort, um anderswo neu anzufangen?`,
+  unhappyLeaveOpt: "zieht fort",
+  unhappyStayOpt: "bleibt und hofft auf bessere Zeiten",
+  staysStory: (name) => `${name} wollte in die Welt hinaus – und bleibt nun doch im Dorf.`,
+
+  turnedAwayStory: "Eine Familie auf der Durchreise fragt nach Bleibe – doch das Dorf nimmt keine Fremden mehr auf.",
+  arriveWalk: "kommt mit Sack und Pack die Straße herauf",
+  arriveDo: "erzählt im Gasthaus, woher die Familie kommt",
+  arrival: (o) => {
+    const { n, names, kids, female, job, where, odd } = o;
+    const where0 = where.kind === "empty" ? `zieht ins leerstehende ${where.name}` : where.kind === "host" ? `kommt vorerst bei den Leuten im ${where.name} unter` : "wohnt vorerst im Gasthaus";
+    const who = n === 1 ? `${female ? "Eine Fremde" : "Ein Fremder"} ist ins Dorf gezogen: ${names[0]}, ${job}`
+      : n === 2 ? `Ein Paar ist ins Dorf gezogen: ${names[0]} und ${names[1]}`
+      : `Eine Familie ist ins Dorf gezogen: ${names[0]}, ${names[1]} und ${kids === 1 ? "ein Kind" : `${kids} Kinder`}`;
+    const oddS = odd ? ` Ein${female ? "e" : ""} ${job} hatte das Dorf bisher nicht.` : "";
+    return `${who}. ${n === 1 ? (female ? "Sie" : "Er") : "Sie"} ${where0.replace(/^zieht/, n > 1 ? "ziehen" : "zieht").replace(/^kommt/, n > 1 ? "kommen" : "kommt").replace(/^wohnt/, n > 1 ? "wohnen" : "wohnt")}.${oddS}`;
+  },
+
+  apprenticeDone: (a, job) => `${a} hat die Lehre als ${job} abgeschlossen.`,
+  apprenticeDoneMem: "Habe meine Lehre abgeschlossen.",
+  apprenticeStart: (a, job, m) => `${a} beginnt eine Lehre als ${job} bei ${m}.`,
+  apprenticeSelf: (a, job, female) => `${a} will ${job} werden – im Dorf gibt es niemanden, der es lehren könnte, also lernt ${female ? "sie" : "er"} es auf eigene Faust.`,
+  apprenticeStartMem: (job, m) => `Habe eine Lehre als ${job} bei ${m} begonnen.`,
+  apprenticeSelfMem: (job) => `Ich bringe mir das Handwerk als ${job} selbst bei.`,
+  apprenticeOpt: (job, m, urgent) => `${job}${m ? ` (Lehre bei ${m})` : " (niemand im Dorf kann es lehren)"}${urgent ? " – das Dorf braucht dringend jemanden" : ""}`,
+  apprenticePrompt: (name, age, female) => `${name} ist ${age} und soll ein Handwerk lernen. Welche Lehre wählt ${female ? "sie" : "er"}, passend zu Begabung, Temperament und dem, was das Dorf braucht?`,
+
+  weddingWalk: (m, f) => `geht zur Hochzeit von ${m} und ${f}`,
+  weddingDoInn: (m, f) => `feiert die Hochzeit von ${m} und ${f}`,
+  weddingDoDance: (m, f) => `tanzt auf der Hochzeit von ${m} und ${f}`,
+  weddingFeast: (n, inn, m, f) => `Hochzeitsfest ${inn ? `im ${inn}` : "auf dem Dorfplatz"}: ${n} Gäste feiern mit ${m} und ${f}.`,
+  dowryMem: (n) => `Habe ${n} Taler Mitgift bekommen.`,
+  christeningWalk: (b) => `geht zur Tauffeier von ${b}`,
+  christeningDo: (b, female) => `stößt auf ${female ? "die kleine" : "den kleinen"} ${b} an`,
+  christeningStory: (home, n, baby) => `Tauffeier vor ${home}: ${n} Gäste stoßen auf ${baby} an.`,
+
+  almsStory: (g, p, gift) => `${g} gibt ${p} ein Almosen von ${gift} Talern.`,
+  envyStories: (a, w, female) => [
+    `${a} beneidet ${w} um ${female ? "ihren" : "seinen"} Wohlstand – und lässt es andere wissen.`,
+    `Neid im Dorf: ${a} tuschelt über das viele Geld von ${w}.`,
+  ],
+  envyMem: (w) => `${w} hat so viel mehr als ich. Das ist nicht gerecht.`,
+  harvestGood: "Die Scheunen sind voll – eine gute Ernte! Man sieht viele zufriedene Gesichter.",
+  harvestPoor: "Die Ernte war mager. Mit Sorge blickt man auf den Winter.",
+
+  noteApprentice: (job, m) => `Lehrling als ${job}${m ? ` bei ${m}` : " (lernt selbst)"}`,
+  noteSkill: (n) => `Geschick im Handwerk: ${n} %`,
+  noteArrived: (year) => `Zugezogen im Jahr ${year}`,
+  noteEnvies: (n) => `Neidet ${n ?? "jemandem"} den Wohlstand`,
+  noteJoy: "Ist dieser Tage voller Freude",
+  noteBitter: "Ist verbittert",
+  noteMovedAway: "Ist aus dem Dorf fortgezogen",
+  personaGoals: (items) => `Lebensziele: ${items.join("; ")}.`,
+  personaGoal: (goal, pct) => `${goal} (${pct} %)`,
+};
+
+export const T = tx({ en, de });

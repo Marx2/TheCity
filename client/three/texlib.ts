@@ -12,9 +12,9 @@ export const TEX_SIZE = 512;
 /** Terrain layer order in the array texture (index = layer). */
 export const TERRAIN_LAYERS: string[] = [
   "grass", "meadow", "forest_floor", "riverbed", "sand", "rock", "field_soil", "field_wheat", "dirt_road", "cobble", "snow",
-  "field_stubble", // [Welt]
+  "field_stubble", // [World]
 ];
-/** [Welt] per-layer bump strength for the derived normal maps */
+/** [World] per-layer bump strength for the derived normal maps */
 const BUMP: Record<string, number> = {
   grass: 0.7, meadow: 0.7, forest_floor: 1.3, riverbed: 2.4, sand: 0.9, rock: 3.0, field_soil: 2.6, field_wheat: 1.6,
   dirt_road: 1.8, cobble: 3.2, snow: 0.8, field_stubble: 1.4,
@@ -268,7 +268,7 @@ export function getTexture(name: TexName, maxAniso = 8): THREE.Texture {
   return t;
 }
 
-/** [Welt] Array textures with all terrain layers: albedo + derived normal/height
+/** [World] Array textures with all terrain layers: albedo + derived normal/height
  *  (RG = tangent-space normal xy, B = height from luminance, A = 255). Procedural first, jpgs patched in as they load. */
 export function terrainArrays(maxAniso = 8): { albedo: THREE.DataArrayTexture; normal: THREE.DataArrayTexture; dispose(): void } {
   const N = quality === "hoch" ? 1024 : TEX_SIZE;

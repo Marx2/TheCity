@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""[Welt] Ground textures for the terrain (FLUX.2 klein via the local ComfyUI), reusing the pipeline of
+"""[World] Ground textures for the terrain (FLUX.2 klein via the local ComfyUI), reusing the pipeline of
 tools/gen-textures.py (seamless post-processing, manifest). One image at a time; waits for >= 4 GB free RAM.
 
 Usage: python3 -I tools/gen-welt.py field_soil field_stubble rock   [--seed name=123] [--stage DIR]

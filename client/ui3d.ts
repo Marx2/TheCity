@@ -6,23 +6,25 @@ import { S } from "./state.ts";
 import { GOD_DRAMA, drawDorfordnung, rufHtml } from "./drama.ts"; // [Drama]
 import { drawLand, drawPlaceMarks } from "./land.ts"; // [Land]
 import { pad2 } from "./util.ts";
-import { haltungBadge } from "./zeitung.ts"; // [Wissen & Chronik] Skeptiker/Hüter/Chronist badge
-import { renderGoals } from "./life.ts"; // [Leben] life goals in the agent panel
-import { houseHtml } from "./houses.ts"; // [Häuser] Hausgeschichte in the building panel
-import { freizeitHtml, updateWohnenPanel } from "./wohnen.ts"; // [Wohnen] [Freizeit] Hausstufe, Baustelle, Freizeit
-import { drawGoods, toolHtml } from "./smithy.ts"; // [Schmiede] goods box + tool quality
-import { drawEconomy, drawWorkshopMarks } from "./economy.ts"; // [Wirtschaft] Lager & Wirtschaft, workshop marks on the minimap
+import { haltungBadge } from "./zeitung.ts"; // [Knowledge & Chronicle] skeptic/keeper/chronicler badge
+import { renderGoals } from "./life.ts"; // [Life] life goals in the agent panel
+import { houseHtml } from "./houses.ts"; // [Houses] house history in the building panel
+import { freizeitHtml, updateWohnenPanel } from "./wohnen.ts"; // [Housing] [Leisure] house tier, building site, leisure
+import { drawGoods, toolHtml } from "./smithy.ts"; // [Smithy] goods box + tool quality
+import { drawEconomy, drawWorkshopMarks } from "./economy.ts"; // [Economy] stores & economy, workshop marks on the minimap
 import { drawSiteMarks, updateSitePanel } from "./sites.ts"; // [Transport] work sites: panel, minimap icons, carts
-import { GOD_FIGUREN, renderFigur } from "./figures.ts"; // [Figuren] special figures: god buttons + badge
-import { GOD_SEELEN, drawSeelen, renderSeele } from "./seelen.ts"; // [Engel/Dämon] god buttons, Seelenwaage, soul line
-import { GOD_ENTW, drawEntw, renderEntw } from "./entwicklung.ts"; // [Entwicklung] god buttons, tab "Entwicklung", agent badge
-import { GOD_GELD, drawGeld, renderGeld, updateGeldPanel } from "./geld.ts"; // [Geld] tab "Kasse", goods in agent / house panel
-import { GOD_WESEN, drawWesen, updateWesenPanel } from "./wesen.ts"; // [Wesen] god buttons, dashboard box, altar panel
-import { GOD_GILDEN, drawGilden, renderGilden, updateGildenPanel } from "./gilden.ts"; // [Gilden] god buttons, tab "Gilden", panels
-import { mountQualitySelector } from "./three/quality.ts"; // [Welt] Grafik-Qualität
-import { ico } from "./icons.ts"; // [Oberfläche] line icons
-import { portrait } from "./three/portrait.ts"; // [Oberfläche] villager portraits
-import { setBuildingLabel } from "./three/overlay.ts"; // [Oberfläche] hover label with icon + kind
+import { GOD_FIGUREN, renderFigur } from "./figures.ts"; // [Figures] special figures: god buttons + badge
+import { GOD_SEELEN, drawSeelen, renderSeele } from "./seelen.ts"; // [Angel/Demon] god buttons, scales of souls, soul line
+import { GOD_ENTW, drawEntw, renderEntw } from "./entwicklung.ts"; // [Development] god buttons, tab "Entwicklung", agent badge
+import { GOD_GELD, drawGeld, renderGeld, updateGeldPanel } from "./geld.ts"; // [Money] tab "Kasse", goods in agent / house panel
+import { GOD_WESEN, drawWesen, updateWesenPanel } from "./wesen.ts"; // [Being] god buttons, dashboard box, altar panel
+import { GOD_GILDEN, drawGilden, renderGilden, updateGildenPanel } from "./gilden.ts"; // [Guilds] god buttons, tab "Gilden", panels
+import { mountQualitySelector } from "./three/quality.ts"; // [World] graphics quality
+import { ico } from "./icons.ts"; // [UI] line icons
+import { LANG, LOCALE } from "../shared/i18n.ts";
+import { T } from "./text/ui.ts";
+import { portrait } from "./three/portrait.ts"; // [UI] villager portraits
+import { setBuildingLabel } from "./three/overlay.ts"; // [UI] hover label with icon + kind
 
 /** Camera hooks supplied by the 3D scene. */
 export interface CamAdapter {
@@ -38,26 +40,26 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 
 let send: (m: ClientMsg) => void = () => {};
 export function setSender(fn: (m: ClientMsg) => void) { send = fn; }
-// [Gottpasswort] server verdict on the god-mode password
+// [Password hardening] server verdict on the god-mode password
 let pendingGodOpen = false;
-/** [Tempopasswort] change the village speed: needs the god password (asked once, checked by the server) */
+/** [Password hardening] change the village speed: needs the god password (asked once, checked by the server) */
 export function sendSpeed(speed: number) {
   let pw = localStorage.getItem("thecity.godpw");
-  if (!pw) { pw = prompt("Tempo ändern: Passwort"); if (!pw) return; localStorage.setItem("thecity.godpw", pw); }
+  if (!pw) { pw = prompt(T.speedPrompt); if (!pw) return; localStorage.setItem("thecity.godpw", pw); }
   send({ type: "setSpeed", speed, pw });
 }
 export function onGodAuth(ok: boolean, ctx?: "speed") {
-  if (!ok && ctx === "speed") { localStorage.removeItem("thecity.godpw"); alert("Falsches Passwort – das Tempo bleibt unverändert."); return; }
+  if (!ok && ctx === "speed") { localStorage.removeItem("thecity.godpw"); alert(T.speedWrong); return; }
   const gp = $("godPanel");
   if (ok) { if (pendingGodOpen) { gp.classList.add("open"); $("godBtn").classList.add("on"); } }
   else {
     localStorage.removeItem("thecity.godpw"); gp.classList.remove("open"); $("godBtn").classList.remove("on");
-    alert(pendingGodOpen ? "Falsches Passwort – der Gott-Modus bleibt verschlossen." : "Gott-Modus: Passwort ungültig, bitte neu eingeben.");
+    alert(pendingGodOpen ? T.godWrong : T.godInvalid);
   }
   pendingGodOpen = false;
 }
 
-const SPEEDS: [number, string][] = [[0, ""], [1, "1×"], [10, "10×"], [25, "25×"], [50, "50×"], [250, "250×"]]; // [Tempoauswahl]
+const SPEEDS: [number, string][] = [[0, ""], [1, "1×"], [10, "10×"], [25, "25×"], [50, "50×"], [250, "250×"]]; // [Speed selection]
 
 export function initUI() {
   // speed buttons
@@ -65,26 +67,26 @@ export function initUI() {
   for (const [v, l] of SPEEDS) {
     const b = document.createElement("button");
     b.innerHTML = v === 0 ? ico("pause") : v === 1 ? ico("play") + l : l; b.dataset.speed = String(v);
-    b.title = v === 0 ? "Pause (Leertaste)" : `Geschwindigkeit ${l}${v === 1 ? " (Leertaste)" : ""}`;
-    b.onclick = () => sendSpeed(v); // [Tempopasswort]
+    b.title = v === 0 ? T.pauseTitle : T.speedTitle(l, v === 1);
+    b.onclick = () => sendSpeed(v); // [Password hardening]
     sp.appendChild(b);
   }
   // god mode
   const gp = $("godPanel");
-  for (const [title, list] of [["Natur & Dorf", GOD], ["Schicksal", GOD_DRAMA], ["Besondere Figuren", GOD_FIGUREN /* [Figuren] */], ["Engel & Dämon", GOD_SEELEN /* [Engel/Dämon] */], ["Das Wesen", GOD_WESEN /* [Wesen] */], ["Gilden", GOD_GILDEN /* [Gilden] */], ["Entwicklung", GOD_ENTW /* [Entwicklung] */], ["Kasse & Lehnsherr", GOD_GELD /* [Geld] */]] as const) { // [Drama] grouped
+  for (const [title, list] of [[T.godGroups.nature, GOD], [T.godGroups.fate, GOD_DRAMA], [T.godGroups.figures, GOD_FIGUREN /* [Figures] */], [T.godGroups.angelDemon, GOD_SEELEN /* [Angel/Demon] */], [T.godGroups.being, GOD_WESEN /* [Being] */], [T.godGroups.guilds, GOD_GILDEN /* [Guilds] */], [T.godGroups.development, GOD_ENTW /* [Development] */], [T.godGroups.treasury, GOD_GELD /* [Money] */]] as const) { // [Drama] grouped
   gp.insertAdjacentHTML("beforeend", `<div class="godH">${title}</div>`);
   for (const g of list) {
     const b = document.createElement("button");
     b.textContent = g.label; b.title = g.tip;
     b.onclick = () => {
-      send({ type: "god", event: g.ev, pw: localStorage.getItem("thecity.godpw") ?? "" }); // [Gottpasswort]
+      send({ type: "god", event: g.ev, pw: localStorage.getItem("thecity.godpw") ?? "" }); // [Password hardening]
       if (g.ev === "storm") S.rainUntil = performance.now() + 60000;
       b.classList.add("flash"); setTimeout(() => b.classList.remove("flash"), 600);
     };
     gp.appendChild(b);
   }
   }
-  // [Oberfläche] icons, tabs, dial
+  // [UI] icons, tabs, dial
   $("crest").innerHTML = ico("crest");
   $("dashBtn").insertAdjacentHTML("afterbegin", ico("chart"));
   $("godBtn").insertAdjacentHTML("afterbegin", ico("god"));
@@ -97,14 +99,14 @@ export function initUI() {
   initTabs($("pTabs"), $("pBody"), "thecity.ui.ptab");
   initTabs($("dashTabs"), $("dashboard"), "thecity.ui.dtab", () => drawDashboard());
   setBuildingLabel((id) => { const b = S.buildingById.get(id); return b ? { icon: ico(b.kind, "", 16), kind: KIND[b.kind] } : null; });
-  // [Gottpasswort] opening the god panel asks for the password once (kept in localStorage, checked by the server)
+  // [Password hardening] opening the god panel asks for the password once (kept in localStorage, checked by the server)
   $("godBtn").onclick = () => {
     if (gp.classList.contains("open")) { gp.classList.remove("open"); $("godBtn").classList.remove("on"); return; }
     if (localStorage.getItem("thecity.godpw")) { gp.classList.add("open"); $("godBtn").classList.add("on"); return; }
-    const pw = prompt("Gott-Modus: Passwort");
+    const pw = prompt(T.godPrompt);
     if (pw) { pendingGodOpen = true; send({ type: "godAuth", pw }); localStorage.setItem("thecity.godpw", pw); }
   };
-  mountQualitySelector($("topbar"), $("dashBtn")); // [Welt] Grafik: niedrig/mittel/hoch
+  mountQualitySelector($("topbar"), $("dashBtn")); // [World] graphics: low/medium/high
   $("dashBtn").onclick = () => { $("dashboard").classList.toggle("open"); $("dashBtn").classList.toggle("on"); drawDashboard(); };
   $("dashClose").onclick = () => { $("dashboard").classList.remove("open"); $("dashBtn").classList.remove("on"); };
   $("chronToggle").onclick = () => $("chronicle").classList.toggle("collapsed");
@@ -169,7 +171,7 @@ const SEASON_COL: Record<string, string> = { spring: "#8fd06a", summer: "#f0c850
 const SEASONS = ["spring", "summer", "autumn", "winter"] as const;
 const SVGNS = "http://www.w3.org/2000/svg";
 let dialSun: SVGGElement | null = null, dialSky: SVGCircleElement | null = null, dialMark: SVGGElement | null = null;
-/** [Oberfläche] day/season dial: outer ring = the four seasons with a marker for today, inner disc = sky with sun & moon */
+/** [UI] day/season dial: outer ring = the four seasons with a marker for today, inner disc = sky with sun & moon */
 function initDial() {
   const d = $("dial") as unknown as SVGSVGElement;
   const arc = (a0: number, a1: number, r: number) => {
@@ -202,8 +204,8 @@ export function updateTopbar() {
   const t = S.time, s = S.stats;
   if (t) {
     const hm = `${pad2(Math.floor(t.minute / 60))}:${pad2(Math.floor(t.minute % 60))}`;
-    $("date").innerHTML = `<span class="tm">${hm}${t.fast ? ` <span title="Ruhige Nacht – die Zeit läuft schneller bis zum Morgen">☾ ×${t.fast}</span>` : ""}</span><span class="dy">${SEASON[t.season]} · Tag ${t.day} · Jahr ${t.year}</span>`;
-    $("clock").title = `Jahr ${t.year}, Tag ${t.day} von 360 · ${SEASON[t.season]} · ${hm} Uhr`;
+    $("date").innerHTML = `<span class="tm">${hm}${t.fast ? ` <span title="${T.quietNight}">☾ ×${t.fast}</span>` : ""}</span><span class="dy">${T.dateLine(SEASON[t.season], t.day, t.year)}</span>`;
+    $("clock").title = T.clockTitle(SEASON[t.season], t.day, t.year, hm);
     for (const b of $("speed").querySelectorAll("button")) b.classList.toggle("on", Number((b as HTMLElement).dataset.speed) === t.speed);
     const key = `${Math.round(t.minute / 4)}|${t.day}`;
     if (key !== lastDial && dialSun) {
@@ -216,23 +218,22 @@ export function updateTopbar() {
     }
   }
   if (s) {
-    const nf = (v: number) => Math.round(v).toLocaleString("de-DE");
+    const nf = (v: number) => Math.round(v).toLocaleString(LOCALE[LANG]);
     $("stats").innerHTML = [
-      chip("einwohner", "people", `Einwohner: ${s.population} · Geburten ${s.births} · Todesfälle ${s.deaths}`, nf(s.population)),
-      chip("stimmung", "mood", `Stimmung im Dorf: ${moodWord(s.avgMood)} (${s.avgMood.toFixed(2)})`, moodWord(s.avgMood), moodColor(s.avgMood)),
-      `<span class="chip" data-k="wissen" title="Wissen: ${s.knowledge} bewiesene Naturgesetze · ${s.hypotheses ?? 0} Vermutungen im Umlauf · ${s.superstitions ?? 0} Aberglauben (falsche Überzeugungen, die mindestens zwei teilen)">${ico("knowledge")}<span class="k">Wissen</span><span class="v">${s.knowledge}</span><span class="v sub" style="color:#f0d890">?${s.hypotheses ?? 0}</span><span class="v sub" style="color:#e8a8d0">✗${s.superstitions ?? 0}</span></span>`,
-      chip("vorraete", "food", `Vorräte: ${nf(s.food)} Nahrungseinheiten im ganzen Dorf`, nf(s.food)),
-      chip("muenzen", "coins", `Münzen: ${nf(s.wealth)} im Besitz aller Bewohner`, nf(s.wealth)),
-      chip("vielfalt", "diversity", `Vielfalt der Meinungen: ${Math.round(s.diversity * 100)} % (sinkt, wenn alle gleich denken)`, `${Math.round(s.diversity * 100)}%`),
+      chip("einwohner", "people", T.chip.population, T.chipPopulation(s.population, s.births, s.deaths), nf(s.population)),
+      chip("stimmung", "mood", T.chip.mood, T.chipMood(T.mood(s.avgMood), s.avgMood.toFixed(2)), T.mood(s.avgMood), moodColor(s.avgMood)),
+      `<span class="chip" data-k="wissen" title="${esc(T.chipKnowledge(s.knowledge, s.hypotheses ?? 0, s.superstitions ?? 0))}">${ico("knowledge")}<span class="k">${T.chip.knowledge}</span><span class="v">${s.knowledge}</span><span class="v sub" style="color:#f0d890">?${s.hypotheses ?? 0}</span><span class="v sub" style="color:#e8a8d0">✗${s.superstitions ?? 0}</span></span>`,
+      chip("vorraete", "food", T.chip.stores, T.chipStores(nf(s.food)), nf(s.food)),
+      chip("muenzen", "coins", T.chip.coins, T.chipCoins(nf(s.wealth)), nf(s.wealth)),
+      chip("vielfalt", "diversity", T.chip.diversity, T.chipDiversity(Math.round(s.diversity * 100)), `${Math.round(s.diversity * 100)}%`),
     ].join("");
   }
 }
-const chip = (k: string, icon: string, tip: string, v: string, col?: string) =>
-  `<span class="chip" data-k="${k}" title="${esc(tip)}">${ico(icon)}<span class="k">${k}</span><span class="v"${col ? ` style="color:${col}"` : ""}>${esc(v)}</span></span>`;
-const moodWord = (m: number) => (m > 0.4 ? "heiter" : m > 0.1 ? "zufrieden" : m > -0.15 ? "gemischt" : m > -0.45 ? "gedrückt" : "verzweifelt");
+const chip = (k: string, icon: string, label: string, tip: string, v: string, col?: string) =>
+  `<span class="chip" data-k="${k}" title="${esc(tip)}">${ico(icon)}<span class="k">${label}</span><span class="v"${col ? ` style="color:${col}"` : ""}>${esc(v)}</span></span>`;
 const moodColor = (m: number) => (m > 0.1 ? "#b4e89a" : m > -0.15 ? "#f0e0a0" : "#f09080");
 
-/** [Oberfläche] tab strip: buttons with data-tab set the attribute data-tab on `target` (CSS shows the matching pane) */
+/** [UI] tab strip: buttons with data-tab set the attribute data-tab on `target` (CSS shows the matching pane) */
 function initTabs(nav: HTMLElement, target: HTMLElement, store: string, after?: () => void) {
   const set = (t: string) => {
     target.dataset.tab = t;
@@ -248,7 +249,7 @@ function initTabs(nav: HTMLElement, target: HTMLElement, store: string, after?: 
 // ---------------------------------------------------------------- agent panel
 function bar(label: string, v: number, col: string, title = "", hot = false) {
   const pct = Math.round(Math.max(0, Math.min(1, v)) * 100);
-  return `<div class="bar${hot && v > 0.7 && label !== "Energie" ? " hot" : ""}" title="${esc(title || `${pct} %`)}"><span class="bl">${hot ? `<i style="background:${col}"></i>` : ""}${label}</span><span class="bt"><span class="bf" style="width:${pct}%;background:${col}"></span></span>${hot ? `<span class="bv">${pct}</span>` : ""}</div>`;
+  return `<div class="bar${hot && v > 0.7 && label !== T.need.energy ? " hot" : ""}" title="${esc(title || `${pct} %`)}"><span class="bl">${hot ? `<i style="background:${col}"></i>` : ""}${label}</span><span class="bt"><span class="bf" style="width:${pct}%;background:${col}"></span></span>${hot ? `<span class="bv">${pct}</span>` : ""}</div>`;
 }
 function biBar(label: string, v: number, title = "") {
   // -1..1 centred
@@ -258,7 +259,7 @@ function biBar(label: string, v: number, title = "") {
   return `<div class="bar" title="${esc(title)}"><span class="bl">${label}</span><span class="bt bi"><span class="bf" style="left:${left}%;width:${p}%;background:${col}"></span></span></div>`;
 }
 
-/** [Oberfläche] portrait: rendered from the 3D model (three/portrait.ts) or a little SVG face from the look colours */
+/** [UI] portrait: rendered from the 3D model (three/portrait.ts) or a little SVG face from the look colours */
 function faceSvg(info: AgentInfo) {
   const L = info.look, age = (S.time?.year ?? 0) - info.birthYear, kid = age < 14;
   const hat = L.hat ? `<path d="M14 27c0-9 8-15 18-15s18 6 18 15z" fill="${L.hat}"/><path d="M8 27h48" stroke="${L.hat}" stroke-width="4" stroke-linecap="round"/>` : `<path d="M16 31c0-11 7-18 16-18s16 7 16 18c-3-5-9-8-16-8s-13 3-16 8z" fill="${L.hair}"/>`;
@@ -292,67 +293,67 @@ export function updatePanel(force = false) {
   const { info, st } = a;
   const age = S.detail?.id === id ? S.detail.age : (S.time?.year ?? 0) - info.birthYear;
   $("pName").textContent = info.name;
-  $("pSub").textContent = `${job(info.job, info.sex)} · ${age} Jahre${st.inside ? ` · in ${S.buildingById.get(st.inside)?.name ?? "einem Gebäude"}` : ""}`;
+  $("pSub").textContent = T.sub(job(info.job, info.sex), age, !!st.inside, st.inside ? S.buildingById.get(st.inside)?.name : undefined);
   $("pSwatch").style.background = info.look.shirt;
-  if (force || $("pFace").dataset.id !== id) setFace(info); // [Oberfläche] portrait
+  if (force || $("pFace").dataset.id !== id) setFace(info); // [UI] portrait
   const pretend = st.emotion !== st.shown;
   $("pNow").innerHTML = `
-    <div class="intent">„${esc(st.intent)}“</div>
-    <div class="row"><span class="tag">${ACTIVITY[st.activity]}</span>${st.carrying ? `<span class="tag">trägt ${CARRY[st.carrying]}</span>` : ""}</div>
+    <div class="intent">${T.quote(esc(st.intent))}</div>
+    <div class="row"><span class="tag">${ACTIVITY[st.activity]}</span>${st.carrying ? `<span class="tag">${T.carrying(CARRY[st.carrying])}</span>` : ""}</div>
     <div class="emo">
-      <span class="ov-mini">${emoIcon(st.emotion)}</span>fühlt <b>${EMOTION[st.emotion]}</b>
-      ${pretend ? `<span class="ov-mini" style="margin-left:8px">${emoIcon(st.shown)}</span>zeigt <b>${EMOTION[st.shown]}</b> <span class="pretend">– verstellt sich</span>` : ""}
+      <span class="ov-mini">${emoIcon(st.emotion)}</span>${T.feels(EMOTION[st.emotion])}
+      ${pretend ? `<span class="ov-mini" style="margin-left:8px">${emoIcon(st.shown)}</span>${T.shows(EMOTION[st.shown])} <span class="pretend">${T.pretendDash}</span>` : ""}
     </div>
-    ${bar("Intensität", st.intensity, EMO_COLOR[st.emotion])}
-    ${biBar("Stimmung", st.mood, st.mood.toFixed(2))}
-    ${st.say ? `<div class="say">„${esc(st.say.text)}“${st.say.to && S.infos.get(st.say.to) ? ` <span class="to">→ <a data-agent="${st.say.to}">${esc(S.infos.get(st.say.to)!.name)}</a></span>` : ""}</div>` : ""}
+    ${bar(T.need.intensity, st.intensity, EMO_COLOR[st.emotion])}
+    ${biBar(T.need.mood, st.mood, st.mood.toFixed(2))}
+    ${st.say ? `<div class="say">${T.quote(esc(st.say.text))}${st.say.to && S.infos.get(st.say.to) ? ` <span class="to">→ <a data-agent="${st.say.to}">${esc(S.infos.get(st.say.to)!.name)}</a></span>` : ""}</div>` : ""}
   `;
   $("pNeeds").innerHTML =
-    bar("Hunger", st.needs.hunger, "#e8a050", "", true) +
-    bar("Energie", st.needs.energy, "#7ac0e0", "", true) +
-    bar("Einsamkeit", st.needs.social, "#d890d0", "", true) +
-    bar("Wissensdurst", st.needs.curiosity, "#60d0c8", "Neugier auf Neues (wird durch Erkunden gestillt)", true) + // [Freizeit] renamed: Langeweile is its own need now
-    bar("Langeweile", st.needs.boredom ?? 0, "#e0c060", "Eintönigkeit – Abwechslung in der Freizeit hilft", true) + // [Freizeit]
-    bar("Gewissen", st.needs.faith, "#c0b0f0", "moralische Unruhe", true);
+    bar(T.need.hunger, st.needs.hunger, "#e8a050", "", true) +
+    bar(T.need.energy, st.needs.energy, "#7ac0e0", "", true) +
+    bar(T.need.loneliness, st.needs.social, "#d890d0", "", true) +
+    bar(T.need.thirst, st.needs.curiosity, "#60d0c8", T.need.thirstTip, true) + // [Leisure] renamed: boredom is its own need now
+    bar(T.need.boredom, st.needs.boredom ?? 0, "#e0c060", T.need.boredomTip, true) + // [Leisure]
+    bar(T.need.conscience, st.needs.faith, "#c0b0f0", T.need.conscienceTip, true);
   if (!$("pNeeds").classList.contains("needs")) $("pNeeds").classList.add("needs");
   if (force || !$("pTemp").innerHTML) {
     const t = info.temperament;
     $("pTemp").innerHTML =
-      bar("Neugier", t.curiosity, "#60d0c8") +
-      bar("Ängstlichkeit", t.anxiety, "#a080d0") +
-      bar("Geselligkeit", t.sociability, "#f0a0c0") +
-      bar("Sturheit", t.stubbornness, "#c09060") +
-      bar("Gewissen", info.conscience, "#e8e0b0", "Stärke des Gewissens");
+      bar(T.temp.curiosity, t.curiosity, "#60d0c8") +
+      bar(T.temp.anxiety, t.anxiety, "#a080d0") +
+      bar(T.temp.sociability, t.sociability, "#f0a0c0") +
+      bar(T.temp.stubbornness, t.stubbornness, "#c09060") +
+      bar(T.temp.conscience, info.conscience, "#e8e0b0", T.temp.conscienceTip);
   }
 }
 
 export function updateDetail() {
   const d = S.detail;
   if (!d || d.id !== S.selected) return;
-  { const g = document.getElementById("pGoals"); if (g) g.innerHTML = renderGoals(d); } // [Leben]
-  { const g = document.getElementById("pGoals"); if (g && d.werkzeug) g.insertAdjacentHTML("afterbegin", toolHtml(d)); } // [Schmiede] tool quality
-  renderFigur(d); // [Figuren] Wesen badge / camps
-  renderSeele(d); // [Engel/Dämon] light / shadow on this soul
-  renderGilden(d); // [Gilden] memberships and titles
-  renderEntw(d); // [Entwicklung] Amt, Lehrling, Gast
-  renderGeld(d); // [Geld] Waren im Haus, Vorlieben, Gewohnheiten
-  { const g = document.getElementById("pGoals"); if (g) g.insertAdjacentHTML("afterbegin", freizeitHtml(d)); } // [Wohnen] [Freizeit]
-  $("pMem").innerHTML = d.memories.length ? d.memories.slice(0, 12).map((m) => `<li>${esc(m)}</li>`).join("") : `<li class="dim">keine Erinnerungen</li>`;
+  { const g = document.getElementById("pGoals"); if (g) g.innerHTML = renderGoals(d); } // [Life]
+  { const g = document.getElementById("pGoals"); if (g && d.werkzeug) g.insertAdjacentHTML("afterbegin", toolHtml(d)); } // [Smithy] tool quality
+  renderFigur(d); // [Figures] Being badge / camps
+  renderSeele(d); // [Angel/Demon] light / shadow on this soul
+  renderGilden(d); // [Guilds] memberships and titles
+  renderEntw(d); // [Development] office, apprentice, guest
+  renderGeld(d); // [Money] goods in the house, preferences, habits
+  { const g = document.getElementById("pGoals"); if (g) g.insertAdjacentHTML("afterbegin", freizeitHtml(d)); } // [Housing] [Leisure]
+  $("pMem").innerHTML = d.memories.length ? d.memories.slice(0, 12).map((m) => `<li>${esc(m)}</li>`).join("") : `<li class="dim">${T.noMemories}</li>`;
   $("pRel").innerHTML = d.relationships.length
     ? d.relationships.slice(0, 10).map((r) => `<li><a data-agent="${r.id}">${esc(r.name)}</a> <span class="dim">${esc(r.label)}</span>${biBar("", r.affinity, r.affinity.toFixed(2))}</li>`).join("")
-    : `<li class="dim">niemand</li>`;
+    : `<li class="dim">${T.nobody}</li>`;
   const ideas = d.ideas ?? [];
   const ST_COL: Record<string, string> = { "überzeugt": "#a8e08a", "vermutet": "#f0d890", "zweifelt": "#c0b8a8", "verworfen": "#a08888" };
   $("pIdeas").innerHTML = ideas.length
-    ? ideas.slice(0, 10).map((i) => `<li class="idea${i.truth === false ? " false" : ""}" title="${i.truth === false ? "Gott-Sicht: das stimmt in dieser Welt nicht" : "Gott-Sicht: ein echtes Naturgesetz dieser Welt"}">` +
-        `<div class="it">${i.truth === false ? `<span class="fx" aria-label="falsch">✗</span>` : `<span class="tx" aria-label="wahr">✓</span>`}${esc(i.text)}</div>` +
-        `<div class="im"><span class="st" style="color:${ST_COL[i.status]}">${i.status}</span>` +
+    ? ideas.slice(0, 10).map((i) => `<li class="idea${i.truth === false ? " false" : ""}" title="${i.truth === false ? T.godViewFalse : T.godViewTrue}">` +
+        `<div class="it">${i.truth === false ? `<span class="fx" aria-label="${T.ariaFalse}">✗</span>` : `<span class="tx" aria-label="${T.ariaTrue}">✓</span>`}${esc(i.text)}</div>` +
+        `<div class="im"><span class="st" style="color:${ST_COL[i.status]}">${T.status[i.status] ?? i.status}</span>` +
         `<span class="cb"><span style="width:${Math.round(Math.max(0, i.conf) * 100)}%;background:${ST_COL[i.status]}"></span></span>` +
-        `<span class="dim">${i.tests ? `${i.successes}/${i.tests} Versuche geklappt` : "nie ausprobiert"}</span></div></li>`).join("")
-    : `<li class="dim">keine Vermutungen</li>`;
-  $("pIdeas").insertAdjacentHTML("afterbegin", haltungBadge(d)); // [Wissen & Chronik]
+        `<span class="dim">${i.tests ? T.tries(i.successes, i.tests) : T.neverTried}</span></div></li>`).join("")
+    : `<li class="dim">${T.noHypotheses}</li>`;
+  $("pIdeas").insertAdjacentHTML("afterbegin", haltungBadge(d)); // [Knowledge & Chronicle]
   $("pBel").innerHTML = d.beliefs.length ? d.beliefs.map((b) => biBar(esc(b.topic), b.value, b.value.toFixed(2))).join("") : `<div class="dim">—</div>`;
-  $("pBel").insertAdjacentHTML("beforeend", rufHtml(d)); // [Drama] Ruf & Fehden
+  $("pBel").insertAdjacentHTML("beforeend", rufHtml(d)); // [Drama] reputation & feuds
 }
 
 // ---------------------------------------------------------------- chronicle
@@ -368,28 +369,28 @@ export function addChronicle(e: ChronicleEntry) {
   first?.classList.add("new");
   while (ul.children.length > 200) ul.lastElementChild!.remove();
   $("chronCount").textContent = String(S.chronicle.length);
-  if (e.kind !== "discovery" && /unwetter|sturm|gewitter|platzregen/i.test(e.text)) S.rainUntil = performance.now() + 60000;
+  if (e.kind !== "discovery" && T.storm.test(e.text)) S.rainUntil = performance.now() + 60000;
 }
 function chronItem(e: ChronicleEntry) {
   const first = e.agentIds.find((id) => S.infos.has(id));
-  return `<li${first ? ` data-agent="${first}"` : ""}><span class="ck" style="background:${KIND_COLOR[e.kind]}" title="${KIND_LABEL[e.kind]}"></span><span class="ct"><span class="cd">${KIND_LABEL[e.kind]} · Jahr ${e.year}, Tag ${e.day}</span>${esc(e.text)}</span></li>`;
+  return `<li${first ? ` data-agent="${first}"` : ""}><span class="ck" style="background:${KIND_COLOR[e.kind]}" title="${KIND_LABEL[e.kind]}"></span><span class="ct"><span class="cd">${T.chronDate(KIND_LABEL[e.kind], e.year, e.day)}</span>${esc(e.text)}</span></li>`;
 }
 
 // ---------------------------------------------------------------- dashboard
 const SERIES: { key: keyof Stats; label: string; col: string; fmt: (v: number) => string; range?: [number, number] }[] = [
-  { key: "population", label: "Einwohner", col: "#f0e0a0", fmt: (v) => String(Math.round(v)) },
-  { key: "avgMood", label: "Stimmung", col: "#a8e08a", fmt: (v) => v.toFixed(2), range: [-1, 1] },
-  { key: "avgFaith", label: "Gewissensunruhe", col: "#c0b0f0", fmt: (v) => `${Math.round(v * 100)}%`, range: [0, 1] },
-  { key: "food", label: "Vorräte", col: "#e0a050", fmt: (v) => String(Math.round(v)) },
-  { key: "wealth", label: "Münzen", col: "#f0c838", fmt: (v) => String(Math.round(v)) },
-  { key: "diversity", label: "Vielfalt der Meinungen", col: "#60d0c8", fmt: (v) => `${Math.round(v * 100)}%`, range: [0, 1] },
-  { key: "knowledge", label: "Wissen (bewiesene Naturgesetze)", col: "#80c0ff", fmt: (v) => String(Math.round(v)) },
-  { key: "hypotheses", label: "Vermutungen im Umlauf", col: "#f0d890", fmt: (v) => String(Math.round(v)) },
-  { key: "superstitions", label: "Aberglaube", col: "#e0a0c8", fmt: (v) => String(Math.round(v)) },
-  // [Wissen & Chronik] how widespread true knowledge vs. superstition is
-  { key: "truthSpread", label: "Verbreitung: wahres Wissen", col: "#80c0ff", fmt: (v) => `${Math.round(v * 100)}%`, range: [0, 1] },
-  { key: "superstitionSpread", label: "Verbreitung: Aberglaube", col: "#e0a0c8", fmt: (v) => `${Math.round(v * 100)}%`, range: [0, 1] },
-  { key: "deaths", label: "Todesfälle (gesamt)", col: "#a0a0b8", fmt: (v) => String(Math.round(v)) },
+  { key: "population", label: T.series.population, col: "#f0e0a0", fmt: (v) => String(Math.round(v)) },
+  { key: "avgMood", label: T.series.avgMood, col: "#a8e08a", fmt: (v) => v.toFixed(2), range: [-1, 1] },
+  { key: "avgFaith", label: T.series.avgFaith, col: "#c0b0f0", fmt: (v) => `${Math.round(v * 100)}%`, range: [0, 1] },
+  { key: "food", label: T.series.food, col: "#e0a050", fmt: (v) => String(Math.round(v)) },
+  { key: "wealth", label: T.series.wealth, col: "#f0c838", fmt: (v) => String(Math.round(v)) },
+  { key: "diversity", label: T.series.diversity, col: "#60d0c8", fmt: (v) => `${Math.round(v * 100)}%`, range: [0, 1] },
+  { key: "knowledge", label: T.series.knowledge, col: "#80c0ff", fmt: (v) => String(Math.round(v)) },
+  { key: "hypotheses", label: T.series.hypotheses, col: "#f0d890", fmt: (v) => String(Math.round(v)) },
+  { key: "superstitions", label: T.series.superstitions, col: "#e0a0c8", fmt: (v) => String(Math.round(v)) },
+  // [Knowledge & Chronicle] how widespread true knowledge vs. superstition is
+  { key: "truthSpread", label: T.series.truthSpread, col: "#80c0ff", fmt: (v) => `${Math.round(v * 100)}%`, range: [0, 1] },
+  { key: "superstitionSpread", label: T.series.superstitionSpread, col: "#e0a0c8", fmt: (v) => `${Math.round(v * 100)}%`, range: [0, 1] },
+  { key: "deaths", label: T.series.deaths, col: "#a0a0b8", fmt: (v) => String(Math.round(v)) },
 ];
 
 export function initDashboard() {
@@ -397,8 +398,8 @@ export function initDashboard() {
   grid.innerHTML = SERIES.map((s) => `<div class="spark"><div class="sh"><span>${s.label}</span><b id="sv_${s.key}" style="color:${s.col}">–</b></div><canvas id="sc_${s.key}" width="300" height="62"></canvas></div>`).join("");
 }
 
-/** [Oberfläche] which dashboard tab shows which box (boxes are created by their modules; CSS shows only the active one) */
-const DASH_TABS: [string, string][] = [["dorf", "dashDorf"], ["land", "dashLand"], ["wirtschaft", "dashEcon"], ["schmiede", "dashSmithy"], ["seelen", "dashSeelen"], ["wesen", "dashWesen"] /* [Wesen] */, ["gilden", "dashGilden"] /* [Gilden] */, ["entw", "dashEntw"] /* [Entwicklung] */, ["kasse", "dashGeld"] /* [Geld] */];
+/** [UI] which dashboard tab shows which box (boxes are created by their modules; CSS shows only the active one) */
+const DASH_TABS: [string, string][] = [["dorf", "dashDorf"], ["land", "dashLand"], ["wirtschaft", "dashEcon"], ["schmiede", "dashSmithy"], ["seelen", "dashSeelen"], ["wesen", "dashWesen"] /* [Being] */, ["gilden", "dashGilden"] /* [Guilds] */, ["entw", "dashEntw"] /* [Development] */, ["kasse", "dashGeld"] /* [Money] */];
 
 function spark(c: HTMLCanvasElement, vals: number[], col: string, range?: [number, number]) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -439,23 +440,23 @@ export function drawDashboard() {
     if (tab === "verlauf") spark($<HTMLCanvasElement>(`sc_${s.key}`), vals, s.col, s.range);
   }
   const s = S.stats;
-  drawDorfordnung($("dashboard"), s?.village); // [Drama] Dorfordnung
-  drawLand($("dashboard"), s?.land); // [Land] Land & Nahrung
-  drawGoods($("dashboard"), s?.smithy); // [Schmiede] Schmiede & Waren
-  drawEconomy($("dashboard"), s?.economy); // [Wirtschaft] Lager & Wirtschaft
-  drawSeelen($("dashboard"), s?.seelen); // [Engel/Dämon] Seelenwaage
-  drawWesen($("dashboard"), s?.wesen); // [Wesen] Das Wesen
-  drawGilden($("dashboard"), s?.gilden, (id) => select(id, true)); // [Gilden] Gilden
-  drawEntw($("dashboard"), s?.entw, (id) => select(id, true)); // [Entwicklung]
-  drawGeld($("dashboard"), s?.geld, (id) => select(id, true)); // [Geld]
-  for (const [t, id] of DASH_TABS) { // [Oberfläche] grey out tabs without content
+  drawDorfordnung($("dashboard"), s?.village); // [Drama] village order
+  drawLand($("dashboard"), s?.land); // [Land] land & food
+  drawGoods($("dashboard"), s?.smithy); // [Smithy] smithy & goods
+  drawEconomy($("dashboard"), s?.economy); // [Economy] stores & economy
+  drawSeelen($("dashboard"), s?.seelen); // [Angel/Demon] scales of souls
+  drawWesen($("dashboard"), s?.wesen); // [Being] the Being
+  drawGilden($("dashboard"), s?.gilden, (id) => select(id, true)); // [Guilds] guilds
+  drawEntw($("dashboard"), s?.entw, (id) => select(id, true)); // [Development]
+  drawGeld($("dashboard"), s?.geld, (id) => select(id, true)); // [Money]
+  for (const [t, id] of DASH_TABS) { // [UI] grey out tabs without content
     const box = document.getElementById(id);
     $("dashTabs").querySelector(`[data-tab="${t}"]`)?.classList.toggle("empty", !box || box.style.display === "none");
   }
   if (s) {
-    $("dashKpi").innerHTML = `<span>Geburten<b>${s.births}</b></span><span>Todesfälle<b>${s.deaths}</b></span>` +
-      (s.skeptiker !== undefined ? `<span>Skeptiker<b>${s.skeptiker}</b></span>` : "") + (s.hueter !== undefined ? `<span>Hüter<b>${s.hueter}</b></span>` : "");
-    $("dashFoot").textContent = `Geburten: ${s.births} · Todesfälle: ${s.deaths} · Verlauf: ${h.length} Messpunkte (einer je Sekunde, seit die Seite offen ist)`;
+    $("dashKpi").innerHTML = `<span>${T.kpi.births}<b>${s.births}</b></span><span>${T.kpi.deaths}<b>${s.deaths}</b></span>` +
+      (s.skeptiker !== undefined ? `<span>${T.kpi.skeptics}<b>${s.skeptiker}</b></span>` : "") + (s.hueter !== undefined ? `<span>${T.kpi.keepers}<b>${s.hueter}</b></span>` : "");
+    $("dashFoot").textContent = T.dashFoot(s.births, s.deaths, h.length);
   }
 }
 
@@ -473,9 +474,9 @@ export function drawMinimap() {
   x.drawImage(base, 0, 0, W, H);
   const sx = W / S.map.width, sy = H / S.map.height;
   drawPlaceMarks(x, sx, sy, S.stats?.land); // [Land] discovered places
-  drawSiteMarks(x, sx, sy); // [Transport] Grube, Meiler, Schmelzofen + carts
-  drawWorkshopMarks(x, sx, sy, S.buildings); // [Wirtschaft] Ziegelei, Kalkbrennerei, Glashütte
-  // [Oberfläche] villagers as small outlined dots, the selected one as a gold pin
+  drawSiteMarks(x, sx, sy); // [Transport] mine, charcoal stack, smelting furnace + carts
+  drawWorkshopMarks(x, sx, sy, S.buildings); // [Economy] brickworks, lime kiln, glassworks
+  // [UI] villagers as small outlined dots, the selected one as a gold pin
   x.lineWidth = 0.8; x.strokeStyle = "rgba(25,16,8,.75)";
   for (const a of S.agents.values()) {
     if (!a.st || a.st.inside || a.info.id === S.selected) continue;
@@ -505,26 +506,16 @@ export function drawMinimap() {
 }
 
 // ---------------------------------------------------------------- buildings
-const KIND: Record<BuildingKind, string> = {
-  house: "Wohnhaus", church: "Kirche", tavern: "Gasthaus", market: "Markt", farm: "Bauernhof", mill: "Mühle",
-  bakery: "Bäckerei", smithy: "Schmiede", woodcutter: "Holzfällerhütte", well: "Brunnen", school: "Schule", graveyard: "Friedhof",
-  mine: "Erzgrube", kiln: "Köhlerei", smelter: "Schmelzofen", // [Transport]
-  baustelle: "Baustelle", // [Wohnen]
-  brickworks: "Ziegelei", limekiln: "Kalkbrennerei", glassworks: "Glashütte", // [Wirtschaft]
-  altar: "Altar des Wesens", // [Wesen]
-  kollegium: "Turm des Kollegiums", // [Gilden]
-  schulhaus: "Neues Schulhaus", kornhaus: "Großer Kornspeicher", gerberei: "Gerberei", wassermuehle: "Wassermühle", badehaus: "Badehaus",
-  steinbruecke: "Steinbrücke", buecherei: "Bücherei", spital: "Spital", rathaus: "Rathaus", // [Entwicklung]
-};
+const KIND: Record<BuildingKind, string> = T.kind;
 export const KIND_ICON: Record<BuildingKind, string> = { // emoji variant (the panel uses icons.ts now)
   house: "🏠", church: "⛪", tavern: "🍺", market: "🧺", farm: "🌾", mill: "⚙", bakery: "🥖", smithy: "⚒",
   woodcutter: "🪓", well: "💧", school: "📖", graveyard: "✝",
   mine: "⛏", kiln: "♨", smelter: "🔥", // [Transport]
-  baustelle: "🏗", // [Wohnen]
-  brickworks: "🧱", limekiln: "⚪", glassworks: "🔮", // [Wirtschaft]
-  altar: "🕯", // [Wesen]
-  kollegium: "✶", // [Gilden]
-  schulhaus: "📖", kornhaus: "🌾", gerberei: "🟫", wassermuehle: "⚙", badehaus: "♨", steinbruecke: "🌉", buecherei: "📚", spital: "✚", rathaus: "🏛", // [Entwicklung]
+  baustelle: "🏗", // [Housing]
+  brickworks: "🧱", limekiln: "⚪", glassworks: "🔮", // [Economy]
+  altar: "🕯", // [Being]
+  kollegium: "✶", // [Guilds]
+  schulhaus: "📖", kornhaus: "🌾", gerberei: "🟫", wassermuehle: "⚙", badehaus: "♨", steinbruecke: "🌉", buecherei: "📚", spital: "✚", rathaus: "🏛", // [Development]
 };
 export const GATHERING: ReadonlySet<BuildingKind> = new Set(["tavern", "church", "school", "market"]);
 
@@ -556,7 +547,7 @@ function renderBack() {
   const el = $("pBack");
   const b = backBuilding ? S.buildingById.get(backBuilding) : undefined;
   el.style.display = b ? "block" : "none";
-  el.textContent = b ? `← zurück: ${b.name}` : "";
+  el.textContent = b ? T.back(b.name) : "";
 }
 
 export function selectBuilding(id: string | null) {
@@ -574,12 +565,10 @@ export function closeBuilding() {
   onBuildingChange(null);
 }
 
-const moodWordB = (m: number) => (m > 0.4 ? "heiter" : m > 0.1 ? "zufrieden" : m > -0.15 ? "gemischt" : m > -0.45 ? "gedrückt" : "verzweifelt");
-
 function miniNeeds(st: AgentState) {
   const n = st.needs;
   const b = (v: number, col: string, t: string) => `<span class="mn" title="${t} ${Math.round(v * 100)}%"><span style="height:${Math.round(Math.max(0.06, Math.min(1, v)) * 100)}%;background:${col}"></span></span>`;
-  return `<span class="mns">${b(n.hunger, "#e0a050", "Hunger")}${b(1 - n.energy, "#7ac0e0", "Müdigkeit")}${b(n.social, "#d090d0", "Einsamkeit")}${b(n.curiosity, "#60d0c8", "Langeweile")}${b(n.faith, "#c0b0f0", "Gewissensunruhe")}</span>`;
+  return `<span class="mns">${b(n.hunger, "#e0a050", T.mn.hunger)}${b(1 - n.energy, "#7ac0e0", T.mn.tired)}${b(n.social, "#d090d0", T.mn.loneliness)}${b(n.curiosity, "#60d0c8", T.mn.boredom)}${b(n.faith, "#c0b0f0", T.mn.conscience)}</span>`;
 }
 
 function personRow(id: string, where: string | null) {
@@ -591,11 +580,11 @@ function personRow(id: string, where: string | null) {
   const mood = Math.round(((st.mood + 1) / 2) * 100);
   const moodCol = st.mood > 0.1 ? "#8fd08a" : st.mood > -0.15 ? "#e8d48a" : "#e07a6a";
   return `<div class="prow" data-agent="${id}">
-    <span class="pemo" title="zeigt ${EMOTION[st.shown]}${pretend ? `, fühlt ${EMOTION[st.emotion]}` : ""}">${emoIcon(st.shown)}${pretend ? `<span class="pfelt">${emoIcon(st.emotion)}</span>` : ""}</span>
+    <span class="pemo" title="${T.shownFelt(EMOTION[st.shown], pretend ? EMOTION[st.emotion] : null)}">${emoIcon(st.shown)}${pretend ? `<span class="pfelt">${emoIcon(st.emotion)}</span>` : ""}</span>
     <span class="pmain">
-      <span class="pl1"><b>${esc(info.name)}</b> <span class="dim">${esc(job(info.job, info.sex))}, ${age}</span>${pretend ? ` <span class="pretend">verstellt sich</span>` : ""}</span>
+      <span class="pl1"><b>${esc(info.name)}</b> <span class="dim">${esc(job(info.job, info.sex))}, ${age}</span>${pretend ? ` <span class="pretend">${T.pretend}</span>` : ""}</span>
       <span class="pl2">${ACTIVITY[st.activity]}${where ? ` · ${esc(where)}` : ""} · <i>${esc(st.intent)}</i></span>
-      <span class="pl3"><span class="pmood" title="Stimmung ${st.mood.toFixed(2)}"><span style="width:${mood}%;background:${moodCol}"></span></span>${miniNeeds(st)}</span>
+      <span class="pl3"><span class="pmood" title="${T.moodTitle(st.mood.toFixed(2))}"><span style="width:${mood}%;background:${moodCol}"></span></span>${miniNeeds(st)}</span>
     </span>
   </div>`;
 }
@@ -613,15 +602,15 @@ export function updateBuildingPanel(force = false) {
     if (a.st.inside === id) inside.push(aid);
     if (a.info.homeId === id) residents.push(aid);
   }
-  { const hh = document.getElementById("bHouse"); if (hh) hh.innerHTML = houseHtml(b); } // [Häuser]
-  updateSitePanel(b); // [Transport] Erzgrube / Köhlerei / Schmelzofen
-  updateWohnenPanel(b, residents.length); // [Wohnen] Stufe, Plätze, Versorgung, Baustelle
-  updateWesenPanel(b, S.stats?.wesen); // [Wesen] altar: tier, macht, wishes, miracles, oracle words
-  updateGildenPanel(b, S.stats?.gilden); // [Gilden] guild meeting place / Kollegium tower
-  updateGeldPanel(b, S.stats?.geld); // [Geld] household goods / condition of a council work
-  $("bIcon").innerHTML = ico(b.kind, "", 30); $("bIcon").title = KIND[b.kind]; // [Oberfläche] line icon instead of emoji
+  { const hh = document.getElementById("bHouse"); if (hh) hh.innerHTML = houseHtml(b); } // [Houses]
+  updateSitePanel(b); // [Transport] ore mine / charcoal kiln / smelting furnace
+  updateWohnenPanel(b, residents.length); // [Housing] tier, places, supply, building site
+  updateWesenPanel(b, S.stats?.wesen); // [Being] altar: tier, power, wishes, miracles, oracle words
+  updateGildenPanel(b, S.stats?.gilden); // [Guilds] guild meeting place / Collegium tower
+  updateGeldPanel(b, S.stats?.geld); // [Money] household goods / condition of a council work
+  $("bIcon").innerHTML = ico(b.kind, "", 30); $("bIcon").title = KIND[b.kind]; // [UI] line icon instead of emoji
   $("bName").textContent = b.name;
-  $("bSub").textContent = `${KIND[b.kind]} · ${residents.length} Bewohner · ${inside.length} drinnen`;
+  $("bSub").textContent = T.bSub(KIND[b.kind], residents.length, inside.length);
   // summary
   if (inside.length) {
     let m = 0; const cnt = new Map<Emotion, number>();
@@ -631,12 +620,12 @@ export function updateBuildingPanel(force = false) {
     for (const [e, n] of cnt) if (n > dn) { dn = n; dom = e; }
     const pct = Math.round(((m + 1) / 2) * 100);
     $("bSum").innerHTML = `<div class="bsum">
-      <div class="bs"><span class="bsv">${inside.length}</span><span class="bsk">drinnen</span></div>
-      <div class="bs wide"><span class="bsk">Stimmung: <b>${moodWordB(m)}</b></span><span class="pmood big"><span style="width:${pct}%;background:${m > 0.1 ? "#8fd08a" : m > -0.15 ? "#e8d48a" : "#e07a6a"}"></span></span></div>
+      <div class="bs"><span class="bsv">${inside.length}</span><span class="bsk">${T.inside}</span></div>
+      <div class="bs wide"><span class="bsk">${T.moodLine(T.mood(m))}</span><span class="pmood big"><span style="width:${pct}%;background:${m > 0.1 ? "#8fd08a" : m > -0.15 ? "#e8d48a" : "#e07a6a"}"></span></span></div>
       <div class="bs"><span class="bse">${emoIcon(dom)}</span><span class="bsk">${EMOTION[dom]}</span></div>
     </div>`;
   } else {
-    $("bSum").innerHTML = `<div class="bsum empty dim">Gerade ist niemand drinnen.</div>`;
+    $("bSum").innerHTML = `<div class="bsum empty dim">${T.nobodyInside}</div>`;
   }
   inside.sort((x, y) => (S.agents.get(y)!.st.intensity - S.agents.get(x)!.st.intensity));
   $("bInH").style.display = inside.length ? "" : "none";
@@ -647,16 +636,16 @@ export function updateBuildingPanel(force = false) {
   $("bTalkWrap").style.display = showTalk ? "" : "none";
   if (showTalk) {
     $("bTalk").innerHTML = tl.length
-      ? tl.map((t) => { const n = S.infos.get(t.id)?.name ?? "?"; return `<li data-agent="${t.id}"><span class="tem">${emoIcon(t.shown)}</span><span><b>${esc(n)}</b> <span class="dim">${t.day}</span><br>„${esc(t.text)}“</span></li>`; }).join("")
-      : `<li class="dim">Noch nichts gehört.</li>`;
+      ? tl.map((t) => { const n = S.infos.get(t.id)?.name ?? "?"; return `<li data-agent="${t.id}"><span class="tem">${emoIcon(t.shown)}</span><span><b>${esc(n)}</b> <span class="dim">${t.day}</span><br>${T.quote(esc(t.text))}</span></li>`; }).join("")
+      : `<li class="dim">${T.nothingHeard}</li>`;
   }
   // residents (those not inside), with where they are
   const out = residents.filter((r) => !inside.includes(r));
   $("bResH").style.display = residents.length ? "" : "none";
-  $("bResH").textContent = inside.length && out.length ? "Bewohner (unterwegs)" : "Bewohner";
+  $("bResH").textContent = inside.length && out.length ? T.residentsAway : T.residents;
   $("bRes").innerHTML = out.map((r) => {
     const st = S.agents.get(r)!.st;
-    const where = st.inside ? (S.buildingById.get(st.inside)?.name ?? "drinnen") : "draußen";
+    const where = st.inside ? (S.buildingById.get(st.inside)?.name ?? T.inside) : T.outside;
     return personRow(r, where);
   }).join("");
 }

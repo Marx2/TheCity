@@ -6,13 +6,13 @@ import { Kit, disposeObject, setWindowsNight, strSeed, rng } from "./models/kit.
 import { setGlassTime } from "./models/surface.ts";
 import { buildKind, type BCtx } from "./models/kinds.ts";
 import { Smoke } from "./models/smoke.ts";
-import { buildHouse } from "./models/house.ts"; // [Häuser]
-import { buildSite, isSiteKind } from "./models/sites.ts"; // [Transport] Grubenhaus, Köhlerei, Schmelzofen
-import { buildWorkshop, isWorkshopKind } from "./models/workshops.ts"; // [Wirtschaft] Ziegelei, Kalkbrennerei, Glashütte
-import { addScaffold, buildBaustelle } from "./models/baustelle.ts"; // [Wohnen] construction sites + scaffolds
-import { buildAltar } from "./models/altar.ts"; // [Wesen] Steinhaufen / Schrein / Altar / Tempel / Ruine
-import { buildKollegium } from "./models/kollegium.ts"; // [Gilden] tower of the Kollegium im Nebel
-import { buildEntw, isEntwKind } from "./models/entw.ts"; // [Entwicklung] Schulhaus, Kornhaus, Gerberei, Wassermühle, Badehaus, Bücherei, Spital, Rathaus
+import { buildHouse } from "./models/house.ts"; // [Houses]
+import { buildSite, isSiteKind } from "./models/sites.ts"; // [Transport] pit house, charcoal kiln, smelting furnace
+import { buildWorkshop, isWorkshopKind } from "./models/workshops.ts"; // [Economy] brickworks, lime kiln, glassworks
+import { addScaffold, buildBaustelle } from "./models/baustelle.ts"; // [Housing] construction sites + scaffolds
+import { buildAltar } from "./models/altar.ts"; // [Being] stone pile / shrine / altar / temple / ruin
+import { buildKollegium } from "./models/kollegium.ts"; // [Guilds] tower of the "Kollegium im Nebel"
+import { buildEntw, isEntwKind } from "./models/entw.ts"; // [Development] schoolhouse, granary, tannery, watermill, bathhouse, library, infirmary, town hall
 
 /** Rotation so that the local front (+Z) faces the door tile. */
 function doorRotation(b: Building): number {
@@ -35,25 +35,25 @@ export function createBuilding(b: Building, ctx: ModelCtx): BuildingModel {
     kit: new Kit(ctx, 0.55, strSeed(b.id)), snow: new Kit(ctx), rnd: rng(strSeed(b.id + b.name)), ctx,
     chimneys: [], anims: [], extra: [],
   };
-  if (b.kind === "house") { // [Häuser] individual house from id seed + look (client/three/models/house.ts)
+  if (b.kind === "house") { // [Houses] individual house from id seed + look (client/three/models/house.ts)
     const gy = (lx: number, lz: number) => {
       const wx = cx + lx * Math.cos(rot) + lz * Math.sin(rot), wz = cz - lx * Math.sin(rot) + lz * Math.cos(rot);
       return Math.max(-0.3, Math.min(0.3, ctx.heightAt(wx, wz) - baseY));
     };
     buildHouse({ kit: c.kit, snow: c.snow, chimneys: c.chimneys, gy }, b, W, D);
-    if (b.construction !== undefined) addScaffold(c, b, W, D); // [Wohnen] extension / renovation in progress
-  } else if (b.kind === "baustelle") buildBaustelle(c, b, W, D); // [Wohnen] new house growing with b.construction
+    if (b.construction !== undefined) addScaffold(c, b, W, D); // [Housing] extension / renovation in progress
+  } else if (b.kind === "baustelle") buildBaustelle(c, b, W, D); // [Housing] new house growing with b.construction
   else if (isSiteKind(b.kind)) buildSite(b.kind, c, W, D); // [Transport]
-  else if (isWorkshopKind(b.kind)) buildWorkshop(b.kind, c, W, D); // [Wirtschaft]
-  else if (b.kind === "altar") buildAltar(c, b, W, D); // [Wesen]
-  else if (b.kind === "kollegium") buildKollegium(c, b, W, D); // [Gilden]
-  else if (isEntwKind(b.kind)) buildEntw(c, b, W, D); // [Entwicklung]
+  else if (isWorkshopKind(b.kind)) buildWorkshop(b.kind, c, W, D); // [Economy]
+  else if (b.kind === "altar") buildAltar(c, b, W, D); // [Being]
+  else if (b.kind === "kollegium") buildKollegium(c, b, W, D); // [Guilds]
+  else if (isEntwKind(b.kind)) buildEntw(c, b, W, D); // [Development]
   else buildKind(b.kind, c, W, D);
 
   const root = new THREE.Group();
   root.name = `building-${b.id}`;
   root.position.set(cx, baseY, cz);
-  // [Freie Ausrichtung] houses sit a little askew like in a grown village; public buildings only slightly
+  // [Free orientation] houses sit a little askew like in a grown village; public buildings only slightly
   const jit = ((strSeed(b.id + "#yaw") % 1000) / 1000 - 0.5) * 2;
   const freeYaw = b.kind === "house" || b.kind === "baustelle" ? 0.2 : 0.06; // ±11° / ±3.4°
   root.rotation.y = rot + jit * freeYaw;

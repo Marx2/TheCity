@@ -5,10 +5,10 @@ import * as THREE from "three";
 export class CamCtl {
   readonly cam: THREE.PerspectiveCamera;
   // desired
-  tx = 0; tz = 0; dist = 14; yaw = 0; tiltOff = 0; // [Kamera] tiltOff: user pitch offset (rad)
+  tx = 0; tz = 0; dist = 14; yaw = 0; tiltOff = 0; // [Camera] tiltOff: user pitch offset (rad)
   // current (damped)
   cx = 0; cz = 0; cy = 0; cdist = 14; cyaw = 0; ctilt = 0;
-  minDist = 2.2; maxDist = 85; // [Kamera] closer zoom
+  minDist = 2.2; maxDist = 85; // [Camera] closer zoom
   bounds = { x0: 0, z0: 0, x1: 64, z1: 48 };
   readonly target = new THREE.Vector3();
 
@@ -41,7 +41,7 @@ export class CamCtl {
     return (2 * this.cdist * Math.tan(THREE.MathUtils.degToRad(this.cam.fov / 2))) / viewH;
   }
 
-  // [Welt] inertia: drag velocity (world units / s) carried on after release, decaying smoothly
+  // [World] inertia: drag velocity (world units / s) carried on after release, decaying smoothly
   private vx = 0; private vz = 0;
   private lastPan = -1e9;
   private gliding = false;
@@ -72,14 +72,14 @@ export class CamCtl {
 
   zoom(factor: number) { this.dist *= factor; this.clamp(); }
   rotate(dy: number) { this.yaw += dy; }
-  /** [Kamera] tilt: positive = steeper (more top-down), negative = flatter (towards the horizon) */
+  /** [Camera] tilt: positive = steeper (more top-down), negative = flatter (towards the horizon) */
   tilt(d: number) { this.tiltOff = Math.max(-0.75, Math.min(0.9, this.tiltOff + d)); }
   resetView() { this.tiltOff = 0; this.yaw = Math.round(this.yaw / (Math.PI * 2)) * Math.PI * 2; }
 
   pitch(d = this.cdist) {
     const t = (d - 5) / (this.maxDist - 5); // auto pitch as before (reference 5 = old min distance)
     const auto = THREE.MathUtils.degToRad(35 + 23 * Math.sqrt(Math.max(0, Math.min(1, t))) - (d < 5 ? (5 - d) * 4 : 0));
-    return Math.max(THREE.MathUtils.degToRad(6), Math.min(THREE.MathUtils.degToRad(88), auto + this.ctilt)); // [Kamera]
+    return Math.max(THREE.MathUtils.degToRad(6), Math.min(THREE.MathUtils.degToRad(88), auto + this.ctilt)); // [Camera]
   }
 
   update(dt: number) {
@@ -112,7 +112,7 @@ export class CamCtl {
     const h = Math.cos(p) * this.cdist;
     this.target.set(this.cx, this.cy, this.cz);
     this.cam.position.set(this.cx + Math.sin(this.cyaw) * h, this.cy + Math.sin(p) * this.cdist, this.cz + Math.cos(this.cyaw) * h);
-    // [Kamera] never dip below the ground when flat / close
+    // [Camera] never dip below the ground when flat / close
     const ground = this.heightAt(this.cam.position.x, this.cam.position.z) + 0.35;
     if (this.cam.position.y < ground) this.cam.position.y = ground;
     this.cam.lookAt(this.target);

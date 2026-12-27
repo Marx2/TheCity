@@ -1,36 +1,35 @@
-// TheCity — "Wohnen": Haushalte & Wohnraum, Hausstufen, echte Baustellen, Bevölkerungsregulierung.
+// TheCity — [Housing]: households & living space, housing levels, real building sites, population regulation.
 //
-// • Jedes Wohnhaus hat eine Stufe (Building.stufe): 1 Hütte, 2 Fachwerkhaus, 3 Bürgerhaus (zweistöckig),
-//   4 Stadthaus (dreistöckig, mehrere Parteien). Die Stufe bestimmt die Plätze (Building.capacity).
-//   Höhere Stufen brauchen Versorgung (Brot, Kirche, Markt, Schule, Tuch, Wirtshaus, Brunnen, Heiler, Nachtwache);
-//   fehlt sie lange und verfällt das Haus, sinkt die Stufe wieder. Fehlende Versorgung drückt bei Stufe ≥ 3 die Laune.
-// • Haushalte: Paare + ihre Kinder; weitere Paare, Untermieter im Gasthaus und erwachsene Kinder in vollen Häusern
-//   brauchen Platz. Erst wird umverteilt (leeres Haus, Kammer bei Verwandten), sonst entscheidet die Familie
-//   (Jeff über AIBrain.chooseLater, Regeln als Rückfall): Hütte bauen, Fachwerkhaus bauen, den Dorfrat um Hilfe bitten,
-//   abwarten oder fortziehen.
-// • Baustellen (BuildingKind "baustelle" für Neubauten, Building.construction 0..1 für Ausbau/Renovierung eines Hauses):
-//   Familie, Freunde, Nachbarn und Zimmerleute (Holzfäller) arbeiten dort sichtbar; Material kommt aus dem Dorflager
-//   (s.economy?.has/take) oder wird mit Talern bezahlt. Ist das Haus fertig, zieht die Familie ein.
-// • Regulierung: Geburten hängen von Platz, Essen je Kopf, Land je Kopf, Kinderzahl und Alter ab; wer keinen Platz
-//   bekommt, zieht irgendwann fort; Zuzug bleibt aus, solange es eng ist.
-// Haken in gemeinsamen Dateien sind mit [Wohnen] markiert.
+// • Every dwelling has a level (Building.stufe): 1 hut, 2 timber-frame house, 3 burgher house (two storeys),
+//   4 town house (three storeys, several households). The level decides the places (Building.capacity).
+//   Higher levels need supplies (bread, church, market, school, cloth, tavern, well, healer, night watch);
+//   if they are missing for long and the house decays, the level drops again. Missing supplies lower the mood at level ≥ 3.
+// • Households: couples + their children; further couples, lodgers at the inn and grown children in full houses
+//   need room. First people are rehoused (empty house, a room with relatives), otherwise the family decides
+//   (Jeff via AIBrain.chooseLater, rules as fallback): build a hut, build a timber-frame house, ask the village council for help,
+//   wait or move away.
+// • Building sites (BuildingKind "baustelle" for new buildings, Building.construction 0..1 for extending/renovating a house):
+//   family, friends, neighbours and carpenters (woodcutters) visibly work there; material comes from the village store
+//   (s.economy?.has/take) or is paid for with coins. When the house is done the family moves in.
+// • Regulation: births depend on room, food per head, land per head, number of children and age; whoever gets no room
+//   eventually moves away; immigration stays away while it is tight.
+// Hooks in shared files are marked with [Housing].
 import type { Building } from "../shared/protocol.ts";
 import { clamp } from "./rng.ts";
 import { astar } from "./astar.ts";
 import type { Agent, Sim } from "./sim.ts";
+import { houseFamily, houseName, newHouseName } from "./world.ts";
+import { T } from "./text/wohnen.ts";
+import { T as ST } from "./text/sim.ts";
 
 type Stufe = 1 | 2 | 3 | 4;
 interface Pt { x: number; y: number }
 
-export const STUFE_NAME: Record<Stufe, string> = { 1: "Hütte", 2: "Fachwerkhaus", 3: "Bürgerhaus", 4: "Stadthaus" };
+export const STUFE_NAME = T.stufe as Record<Stufe, string>;
 const CAP: Record<Stufe, number> = { 1: 5, 2: 7, 3: 9, 4: 14 };
 
 /** supply needs per stufe (cumulative) */
-const NEED_DE: Record<string, string> = {
-  brot: "Brot & abwechslungsreiche Kost", kirche: "Kirche in der Nähe",
-  markt: "Markt mit Händler", schule: "Schule mit Lehrer", tuch: "Kleidung (Tuch)", wirtshaus: "Wirtshaus",
-  brunnen: "Brunnen in der Nähe", heiler: "Heiler(in)", ordnung: "Ordnung (Nachtwache)",
-};
+const NEED_LABEL = T.needs;
 const NEEDS: Record<Stufe, string[]> = {
   1: [], 2: ["brot", "kirche"], 3: ["brot", "kirche", "markt", "schule", "tuch", "wirtshaus"],
   4: ["brot", "kirche", "markt", "schule", "tuch", "wirtshaus", "brunnen", "heiler", "ordnung"],
@@ -51,9 +50,9 @@ function workOf(art: Art, ziel: Stufe) {
   if (art === "neubau") return ziel === 1 ? 900 : 2600;
   return ziel === 2 ? 1600 : ziel === 3 ? 2600 : 4000;
 }
-/** fallback prices (Taler) when a good has to be bought outside or there is no village store */
+/** fallback prices (coins) when a good has to be bought outside or there is no village store */
 const PRICE: Record<string, number> = { holz: 0.8, bretter: 1.8, stein: 1, naegel: 0.15, ziegel: 1.4, kalk: 1.6, glas: 6, eisen: 4 };
-const GOOD_DE: Record<string, string> = { holz: "Holz", bretter: "Bretter", stein: "Steine", naegel: "Nägel", ziegel: "Ziegel", kalk: "Kalk", glas: "Glas", eisen: "Eisen" };
+const GOOD_LABEL = T.goods;
 const costOf = (m: Record<string, number>) => Math.round(Object.entries(m).reduce((s, [g, n]) => s + (PRICE[g] ?? 1) * n, 0));
 
 interface Economy { has?(good: string, n: number): boolean; take?(good: string, n: number): unknown; need?(good: string, n: number): void }
@@ -74,7 +73,7 @@ export interface WohnSite {
   started: number;         // day
   /** days the site waited for missing material */
   stall: number;
-  /** German: what the site is waiting for right now */
+  /** what the site is waiting for right now (localized text) */
   wait?: string;
   lastSent?: number;
 }
@@ -117,8 +116,6 @@ export class Wohnen {
   private day() { return this.s.dayAbs(); }
   private econ(): Economy | undefined { return (this.s as unknown as { economy?: Economy }).economy; }
   private c(k: string, n = 1) { this.cnt[k] = (this.cnt[k] ?? 0) + n; }
-  private er(a: Agent) { return a.info.sex === "f" ? "sie" : "er"; }
-  private ihr(a: Agent) { return a.info.sex === "f" ? "ihr" : "sein"; }
   private sur(a: Agent) { return a.info.name.split(" ").slice(1).join(" "); }
 
   // ------------------------------------------------------------ houses & capacity
@@ -155,7 +152,7 @@ export class Wohnen {
     const st = this.stufe(b);
     const tier = (st - 1) as 0 | 1 | 2 | 3;
     if (!b.look) {
-      b.look = { tier, family: b.name.replace(/^(Neues )?Haus /, ""), built: 0, condition: Math.round((0.6 + (this.hash(b.id) % 35) / 100) * 100) / 100, log: [] };
+      b.look = { tier, family: houseFamily(b.name), built: 0, condition: Math.round((0.6 + (this.hash(b.id) % 35) / 100) * 100) / 100, log: [] };
     }
     b.look.tier = tier;
     if (st >= 3) b.look.floors = 2;
@@ -219,7 +216,7 @@ export class Wohnen {
     if (age > 38) m *= 0.5; else if (age > 35) m *= 0.8;
     return m;
   }
-  /** land allows another household? (Dorfrat gives no plots when the fields don't feed more people) */
+  /** land allows another household? (the village council gives no plots when the fields don't feed more people) */
   private landOk(extra: number) {
     const s = this.s;
     return s.land.view().fields / (s.living().length + extra) >= 2.5;
@@ -289,7 +286,7 @@ export class Wohnen {
       if (empty && u.why !== "eng") {
         this.moveUnit(u, empty);
         occ.set(empty.id, n); occ.set(u.from.id, (occ.get(u.from.id) ?? n) - n);
-        s.story(`einzug:${empty.id}`, 20, "misc", `${this.names(u)} ${n > 1 ? "ziehen" : "zieht"} ins leerstehende ${empty.name}.`, [u.head.info.id], 0);
+        s.story(`einzug:${empty.id}`, 20, "misc", T.moveInStory(this.names(u), n > 1, empty.name), [u.head.info.id], 0);
         this.c("rehoused");
         continue;
       }
@@ -301,7 +298,7 @@ export class Wohnen {
         if (host) {
           this.moveUnit(u, host);
           occ.set(host.id, (occ.get(host.id) ?? 0) + n); occ.set(u.from.id, (occ.get(u.from.id) ?? n) - n);
-          for (const m of u.members) s.remember(m, `Habe eine Kammer im ${host.name} bezogen.`);
+          for (const m of u.members) s.remember(m, T.roomMem(host.name));
           this.c("rooms");
           continue;
         }
@@ -314,8 +311,8 @@ export class Wohnen {
     const s = this.s;
     if (u.members.length === 1) return u.head.info.name;
     const sp = u.members.find((m) => m.info.id === u.head.spouse);
-    if (sp && u.members.length === 2) return `${u.head.info.name} und ${sp.info.name}`;
-    return `${s.first(u.head)} ${this.sur(u.head)} und ${this.ihr(u.head)}e Familie`;
+    if (sp && u.members.length === 2) return T.namesPair(u.head.info.name, sp.info.name);
+    return T.namesFamily(s.first(u.head), this.sur(u.head), u.head.info.sex);
   }
   private moveUnit(u: Unit, b: Building) {
     for (const m of u.members) { this.s.moveHome(m, b.id); delete this.waiting[m.info.id]; }
@@ -345,8 +342,8 @@ export class Wohnen {
       if (st >= 2 && !this.sites.some((x) => x.id === b.id) && (this.unmet[b.id] ?? 0) > 120 && (b.look?.condition ?? 1) < 0.5 && this.r.chance(0.05)) {
         b.stufe = (st - 1) as Stufe; this.applyLook(b); this.unmet[b.id] = 30;
         this.c("downgrade");
-        s.story(`abstieg:${b.id}`, 60, "misc", `${b.name} ist heruntergekommen: aus dem ${STUFE_NAME[st]} ist wieder ein${st - 1 === 1 ? "e" : ""} ${STUFE_NAME[(st - 1) as Stufe]} geworden${miss.length ? ` – es fehlt an ${miss.map((k) => NEED_DE[k]).join(", ")}` : ""}.`, res.slice(0, 2).map((a) => a.info.id), 0);
-        if (b.look) (b.look.log ??= []).unshift({ y: s.year(), d: s.time().day, t: `Abstieg zum ${STUFE_NAME[(st - 1) as Stufe]}` });
+        s.story(`abstieg:${b.id}`, 60, "misc", T.downgrade(b.name, st, miss.map((k) => NEED_LABEL[k]!)), res.slice(0, 2).map((a) => a.info.id), 0);
+        if (b.look) (b.look.log ??= []).unshift({ y: s.year(), d: s.time().day, t: T.logDown(st - 1) });
       }
     }
     // households without a home of their own
@@ -383,10 +380,10 @@ export class Wohnen {
     const o = this.r.pick(ad.filter((x) => x !== a));
     s.setRel(a, o, (a.rel[o.info.id] ?? 0) - 0.06); s.setRel(o, a, (o.rel[a.info.id] ?? 0) - 0.04);
     s.setEmotion(a, "anger", 0.4);
-    s.remember(a, `Streit mit ${o.info.name} – im ${b.name} ist es viel zu eng.`);
+    s.remember(a, T.quarrelMem(o.info.name, b.name));
     this.c("quarrels");
-    const what = this.r.pick(["um den Platz am Herd", "um die Schlafstellen", "um die letzte Decke", "wegen des Lärms der Kinder", "um den Platz am Tisch"]);
-    s.story(`zank:${b.id}`, 25, "conflict", `Im überfüllten ${b.name} (${res.length} Leute auf ${this.capacity(b)} Plätzen) streiten ${a.info.name} und ${o.info.name} ${what}.`, [a.info.id, o.info.id], 0);
+    const what = this.r.pick(T.quarrelWhat);
+    s.story(`zank:${b.id}`, 25, "conflict", T.quarrelStory(b.name, res.length, this.capacity(b), a.info.name, o.info.name, what), [a.info.id, o.info.id], 0);
   }
 
   // ------------------------------------------------------------ decisions: build, ask the council, wait, leave
@@ -400,13 +397,13 @@ export class Wohnen {
     const waited = this.day() - (this.waiting[a.info.id] ?? this.day());
     const treasury = s.treasury;
     const opts: Record<string, string> = {};
-    if (plotOk && coins >= hut * 0.7) opts.huette = `Eine einfache Hütte bauen (${hut} Taler, schnell fertig, ${CAP[1]} Plätze)`;
-    if (plotOk && ziel2 && coins >= haus * 0.7) opts.haus = `Ein Fachwerkhaus bauen (${haus} Taler, ${CAP[2]} Plätze)`;
-    if (plotOk && treasury >= hut && !opts.haus && (n >= 3 || u.why === "gast")) opts.dorfrat = "Den Dorfrat um Hilfe beim Bau bitten";
-    opts.warten = "Noch abwarten und eng zusammenrücken";
+    if (plotOk && coins >= hut * 0.7) opts.huette = T.optHut(hut, CAP[1]);
+    if (plotOk && ziel2 && coins >= haus * 0.7) opts.haus = T.optHouse(haus, CAP[2]);
+    if (plotOk && treasury >= hut && !opts.haus && (n >= 3 || u.why === "gast")) opts.dorfrat = T.optCouncil;
+    opts.warten = T.optWait;
     const canLeave = s.living().length > 45 && s.age(a) < 45 && this.day() - this.lastLeave >= 4 && a.info.job !== "priest";
     // leaving is only an option when the village is really tight (or there is no land/plot), or after a long wait
-    if (canLeave && (!plotOk || this.pressure() > 0.8 || waited >= 45)) opts.fort = "Das Dorf verlassen und anderswo neu anfangen";
+    if (canLeave && (!plotOk || this.pressure() > 0.8 || waited >= 45)) opts.fort = T.optLeave;
     const t = a.info.temperament;
     const rule = (): string => {
       const w: [string, number][] = [];
@@ -425,17 +422,17 @@ export class Wohnen {
       if (key === "huette" || key === "haus") this.startNeubau(u, key === "haus" ? 2 : 1, "familie");
       else if (key === "dorfrat") this.askCouncil(u);
       else if (key === "fort") this.leave(u);
-      else if (r.chance(0.3)) s.remember(a, "Wir rücken zusammen – für ein eigenes Haus reicht es noch nicht.");
+      else if (r.chance(0.3)) s.remember(a, T.waitMem);
     };
     if (Object.keys(opts).length < 2) return apply("warten");
-    const why = u.why === "gast" ? `wohnt ohne eigenes Zuhause im ${u.from.name}` : u.why === "erwachsen" ? `ist erwachsen und wohnt noch im überfüllten Elternhaus ${u.from.name}` : `lebt mit ${n > 1 ? "der Familie" : "anderen"} beengt im ${u.from.name}`;
+    const why = T.askWhy(u.why === "gast" ? "gast" : u.why === "erwachsen" ? "erwachsen" : "eng", u.from.name, n > 1);
     if (s.ai) {
       if (a.life) a.life.asking = true;
-      s.ai.chooseLater(a, `${a.info.name} ${why} (${n} Person${n > 1 ? "en" : ""}, ${Math.round(coins)} Taler Erspartes). Was tut ${this.er(a)}?`, opts, (k) => apply(k));
+      s.ai.chooseLater(a, T.askPrompt(a.info.name, why, n, Math.round(coins), a.info.sex), opts, (k) => apply(k));
     } else apply();
   }
 
-  /** the Dorfrat decides about a communal hut for a family in need */
+  /** the village council decides about a communal hut for a family in need */
   private askCouncil(u: Unit) {
     const s = this.s, a = u.head;
     const cost = costOf(materials("neubau", 1));
@@ -443,9 +440,9 @@ export class Wohnen {
     const yes = s.treasury >= cost && (kids > 0 || u.why === "gast" || this.r.chance(0.4));
     if (yes) {
       this.startNeubau(u, 1, "dorfrat");
-      s.story(`ratbau:${a.info.id}`, 30, "event", `Der Dorfrat bewilligt Geld aus der Gemeindekasse: Für ${this.names(u)} wird eine Hütte gebaut. Nachbarn wollen mit anpacken.`, [a.info.id], 0);
+      s.story(`ratbau:${a.info.id}`, 30, "event", T.councilYes(this.names(u)), [a.info.id], 0);
     } else {
-      s.remember(a, "Der Dorfrat hat uns beim Hausbau nicht geholfen.");
+      s.remember(a, T.councilNo);
       a.life && (a.life.bitter = clamp((a.life.bitter ?? 0) + 0.05));
       this.c("councilNo");
     }
@@ -457,22 +454,22 @@ export class Wohnen {
     if (s.living().length - u.members.length < 40) return;
     this.lastLeave = this.day();
     this.c("leftUnits"); this.c("leftPeople", u.members.length);
-    const why = this.r.pick(["in der Stadt Arbeit zu suchen", "im Nachbartal Land zu roden", "bei Verwandten im Süden unterzukommen", "dort zu siedeln, wo es noch Platz gibt"]);
+    const why = this.r.pick(T.leaveWhy);
     const txt = u.members.length === 1
-      ? `${a.info.name} findet im Dorf keinen Platz zum Wohnen und zieht fort, um ${why}.`
-      : `${this.names(u)} ${u.members.length > 2 ? "packen ihre Habe auf einen Karren und ziehen fort" : "ziehen fort"}, um ${why} – im Dorf ist kein Platz mehr für sie.`;
+      ? T.leaveOne(a.info.name, why)
+      : T.leaveMany(this.names(u), u.members.length > 2, why);
     if (!s.story(`fortzug:${a.info.id}`, 5, "arrival", txt, u.members.map((m) => m.info.id), 0)) {
-      for (const m of u.members) s.remember(m, "Ich verlasse das Dorf, hier ist kein Platz.");
+      for (const m of u.members) s.remember(m, T.leaveMem);
     }
     const edge = r.chance(0.5) ? s.tiles.eastEdge : s.tiles.westEdge;
     for (const x of u.members) {
       for (const o of s.living()) {
         if (u.members.includes(o)) continue;
         const v = o.rel[x.info.id] ?? 0;
-        if (v > 0.45 || o.info.parents.includes(x.info.id) || x.info.parents.includes(o.info.id)) { s.setEmotion(o, "sadness", clamp(0.3 + v * 0.4)); s.remember(o, `${x.info.name} ist fortgezogen.`); }
+        if (v > 0.45 || o.info.parents.includes(x.info.id) || x.info.parents.includes(o.info.id)) { s.setEmotion(o, "sadness", clamp(0.3 + v * 0.4)); s.remember(o, T.leftMem(x.info.name)); }
       }
       if (x.convId !== undefined) s.endConv(x.convId);
-      s.assign(x, { kind: "leave", activity: "walking", duration: 1, intentWalk: "zieht mit Sack und Pack fort – im Dorf ist kein Platz", intentDo: "winkt ein letztes Mal", dest: edge, carryWalk: "tools", noTalk: true, onDone: (y) => this.vanish(y) });
+      s.assign(x, { kind: "leave", activity: "walking", duration: 1, intentWalk: T.leaveWalk, intentDo: T.leaveDo, dest: edge, carryWalk: "tools", noTalk: true, onDone: (y) => this.vanish(y) });
     }
   }
   private vanish(a: Agent) {
@@ -480,10 +477,10 @@ export class Wohnen {
     if (!a.alive) return;
     const lv = (s.life as unknown as { vanish?: (x: Agent) => void }).vanish;
     if (typeof lv === "function") { lv.call(s.life, a); return; }
-    a.alive = false; a.deathAbs = s.T; a.cause = "weggezogen"; a.say = undefined;
+    a.alive = false; a.deathAbs = s.T; a.cause = ST.cause.movedAway; a.say = undefined;
     const home = s.bById.get(a.info.homeId);
     if (home) home.residents = (home.residents ?? []).filter((id) => id !== a.info.id);
-    s.outbox.push({ type: "agentDied", id: a.info.id, cause: "weggezogen" });
+    s.outbox.push({ type: "agentDied", id: a.info.id, cause: ST.cause.movedAway });
   }
 
   // ------------------------------------------------------------ construction: start
@@ -513,16 +510,16 @@ export class Wohnen {
     let n = 0;
     while (s.bById.has(`bW${n}`)) n++;
     const sur = this.sur(u.head);
-    const name = s.buildings.some((b) => b.name === `Haus ${sur}`) ? `Neues Haus ${sur}` : `Haus ${sur}`;
-    const b: Building = { id: `bW${n}`, kind: "baustelle", name: `Baustelle ${name}`, x: plot.x, y: plot.y, w: 2, h: 2, door: { x: plot.x + 1, y: plot.y + 2 }, residents: [], construction: 0, stufe: ziel };
+    const name = s.buildings.some((b) => b.name === houseName(sur)) ? newHouseName(sur) : houseName(sur);
+    const b: Building = { id: `bW${n}`, kind: "baustelle", name: T.siteName(name), x: plot.x, y: plot.y, w: 2, h: 2, door: { x: plot.x + 1, y: plot.y + 2 }, residents: [], construction: 0, stufe: ziel };
     this.carve(b);
     const site: WohnSite = { id: b.id, art: "neubau", ziel, progress: 0, work: workOf("neubau", ziel), mat, got: {}, payer, owner: u.head.info.id, family: u.members.map((m) => m.info.id), name, started: this.day(), stall: 0 };
     this.sites.push(site);
     this.c(`start.neubau${ziel}`);
     b.wohnen = this.siteView(site);
     s.outbox.push(s.initMsg()); // clients rebuild the world once (new plot + road)
-    s.story(`baustelle:${u.head.info.id}`, 20, "event", `${this.names(u)} ${u.members.length > 1 ? "beginnen" : "beginnt"} mit dem Bau ${ziel === 1 ? "einer Hütte" : "eines Fachwerkhauses"}. Die ersten Pflöcke stecken im Boden.`, [u.head.info.id], 0);
-    for (const m of u.members) s.remember(m, `Wir bauen ${ziel === 1 ? "eine Hütte" : "ein eigenes Haus"}!`);
+    s.story(`baustelle:${u.head.info.id}`, 20, "event", T.startStory(this.names(u), u.members.length > 1, ziel), [u.head.info.id], 0);
+    for (const m of u.members) s.remember(m, T.startMem(ziel));
     void pay;
     return true;
   }
@@ -636,16 +633,16 @@ export class Wohnen {
       const cond = b.look?.condition ?? 1;
       const opts: Record<string, string> = {};
       const renCost = costOf(materials("renovierung", st));
-      if (cond < 0.4 && coins >= renCost * 0.6) opts.renovieren = `Das baufällige Haus instand setzen (${renCost} Taler)`;
+      if (cond < 0.4 && coins >= renCost * 0.6) opts.renovieren = T.optRenovate(renCost);
       if (st < 4) {
         const ziel = (st + 1) as Stufe;
         const cost = costOf(materials("ausbau", ziel));
         const miss = this.unmetFor(b, ziel);
         const council = full && s.treasury > cost * 2.5 && st <= 2;
-        if (!miss.length && (coins >= cost * 0.7 || council)) opts.ausbauen = `Zum ${STUFE_NAME[ziel]} ausbauen (${cost} Taler, dann ${CAP[ziel]} Plätze)`;
+        if (!miss.length && (coins >= cost * 0.7 || council)) opts.ausbauen = T.optExtend(ziel, cost, CAP[ziel]);
       }
       if (!Object.keys(opts).length) continue;
-      opts.nichts = "Lieber sparen und nichts tun";
+      opts.nichts = T.optNothing;
       asked++;
       const rule = (): string => {
         if (opts.renovieren && this.r.chance(0.7)) return "renovieren";
@@ -661,7 +658,7 @@ export class Wohnen {
       };
       if (s.ai) {
         if (head.life) head.life.asking = true;
-        s.ai.chooseLater(head, `${head.info.name} wohnt im ${b.name} (${STUFE_NAME[st]}, ${res.length} Bewohner auf ${cap} Plätzen, Zustand ${Math.round(cond * 100)} %). Der Haushalt hat ${Math.round(coins)} Taler. Was tut die Familie?`, opts, apply);
+        s.ai.chooseLater(head, T.upPrompt(head.info.name, b.name, st, res.length, cap, Math.round(cond * 100), Math.round(coins)), opts, apply);
       } else apply();
     }
   }
@@ -682,15 +679,15 @@ export class Wohnen {
     this.c(`start.${art}${ziel}`);
     this.send(b);
     if (art === "ausbau")
-      s.story(`ausbau:${b.id}`, 30, "event", `Am ${b.name} steht ein Gerüst: ${head.info.name} lässt es zum ${STUFE_NAME[ziel]} ausbauen${payer === "dorfrat" ? " – der Dorfrat gibt Geld dazu" : ""}.`, [head.info.id], 0);
-    else s.story(`renov:${b.id}`, 40, "misc", `Das baufällige ${b.name} wird instand gesetzt.`, [head.info.id], 0);
+      s.story(`ausbau:${b.id}`, 30, "event", T.extendStory(b.name, head.info.name, ziel, payer === "dorfrat"), [head.info.id], 0);
+    else s.story(`renov:${b.id}`, 40, "misc", T.renovateStory(b.name), [head.info.id], 0);
   }
 
   // ------------------------------------------------------------ building work
   private siteView(site: WohnSite): NonNullable<Building["wohnen"]> {
     return {
       art: site.art, ziel: site.ziel, zielName: STUFE_NAME[site.ziel], name: site.name,
-      mat: Object.entries(site.mat).map(([g, n]) => ({ good: GOOD_DE[g] ?? g, need: n, got: Math.min(n, Math.round(site.got[g] ?? 0)) })),
+      mat: Object.entries(site.mat).map(([g, n]) => ({ good: GOOD_LABEL[g] ?? g, need: n, got: Math.min(n, Math.round(site.got[g] ?? 0)) })),
       wait: site.wait, payer: site.payer, family: site.family.length,
       builders: this.s.living().filter((a) => a.task?.kind === "bau" && a.task.enter === undefined && (a.task as { site?: string }).site === site.id).length,
     };
@@ -711,9 +708,9 @@ export class Wohnen {
         if (!eco.has || eco.has(g, want)) { const res = eco.take(g, want); took = res !== false && res !== 0 && res !== null; }
       } catch { took = false; }
       if (took) site.got[g] = (site.got[g] ?? 0) + want;
-      else if ((site.got[g] ?? 0) < total * site.progress + 0.01) { ok = false; missing.push(GOOD_DE[g] ?? g); try { eco.need?.(g, want); } catch { /* optional */ } }
+      else if ((site.got[g] ?? 0) < total * site.progress + 0.01) { ok = false; missing.push(GOOD_LABEL[g] ?? g); try { eco.need?.(g, want); } catch { /* optional */ } }
     }
-    site.wait = missing.length ? `wartet auf ${missing.join(", ")}` : undefined;
+    site.wait = missing.length ? T.waitingFor(missing.join(", ")) : undefined;
     return ok;
   }
 
@@ -743,14 +740,14 @@ export class Wohnen {
         for (const [g, n] of buy) site.got[g] = (site.got[g] ?? 0) + n;
         site.stall = 0; site.wait = undefined;
         this.c("boughtOutside", cost);
-        s.story(`zukauf:${site.id}`, 30, "misc", `Für ${site.art === "neubau" ? "die Baustelle " + site.name : "den Ausbau von " + site.name} wird ${buy.map(([g]) => GOOD_DE[g] ?? g).join(", ")} teuer bei Händlern aus dem Umland gekauft.`, owner ? [owner.info.id] : [], 0);
+        s.story(`zukauf:${site.id}`, 30, "misc", T.buyOutside(site.art === "neubau", site.name, buy.map(([g]) => GOOD_LABEL[g] ?? g).join(", ")), owner ? [owner.info.id] : [], 0);
       } else if (site.stall > 90 && site.progress < 0.3) {
         // given up
         this.c("abandoned");
         this.sites.splice(this.sites.indexOf(site), 1);
         if (b.kind === "baustelle") { s.buildings.splice(s.buildings.indexOf(b), 1); s.indexWorld(); s.outbox.push(s.initMsg()); }
         else { b.construction = undefined; b.wohnen = undefined; this.send(b); }
-        s.story(`aufgegeben:${site.id}`, 60, "misc", `Die Arbeiten an ${site.name} werden aufgegeben – es fehlt an Material.`, owner ? [owner.info.id] : [], 0);
+        s.story(`aufgegeben:${site.id}`, 60, "misc", T.abandoned(site.name), owner ? [owner.info.id] : [], 0);
         return;
       }
     }
@@ -782,23 +779,23 @@ export class Wohnen {
     this.c(`done.${site.art}${site.ziel}`);
     if (site.art === "neubau") {
       b.kind = "house"; b.name = site.name; b.stufe = site.ziel;
-      b.look = { tier: (site.ziel - 1) as 0 | 1, family: site.name.replace(/^(Neues )?Haus /, ""), built: s.year(), condition: 0.97, log: [{ y: s.year(), d: s.time().day, t: `als ${STUFE_NAME[site.ziel]} erbaut` }] };
+      b.look = { tier: (site.ziel - 1) as 0 | 1, family: houseFamily(site.name), built: s.year(), condition: 0.97, log: [{ y: s.year(), d: s.time().day, t: T.logBuilt(site.ziel) }] };
       this.applyLook(b);
       s.indexWorld();
       const fam = site.family.map((id) => s.agents.get(id)).filter((x): x is Agent => !!x?.alive);
-      for (const m of fam) { s.moveHome(m, b.id); delete this.waiting[m.info.id]; s.remember(m, `Wir sind in unser neues ${STUFE_NAME[site.ziel]} gezogen!`); s.setEmotion(m, "joy", 0.8); }
+      for (const m of fam) { s.moveHome(m, b.id); delete this.waiting[m.info.id]; s.remember(m, T.movedInMem(site.ziel)); s.setEmotion(m, "joy", 0.8); }
       if (owner) { const l = owner.life; if (l) l.joy = clamp((l.joy ?? 0) + 0.2); }
-      s.addChron("festival", `Richtfest! ${site.name} ist fertig${site.ziel === 1 ? " – eine schlichte Hütte, aber ein eigenes Dach" : ""}. ${fam.length ? `${owner?.info.name ?? "Die Familie"} zieht ein.` : ""}`, owner ? [owner.info.id] : [], 0);
+      s.addChron("festival", T.toppingOut(site.name, site.ziel, fam.length > 0, owner?.info.name), owner ? [owner.info.id] : [], 0);
       this.lifeGoalDone(owner);
     } else if (site.art === "ausbau") {
       const from = this.stufe(b);
       b.stufe = Math.max(from, site.ziel) as Stufe;
       this.applyLook(b);
-      if (b.look) { b.look.condition = Math.max(b.look.condition, 0.9); (b.look.log ??= []).unshift({ y: s.year(), d: s.time().day, t: `zum ${STUFE_NAME[site.ziel]} ausgebaut` }); }
-      for (const m of this.res(b)) { s.setEmotion(m, "joy", 0.6); s.remember(m, `Unser Haus ist jetzt ein ${STUFE_NAME[site.ziel]}.`); }
-      s.story(`ausgebaut:${b.id}`, 30, "festival", `${b.name} ist jetzt ein ${STUFE_NAME[site.ziel]} mit Platz für ${this.capacity(b)} Leute.`, owner ? [owner.info.id] : [], 0);
+      if (b.look) { b.look.condition = Math.max(b.look.condition, 0.9); (b.look.log ??= []).unshift({ y: s.year(), d: s.time().day, t: T.logExtended(site.ziel) }); }
+      for (const m of this.res(b)) { s.setEmotion(m, "joy", 0.6); s.remember(m, T.nowMem(site.ziel)); }
+      s.story(`ausgebaut:${b.id}`, 30, "festival", T.nowStory(b.name, site.ziel, this.capacity(b)), owner ? [owner.info.id] : [], 0);
     } else {
-      if (b.look) { b.look.condition = Math.max(b.look.condition, 0.85); (b.look.log ??= []).unshift({ y: s.year(), d: s.time().day, t: "instand gesetzt" }); }
+      if (b.look) { b.look.condition = Math.max(b.look.condition, 0.85); (b.look.log ??= []).unshift({ y: s.year(), d: s.time().day, t: T.logRepaired }); }
       this.unmet[b.id] = 0;
     }
     this.send(b, true);
@@ -817,12 +814,12 @@ export class Wohnen {
     const b = s.bById.get(site.id)!;
     const tiles = s.neighbourTiles(b.door, 1).concat(s.neighbourTiles({ x: b.x + (r.chance(0.5) ? -1 : b.w), y: b.y + 1 }, 0));
     const verb = site.art === "neubau"
-      ? site.progress < 0.25 ? "hebt das Fundament aus" : site.progress < 0.55 ? "richtet das Fachwerk auf" : site.progress < 0.8 ? "deckt das Dach" : "setzt Fenster und Tür ein"
-      : site.art === "ausbau" ? (site.ziel >= 3 ? "mauert am neuen Stockwerk" : "zimmert am Ausbau") : "bessert Wände und Dach aus";
+      ? site.progress < 0.25 ? T.buildVerbs.foundation : site.progress < 0.55 ? T.buildVerbs.frame : site.progress < 0.8 ? T.buildVerbs.roof : T.buildVerbs.finish
+      : site.art === "ausbau" ? (site.ziel >= 3 ? T.buildVerbs.upperStorey : T.buildVerbs.extension) : T.buildVerbs.repair;
     const dur = r.range(60, 120);
     const t = {
       kind: "bau", activity: "working" as const, duration: dur,
-      intentWalk: intentPrefix ?? `geht zur Baustelle ${site.name}`, intentDo: `${verb} (${site.name})`,
+      intentWalk: intentPrefix ?? T.siteGoes(site.name), intentDo: T.siteDo(verb, site.name),
       dest: r.pick(tiles.length ? tiles : [b.door]), wander: { tiles: tiles.length ? tiles : [b.door], next: 0 },
       carryWalk: r.chance(0.5) ? "wood" as const : "tools" as const, carryDo: "tools" as const,
       onDone: (x: Agent) => this.work(site, dur, x),
@@ -845,10 +842,10 @@ export class Wohnen {
       if (builders >= 6) continue;
       const p = own ? 0.55 : friend ? 0.12 + a.info.temperament.sociability * 0.1 : site.payer === "dorfrat" ? 0.05 + a.info.conscience * 0.06 : 0.015;
       if (!this.r.chance(p)) continue;
-      this.buildTask(a, site, own ? `geht zur eigenen Baustelle` : owner ? `hilft ${s.first(owner)} beim Bauen` : undefined);
+      this.buildTask(a, site, own ? T.siteOwn : owner ? T.siteHelp(s.first(owner)) : undefined);
       if (!own && owner && this.r.chance(0.2)) {
         s.setRel(owner, a, (owner.rel[a.info.id] ?? 0) + 0.04);
-        s.story(`bauhilfe:${site.id}`, 30, "misc", `${a.info.name} packt auf der Baustelle von ${site.name} mit an.`, [a.info.id, owner.info.id], 3);
+        s.story(`bauhilfe:${site.id}`, 30, "misc", T.siteHelpStory(a.info.name, site.name), [a.info.id, owner.info.id], 3);
       }
       return true;
     }
@@ -864,12 +861,12 @@ export class Wohnen {
     const open = this.sites.filter((x) => !x.wait);
     if (!open.length) return undefined;
     const site = this.r.pick(open);
-    return { ...this.mkBuildTask(a, site, job === "woodcutter" || job === "carpenter" ? `zimmert auf der Baustelle ${site.name}` : undefined), kind: "bau" };
+    return { ...this.mkBuildTask(a, site, job === "woodcutter" || job === "carpenter" ? T.siteCarpenter(site.name) : undefined), kind: "bau" };
   }
 
   // ------------------------------------------------------------ client sync, view, persistence
   private send(b: Building, force = false) {
-    if (b.kind === "house") { b.capacity = this.capacity(b); b.unmet = this.unmetFor(b, this.stufe(b)).map((k) => NEED_DE[k]!); b.nextNeeds = this.stufe(b) < 4 ? this.unmetFor(b, (this.stufe(b) + 1) as Stufe).map((k) => NEED_DE[k]!) : undefined; }
+    if (b.kind === "house") { b.capacity = this.capacity(b); b.unmet = this.unmetFor(b, this.stufe(b)).map((k) => NEED_LABEL[k]!); b.nextNeeds = this.stufe(b) < 4 ? this.unmetFor(b, (this.stufe(b) + 1) as Stufe).map((k) => NEED_LABEL[k]!) : undefined; }
     const key = JSON.stringify([b.kind, b.stufe, b.capacity, b.unmet, b.nextNeeds, b.construction, b.wohnen?.wait, b.wohnen?.mat, b.look?.tier, b.look?.floors]);
     if (!force && this.sentKey.get(b.id) === key) return;
     this.sentKey.set(b.id, key);
@@ -894,10 +891,10 @@ export class Wohnen {
   detail(a: Agent): { wohnen?: string } {
     const b = this.s.bById.get(a.info.homeId);
     if (!b) return {};
-    if (b.kind !== "house") return { wohnen: `ohne eigenes Zuhause (${b.name})` };
+    if (b.kind !== "house") return { wohnen: T.detailNoHome(b.name) };
     const n = this.res(b).length, cap = this.capacity(b);
     const site = this.siteFor(a);
-    return { wohnen: `${STUFE_NAME[this.stufe(b)]} · ${n}/${cap} Plätze${n > cap ? " · überfüllt" : ""}${site ? ` · baut an ${site.name} (${Math.round(site.progress * 100)} %)` : ""}` };
+    return { wohnen: T.detail(this.stufe(b), n, cap, site ? { name: site.name, pct: Math.round(site.progress * 100) } : undefined) };
   }
 
   debug() {

@@ -1,17 +1,19 @@
-// Drama: "Schicksal" (automatic event director), feuds & reputation ("Ruf"), theft & Dorfgericht,
-// the Dorfrat (votes that change real village rules), the village treasury and the automatic new priest.
+// Drama: "Fate" (automatic event director), feuds & reputation, theft & village court,
+// the village council (votes that change real village rules), the village treasury and the automatic new priest.
 //
 // Everything lives in this module; sim.ts only calls a few hooks (marked "drama:" there):
 //   daily(), step(), god(ev), onDispute(a,b,w), onAmity(a,b), onArrival(s), onDeath(a),
 //   priestVacancy(), view() (Stats.village), detail(a) (AgentDetail.ruf/feuds/standing), personaLine(a).
-// Decisions: Jeff (via AIBrain.askNoul/askChoice, small own budget) with rule fallbacks; offline / without
+// Decisions: the AI (via AIBrain.askNoul/askChoice, small own budget) with rule fallbacks; offline / without
 // AI everything is decided synchronously by the rules.
 import { DAYS_PER_YEAR, MINUTES_PER_DAY, type Building, type ChronicleEntry, type Emotion, type GodEvent, type Season, type VillageView } from "../shared/protocol.ts";
 import { clamp, r2 } from "./rng.ts";
 import type { Agent, Sim } from "./sim.ts";
 import { conscienceCurve } from "./ai/brain.ts";
 import { persona } from "./ai/persona.ts";
-import { FEMALE, JOB_DE, MALE, STRANGER_SURNAMES } from "./speech.ts";
+import { FEMALE, JOB_LABEL, MALE, STRANGER_SURNAMES } from "./speech.ts";
+import { T as SIM } from "./text/sim.ts";
+import { T as TX, type PriestReason, type Recon } from "./text/drama.ts";
 
 interface Pt { x: number; y: number }
 type Belief = "Glaube" | "Teilen" | "Fremde" | "Neues" | "Obrigkeit";
@@ -20,14 +22,12 @@ const BELIEFS: Belief[] = ["Glaube", "Teilen", "Fremde", "Neues", "Obrigkeit"];
 /** god-mode events handled by this module (new ones) */
 export const DRAMA_GODS: GodEvent[] = ["fire", "wolves", "flood", "traders", "tax_collector", "preacher", "inheritance", "missing_child", "theft", "council"];
 
-const STAGE_DE = ["", "Kränkung", "Fehde", "Handgreiflichkeit", "Dorfgericht"] as const;
-
 interface Feud { g: number; st: number; day: number; fights: number; why?: string; court?: boolean; fightAt?: number; again?: boolean }
 
 type QKind = "tax" | "poor_relief" | "strangers" | "stranger_stay" | "banish" | "wolf_hunt" | "project" | "refuse_tax" | "depose_priest"
-  | "ext"; // [Figuren] motion of another module (handler in Drama.extMotions, e.g. server/figures.ts)
-export interface Question { kind: QKind; subject?: string; dir?: 1 | -1; project?: string; prio: number; /** [Figuren] */ ext?: string; arg?: string; by?: string }
-/** [Figuren] handler for council motions filed by other modules (registered at runtime; questions persist as plain data) */
+  | "ext"; // [Figures] motion of another module (handler in Drama.extMotions, e.g. server/figures.ts)
+export interface Question { kind: QKind; subject?: string; dir?: 1 | -1; project?: string; prio: number; /** [Figures] */ ext?: string; arg?: string; by?: string }
+/** [Figures] handler for council motions filed by other modules (registered at runtime; questions persist as plain data) */
 export interface ExtMotion {
   text(q: Question): { title: string; yes: string; no: string; lage: string };
   lean(a: Agent, q: Question): number;
@@ -37,12 +37,13 @@ export interface ExtMotion {
 interface Timer { at: number; kind: string; a?: string; b?: string; n?: number; s?: string }
 
 interface Project { id: string; progress: number }
-const PROJECTS: Record<string, { name: string; the: string; what: string; cost: number; days: number; benefit: string }> = {
-  brunnen: { name: "neuer Brunnen", the: "Der neue Brunnen", what: "einen zweiten Brunnen graben", cost: 250, days: 15, benefit: "sauberes Wasser – Seuchen klingen schneller ab" },
-  kornspeicher: { name: "Kornspeicher", the: "Der Kornspeicher", what: "einen gemeinsamen Kornspeicher bauen", cost: 400, days: 25, benefit: "weniger Verderb, Reserve bei Missernten" },
-  bruecke: { name: "neue Brücke", the: "Die neue Brücke", what: "die Brücke über den Fluss neu bauen", cost: 300, days: 20, benefit: "mehr Handel, weniger Schaden bei Hochwasser" },
-  palisade: { name: "Palisade am Waldrand", the: "Die Palisade am Waldrand", what: "eine Palisade am Waldrand errichten", cost: 300, days: 20, benefit: "Schutz vor Wölfen" },
+const PROJECTS: Record<string, { cost: number; days: number }> = {
+  brunnen: { cost: 250, days: 15 },
+  kornspeicher: { cost: 400, days: 25 },
+  bruecke: { cost: 300, days: 20 },
+  palisade: { cost: 300, days: 20 },
 };
+const projectText = (id: string) => TX.projects[id]!;
 const TAX_STEPS = [0, 0.005, 0.01, 0.02, 0.03];
 
 interface Burned { since: number; rebuildDay: number; family: string[]; host?: string }
@@ -70,28 +71,15 @@ export interface DramaSave {
 
 const sig = (x: number) => 1 / (1 + Math.exp(-x));
 
-const OUTSIDE_NEWS = [
-  "im Süden sei ein neuer Herzog an der Macht, der hohe Zölle verlangt",
-  "in der Stadt am Strom habe man eine Brücke ganz aus Stein gebaut",
-  "jenseits der Berge sei ein Krieg ausgebrochen",
-  "ein Schweifstern sei über dem Bistum gesehen worden – ein böses Omen",
-  "in den Städten trage man jetzt Knöpfe statt Schnüre an den Kleidern",
-  "im Nachbartal sei die Hälfte des Viehs an einer Seuche verendet",
-  "der Bischof wolle alle Dorfpfarrer prüfen lassen",
-  "in der Stadt lernten schon die Kinder der Handwerker das Lesen",
-  "ein Müller im Westen mahle mit Windkraft statt mit Wasser",
-  "auf den Märkten gebe es jetzt Pfeffer – teurer als Silber",
-  "Räuber machten die Waldstraße nach Norden unsicher",
-  "ein Wanderarzt heile das Fieber mit Weidenrinde",
-];
-const GOODS = ["ein Stück flandrisches Tuch", "einen Beutel Salz", "Pfeffer und Nelken", "ein Messer aus Stahl", "bunte Bänder", "einen Kupferkessel", "ein Gebetbuch", "Glasperlen", "einen neuen Pflug", "Wolle aus dem Süden"];
+const OUTSIDE_NEWS = TX.outsideNews;
+const GOODS = TX.goods;
 
-const DOCTRINES: { id: string; label: string; b: Partial<Record<Belief, number>> }[] = [
-  { id: "streng", label: "predigt strenge Gottesfurcht, Gehorsam und Misstrauen gegen alles Neue", b: { Glaube: 0.95, Neues: -0.75, Fremde: -0.5, Obrigkeit: 0.7 } },
-  { id: "milde", label: "predigt Nächstenliebe, Offenheit für Fremde und Teilen mit den Armen", b: { Glaube: 0.6, Teilen: 0.85, Fremde: 0.7, Neues: 0.3 } },
-  { id: "aufgeklärt", label: "predigt, dass Gott auch durch Wissen und Neuerungen wirkt", b: { Glaube: 0.45, Neues: 0.8, Fremde: 0.3, Obrigkeit: -0.2 } },
-  { id: "fleiß", label: "predigt Fleiß, Eigenverantwortung und Ordnung", b: { Glaube: 0.75, Teilen: -0.55, Obrigkeit: 0.6, Neues: -0.2 } },
-  { id: "armut", label: "predigt Armut und Demut und wettert gegen die Reichen und die Herren", b: { Glaube: 0.85, Teilen: 0.9, Obrigkeit: -0.6, Fremde: 0.2 } },
+const DOCTRINES: { id: string; b: Partial<Record<Belief, number>> }[] = [
+  { id: "streng", b: { Glaube: 0.95, Neues: -0.75, Fremde: -0.5, Obrigkeit: 0.7 } },
+  { id: "milde", b: { Glaube: 0.6, Teilen: 0.85, Fremde: 0.7, Neues: 0.3 } },
+  { id: "aufgeklärt", b: { Glaube: 0.45, Neues: 0.8, Fremde: 0.3, Obrigkeit: -0.2 } },
+  { id: "fleiß", b: { Glaube: 0.75, Teilen: -0.55, Obrigkeit: 0.6, Neues: -0.2 } },
+  { id: "armut", b: { Glaube: 0.85, Teilen: 0.9, Obrigkeit: -0.6, Fremde: 0.2 } },
 ];
 
 /** Schicksal event catalogue: tier 1 light, 2 medium, 3 crisis; seasonal weights; minimum gap in days */
@@ -135,11 +123,11 @@ export class Drama {
   /** counters for tuning / tests */
   stats: Record<string, number> = {};
   private viewCache?: VillageView;
-  /** [Figuren] handlers for "ext" motions (not persisted; registered by their modules) */
+  /** [Figures] handlers for "ext" motions (not persisted; registered by their modules) */
   extMotions: Record<string, ExtMotion> = {};
-  /** [Figuren] put a question on the Dorfrat agenda (e.g. a motion by a special figure) */
+  /** [Figures] put a question on the village council agenda (e.g. a motion by a special figure) */
   motion(q: Question) { this.ask(q); }
-  /** [Figuren] is a question of this ext kind (and subject) already pending? */
+  /** [Figures] is a question of this ext kind (and subject) already pending? */
   hasMotion(ext: string, key?: string) { const m = (q?: Question) => !!q && q.kind === "ext" && q.ext === ext && (key === undefined || q.subject === key || q.arg === key); return this.agenda.some(m) || m(this.pending); }
   private councilBusy = false;
   private autoFlag = false;
@@ -186,8 +174,7 @@ export class Drama {
   private ag(id?: string) { const a = id ? this.s.agents.get(id) : undefined; return a?.alive ? a : undefined; }
   private name(a: Agent) { return a.info.name; }
   private first(a: Agent) { return this.s.first(a); }
-  private er(a: Agent) { return a.info.sex === "f" ? "sie" : "er"; }
-  private sein(a: Agent) { return a.info.sex === "f" ? "ihr" : "sein"; }
+  private female(a: Agent) { return a.info.sex === "f"; }
   private adults(min = 18) { return this.s.living().filter((a) => this.s.age(a) >= min && a.info.job !== "child"); }
   private addRel(a: Agent, b: Agent, d: number) { this.s.setRel(a, b, (a.rel[b.info.id] ?? 0) + d); }
   private emo(a: Agent, e: Emotion, i: number) { this.s.setEmotion(a, e, i); }
@@ -204,7 +191,7 @@ export class Drama {
     if (ok) this.dirty();
     return ok;
   }
-  /** Leben: night watch protection 0..0.7 (0 if the module is missing) */
+  /** [Life] night watch protection 0..0.7 (0 if the module is missing) */
   private watch(): number { try { return clamp(this.s.life?.nightWatch?.() ?? 0, 0, 0.7); } catch { return 0; } }
   private dirty() { this.viewCache = undefined; }
   private awake(a: Agent) { return a.task?.kind !== "sleep" && this.s.age(a) >= 3; }
@@ -233,13 +220,13 @@ export class Drama {
   }
 
   /**
-   * yes/no decision of agent `a`: Jeff (persona + situation) if available, otherwise the rule
-   * probability. `need` given → Jeff's answer is shaped by the conscience curve (moral decisions).
+   * yes/no decision of agent `a`: the AI (persona + situation) if available, otherwise the rule
+   * probability. `need` given → the AI's answer is shaped by the conscience curve (moral decisions).
    * Without AI the callback runs synchronously.
    */
   private yesNo(a: Agent, present: Agent[], lage: string, instr: string, yes: string, no: string, ruleP: number, cb: (yes: boolean, p: number) => void, need?: number) {
     const ai = this.s.ai;
-    const pr = ai?.askNoul(persona(this.s, a, present) + "\nLage: " + lage, instr, yes, no);
+    const pr = ai?.askNoul(persona(this.s, a, present) + TX.situation + lage, instr, yes, no);
     if (pr) {
       void pr.then((p) => {
         const q = p === null ? ruleP : need !== undefined ? conscienceCurve(p, a, need) : 0.7 * p + 0.3 * ruleP;
@@ -272,7 +259,7 @@ export class Drama {
     const f = this.feuds[this.s.pair(a, b)];
     if (f) f.g = Math.max(0, f.g - 0.06);
   }
-  /** a newcomer arrived (stranger event or migration): the Dorfrat may decide whether they may stay */
+  /** a newcomer arrived (stranger event or migration): the village council may decide whether they may stay */
   onArrival(s: Agent) {
     if (!this.rules.strangers) {
       this.timer({ at: this.T() + this.r.range(1, 2) * MINUTES_PER_DAY, kind: "stranger_leave", a: s.info.id });
@@ -280,9 +267,9 @@ export class Drama {
     }
     if (this.r.chance(0.5)) this.ask({ kind: "stranger_stay", subject: s.info.id, prio: 2 });
   }
-  /** may newcomers settle at all? (rule decided by the Dorfrat; for migration code) */
+  /** may newcomers settle at all? (rule decided by the village council; for migration code) */
   strangersAllowed() { return this.rules.strangers; }
-  /** [Geld] a council work that is built and not decayed */
+  /** [Money] a council work that is built and not decayed */
   private works(id: string) { return this.rules.built.includes(id) && (this.s.geld?.eff(id) ?? 1) > 0.5; }
   /** priest gone: drama sends a new priest instead of making a farmer the priest (returns true = handled) */
   priestVacancy(): boolean {
@@ -354,21 +341,21 @@ export class Drama {
       case "search_end": this.searchEnd(); break;
       case "preach": this.preach(); break;
       case "preacher_leave": this.preacherLeave(); break;
-      case "stranger_leave": if (a) this.depart(a, "weitergezogen", `${this.name(a)} darf nach dem Willen des Dorfrats nicht bleiben und zieht weiter.`, "arrival"); break;
-      case "priest_arrive": this.newPriest(t.s ?? "vakant"); break;
+      case "stranger_leave": if (a) this.depart(a, SIM.cause.movedOn, TX.strangerNotAllowed(this.name(a)), "arrival"); break;
+      case "priest_arrive": this.newPriest((t.s ?? "vakant") as PriestReason); break;
       case "traders_day2": this.tradersDay2(); break;
       case "fire_out": this.fireOut(t.s ?? ""); break;
       case "plague_over": {
         if (this.s.plagueUntil > this.T()) { this.timer({ at: this.s.plagueUntil + 600, kind: "plague_over" }); break; }
         const pr = this.priest();
         for (const a of this.s.living()) { this.emo(a, "joy", 0.6); a.needs.faith = clamp(a.needs.faith - 0.2); }
-        this.chron("festival", `Die Seuche ist überstanden! ${pr ? `Pfarrer ${this.name(pr)} hält einen Dankgottesdienst, ` : ""}das ganze Dorf atmet auf.`, pr ? [pr.info.id] : [], true);
+        this.chron("festival", TX.plagueOver(pr ? this.name(pr) : undefined), pr ? [pr.info.id] : [], true);
         break;
       }
     }
   }
 
-  // ================================================================== Schicksal (event director)
+  // ================================================================== Fate (event director)
   private schicksal(d: number) {
     const feudHeat = Object.values(this.feuds).filter((f) => f.st >= 2).length;
     this.tension = clamp(this.tension + 0.014 + 0.003 * feudHeat - (this.s.festivalUntil > this.T() ? 0.02 : 0));
@@ -397,7 +384,7 @@ export class Drama {
       if (e.ev === "harvest_fail" && this.s.food < pop * 40) return false;
       if (e.ev === "preacher" && this.preacher) return false;
       if (e.ev === "wolves" && this.wolvesUntil > this.T()) return false;
-      if (e.ev === "tax_collector" && this.s.geld?.enabled) return false; // [Geld] the liege lord demands his Zins on a fixed day (server/geld.ts)
+      if (e.ev === "tax_collector" && this.s.geld?.enabled) return false; // [Money] the liege lord demands his interest on a fixed day (server/geld.ts)
       if (e.tier === 3 && (sinceCrisis < 45 || this.tension < 0.4 || st.avgMood < -0.25)) return false;
       return true;
     });
@@ -431,7 +418,7 @@ export class Drama {
     this.count("ev:" + ev);
   }
 
-  /** run an event now (auto = chosen by Schicksal) */
+  /** run an event now (auto = chosen by Fate) */
   private fire(ev: GodEvent, auto: boolean) {
     const s = this.s;
     if (auto && ["harvest_fail", "stranger", "storm", "festival", "plague", "found_purse"].includes(ev)) {
@@ -442,7 +429,7 @@ export class Drama {
       if (ev === "harvest_fail") {
         if (this.rules.built.includes("kornspeicher")) {
           s.food += food0 * 0.3;
-          this.chron("event", "Der Kornspeicher rettet einen Teil der Vorräte – es hätte schlimmer kommen können.", [], true);
+          this.chron("event", TX.granarySaves, [], true);
         }
         this.hardship();
       }
@@ -456,7 +443,7 @@ export class Drama {
     this.god(ev, auto);
   }
 
-  /** god-mode / Schicksal entry point; returns true if handled here (otherwise sim.god continues) */
+  /** god-mode / Fate entry point; returns true if handled here (otherwise sim.god continues) */
   god(ev: GodEvent, auto = false): boolean {
     if (ev !== "council" && ev !== "theft") this.note(ev, auto || this.autoFlag);
     switch (ev) {
@@ -494,11 +481,11 @@ export class Drama {
       this.count("feud_st" + f.st);
       const [x, y] = this.r.chance(0.5) ? [a, b] : [b, a];
       if (f.st === 1) {
-        this.s.story(`kraenkung:${this.s.pair(a, b)}`, 20, "conflict", `${this.name(x)} fühlt sich von ${this.name(y)} gekränkt${why}.`, [x.info.id, y.info.id]);
-        this.s.remember(x, `${this.name(y)} hat mich gekränkt${why}.`);
+        this.s.story(`kraenkung:${this.s.pair(a, b)}`, 20, "conflict", TX.slightStory(this.name(x), this.name(y), why), [x.info.id, y.info.id]);
+        this.s.remember(x, TX.slightMem(this.name(y), why));
       } else if (f.st === 2) {
-        this.tell(`fehde:${this.s.pair(a, b)}`, 10, "conflict", f.again ? `Die Fehde zwischen ${this.name(a)} und ${this.name(b)} flammt wieder auf${why} – der Schwur vor dem Dorfgericht ist vergessen.` : `Zwischen ${this.name(a)} und ${this.name(b)} herrscht nun offene Fehde${why}. Sie gehen einander aus dem Weg.`, [a.info.id, b.info.id]);
-        for (const p of [a, b]) this.s.remember(p, `Ich liege in Fehde mit ${this.name(p === a ? b : a)}.`);
+        this.tell(`fehde:${this.s.pair(a, b)}`, 10, "conflict", TX.feudStory(this.name(a), this.name(b), why, !!f.again), [a.info.id, b.info.id]);
+        for (const p of [a, b]) this.s.remember(p, TX.feudMem(this.name(p === a ? b : a)));
         this.s.setRel(a, b, Math.min(a.rel[b.info.id] ?? 0, -0.35)); this.s.setRel(b, a, Math.min(b.rel[a.info.id] ?? 0, -0.35));
       } else if (f.st === 3) {
         if (!f.fightAt || f.fightAt < this.T()) {
@@ -522,18 +509,18 @@ export class Drama {
     const [win, lose] = strength(a) >= strength(b) ? [a, b] : [b, a];
     f.fights++;
     this.count("fights");
-    this.gather([a, b], spot, "talking", 20, "stürmt wütend los", (x) => `gerät mit ${this.first(x === a ? b : a)} aneinander`, "fight");
+    this.gather([a, b], spot, "talking", 20, TX.brawlWalk, (x) => TX.brawlDo(this.first(x === a ? b : a)), "fight");
     this.injured[lose.info.id] = this.T() + this.r.int(3, 7) * MINUTES_PER_DAY;
     lose.needs.energy = Math.min(lose.needs.energy, 0.2);
     for (const p of [a, b]) { p.mood = Math.max(-1, p.mood - 0.3); this.addRep(p, -0.08); }
     this.emo(win, "anger", 0.8); this.emo(lose, this.r.chance(0.5) ? "shame" : "anger", 0.8);
-    const hurt = this.r.pick(["ein blaues Auge", "eine Platzwunde", "eine gebrochene Nase", "eine verstauchte Hand", "Prellungen"]);
-    const told = this.tell(`handgemenge:${k}`, 5, "conflict", `Handgreiflichkeit${tavern ? " vor dem " + tavern.name : ""}: ${this.name(a)} und ${this.name(b)} prügeln sich${f.why ? " – es ging" + f.why : ""}. ${this.name(lose)} trägt ${hurt} davon.`, [a.info.id, b.info.id], false, 10);
+    const hurt = this.r.pick(TX.hurt);
+    const told = this.tell(`handgemenge:${k}`, 5, "conflict", TX.brawlStory(this.name(a), this.name(b), this.name(lose), hurt, tavern?.name, f.why), [a.info.id, b.info.id], false, 10);
     // witnesses gossip
     const e = this.s.chronicle[this.s.chronicle.length - 1]!;
     if (told) for (const w of this.r.shuffle(this.s.living().filter((x) => x !== a && x !== b && this.s.age(x) >= 10)).slice(0, 6)) { this.s.learn(w, e.id); this.emo(w, "fear", 0.3); }
-    this.s.remember(lose, `${this.name(win)} hat mich verprügelt (${hurt}).`);
-    this.s.remember(win, `Habe mich mit ${this.name(lose)} geprügelt.`);
+    this.s.remember(lose, TX.brawlMemLose(this.name(win), hurt));
+    this.s.remember(win, TX.brawlMemWin(this.name(lose)));
     this.s.setRel(a, b, Math.min(a.rel[b.info.id] ?? 0, -0.6)); this.s.setRel(b, a, Math.min(b.rel[a.info.id] ?? 0, -0.6));
     f.g = clamp(f.g + 0.1);
     this.escalate(a, b, f);
@@ -551,13 +538,13 @@ export class Drama {
         // a fresh incident keeps the feud burning
         f.g = clamp(f.g + 0.07);
         const [x, y] = this.r.chance(0.5) ? [a, b] : [b, a];
-        const what = this.r.pick([`beschimpft ${this.name(y)} auf offener Straße`, `spuckt vor ${this.name(y)} aus`, `verbreitet üble Nachrede über ${this.name(y)}`, `lässt ${this.name(y)} vor allen Leuten stehen`]);
-        this.s.story(`fehde:${k}`, 8, "conflict", `${this.name(x)} ${what}.`, [x.info.id, y.info.id]);
+        const what = this.r.pick(TX.incidents(this.name(y)));
+        this.s.story(`fehde:${k}`, 8, "conflict", TX.incidentStory(this.name(x), what), [x.info.id, y.info.id]);
         this.emo(y, "anger", 0.5);
         this.escalate(a, b, f);
         continue;
       }
-      if (f.st >= 2 && f.g < 0.12) { this.reconcile(a, b, "Die Zeit heilt alle Wunden:", undefined); continue; }
+      if (f.st >= 2 && f.g < 0.12) { this.reconcile(a, b, "time", undefined); continue; }
       if (f.st === 1 && f.g < 0.08) { f.st = 0; continue; }
       if (f.st === 0 && f.g < 0.03) { delete this.feuds[k]; continue; }
       // reconciliation attempt: priest, a common friend, or on their own
@@ -569,20 +556,20 @@ export class Drama {
         const [hard, soft] = a.info.temperament.stubbornness >= b.info.temperament.stubbornness ? [a, b] : [b, a];
         const t = hard.info.temperament;
         const ruleP = sig(2.2 * (hard.info.conscience + 0.4 * t.sociability - t.stubbornness - f.g + bonus * 0.6 + 0.1));
-        this.yesNo(hard, [soft, ...(mediator ? [mediator] : [])], `${this.name(hard)} liegt mit ${this.name(soft)} in Fehde${f.why ?? ""}.${mediator ? ` ${this.name(mediator)} will vermitteln.` : ""}`,
-          `Ist ${this.name(hard)} bereit, sich mit ${this.name(soft)} zu versöhnen?`, "reicht die Hand", "bleibt unversöhnlich", ruleP, (yes) => {
+        this.yesNo(hard, [soft, ...(mediator ? [mediator] : [])], TX.reconLage(this.name(hard), this.name(soft), f.why ?? "", mediator ? this.name(mediator) : undefined),
+          TX.reconInstr(this.name(hard), this.name(soft)), TX.reconYes, TX.reconNo, ruleP, (yes) => {
             if (!a.alive || !b.alive || !this.feuds[k]) return;
-            if (yes) this.reconcile(a, b, mediator ? (viaPriest ? `Durch Vermittlung von Pfarrer ${this.name(mediator)}` : `Auf Zureden von ${this.name(mediator)}`) : "Nach langem Groll", mediator);
+            if (yes) this.reconcile(a, b, mediator ? (viaPriest ? "priest" : "friend") : "grudge", mediator);
             else {
               this.count("reconcile_refused");
-              if (mediator) this.s.story(`unversoehnlich:${k}`, 30, "conflict", `${this.name(mediator)} versucht zwischen ${this.name(hard)} und ${this.name(soft)} zu vermitteln – vergeblich.`, [mediator.info.id, hard.info.id, soft.info.id]);
+              if (mediator) this.s.story(`unversoehnlich:${k}`, 30, "conflict", TX.mediationFailed(this.name(mediator), this.name(hard), this.name(soft)), [mediator.info.id, hard.info.id, soft.info.id]);
             }
           });
       }
     }
   }
 
-  private reconcile(a: Agent, b: Agent, how: string, mediator?: Agent) {
+  private reconcile(a: Agent, b: Agent, how: Recon, mediator?: Agent) {
     const k = this.s.pair(a, b), f = this.feuds[k];
     if (!f) return;
     const wasFeud = f.st >= 2;
@@ -592,10 +579,10 @@ export class Drama {
       this.s.setRel(x, y, Math.max(x.rel[y.info.id] ?? 0, 0) + 0.15);
       this.emo(x, "joy", 0.5);
       x.needs.faith = clamp(x.needs.faith - 0.2);
-      this.s.remember(x, `Habe mich mit ${this.name(y)} versöhnt.`);
+      this.s.remember(x, TX.reconMem(this.name(y)));
     }
     if (mediator) { this.addRep(mediator, 0.08); this.addRel(a, mediator, 0.1); this.addRel(b, mediator, 0.1); }
-    if (wasFeud) this.tell(`versoehnung:${k}`, 10, "misc", `${how.endsWith(":") ? `${how} ${this.name(a)} und ${this.name(b)} reichen sich` : `${how} reichen sich ${this.name(a)} und ${this.name(b)}`} die Hand – die Fehde ist beigelegt.`, [a.info.id, b.info.id, ...(mediator ? [mediator.info.id] : [])]);
+    if (wasFeud) this.tell(`versoehnung:${k}`, 10, "misc", TX.reconciled(this.name(a), this.name(b), how, mediator ? this.name(mediator) : undefined), [a.info.id, b.info.id, ...(mediator ? [mediator.info.id] : [])]);
   }
 
   /** shared hardship: some feuds are forgotten */
@@ -607,19 +594,19 @@ export class Drama {
       if (f.st >= 2 && f.g < 0.2) {
         const [ia, ib] = k.split("+"); const a = this.ag(ia), b = this.ag(ib);
         if (a && b) {
-          if (!told) { told = true; this.reconcile(a, b, "Das Unglück schweißt zusammen:", undefined); }
-          else this.reconcile(a, b, "Auch", undefined);
+          if (!told) { told = true; this.reconcile(a, b, "hardship", undefined); }
+          else this.reconcile(a, b, "also", undefined);
         }
       }
     }
   }
 
-  // ================================================================== theft, Dorfgericht
+  // ================================================================== theft, village court
   private dailyThieves() {
     const cands = this.s.living().filter((a) => this.s.age(a) >= 12 && a.coins < 4 && a.info.job !== "priest" && !this.injured[a.info.id] && (a.needs.hunger > 0.45 || this.s.food < this.s.living().length * 4 || this.r.chance(0.35)));
     for (const a of cands) {
       // temptation grows with poverty, envy (rich neighbours) and earlier wrongs
-      const p = 0.016 * (1 - this.watch() * 0.5) * (1 + a.numbness) * (a.needs.hunger > 0.6 ? 2 : 1) * (1.2 - a.info.conscience) * (this.s.gilden?.theftMult(a) ?? 1); // [Gilden] thieves' guild / paid night watch
+      const p = 0.016 * (1 - this.watch() * 0.5) * (1 + a.numbness) * (a.needs.hunger > 0.6 ? 2 : 1) * (1.2 - a.info.conscience) * (this.s.gilden?.theftMult(a) ?? 1); // [Guilds] thieves' guild / paid night watch
       if (this.r.chance(p)) this.timer({ at: this.atHour(this.r.range(20, 23)), kind: "theft", a: a.info.id });
     }
   }
@@ -631,17 +618,17 @@ export class Drama {
     const victim = this.r.weighted(victims, (v) => Math.sqrt(v.coins) * (1 - (a.rel[v.info.id] ?? 0)));
     const hungry = a.needs.hunger > 0.5 && this.r.chance(0.6);
     const amount = hungry ? 0 : Math.min(Math.round(victim.coins * 0.1), this.r.int(4, 15));
-    const what = hungry ? (victim.info.job === "baker" ? "Brot aus der Backstube" : "Vorräte aus der Speisekammer") : `${amount} Taler`;
+    const what = TX.theftWhat(hungry, victim.info.job === "baker", amount);
     const need = clamp(1 - a.coins / 40) * 0.8 + a.needs.hunger * 0.6;
     const x = a.info.conscience * 4 - 2 - need * 1.8 - a.numbness * 2 + a.beliefs.Teilen! * 0.3 + this.repOf(a) * 0.5 + 0.9 - (forced ? 0.8 : 0);
     const ruleP = sig(1.6 * x); // p(resist)
     this.count("temptations");
-    this.yesNo(a, [victim], `${this.name(a)} ist arm (${Math.round(a.coins)} Taler) und ${a.needs.hunger > 0.5 ? "hungrig" : "neidisch"}. Bei ${this.name(victim)} (${Math.round(victim.coins)} Taler) liegt ${what} unbewacht herum. Es ist Abend, niemand scheint hinzusehen.`,
-      `Widersteht ${this.name(a)} der Versuchung, ${this.name(victim)} zu bestehlen?`, "lässt die Finger davon", "stiehlt", ruleP, (resist) => {
+    this.yesNo(a, [victim], TX.theftLage(this.name(a), Math.round(a.coins), a.needs.hunger > 0.5, this.name(victim), Math.round(victim.coins), what),
+      TX.theftInstr(this.name(a), this.name(victim)), TX.theftResist, TX.theftSteal, ruleP, (resist) => {
         if (!a.alive || !victim.alive) return;
         if (resist) {
           a.needs.faith = clamp(a.needs.faith + 0.1 * a.info.conscience);
-          this.s.remember(a, `Hätte beinahe bei ${this.name(victim)} gestohlen – habe es gelassen.`);
+          this.s.remember(a, TX.theftResistMem(this.name(victim)));
           return;
         }
         this.count("thefts");
@@ -651,36 +638,34 @@ export class Drama {
         a.needs.faith = clamp(a.needs.faith + 0.4 * a.info.conscience * (1 - a.numbness));
         this.emo(a, a.info.conscience > 0.4 ? "shame" : "fear", 0.4 + a.info.conscience * 0.4);
         const home = s.bById.get(victim.info.homeId);
-        if (home) { const { inside } = s.taskHelpers(a); s.assign(a, inside(s.bById.get(a.info.homeId) ?? home, "idle", 30, "schleicht durch die Dunkelheit", "versteckt etwas", { kind: "hide", noTalk: true, carryWalk: hungry ? "bread" : "coins" })); }
+        if (home) { const { inside } = s.taskHelpers(a); s.assign(a, inside(s.bById.get(a.info.homeId) ?? home, "idle", 30, TX.sneakWalk, TX.sneakDo, { kind: "hide", noTalk: true, carryWalk: hungry ? "bread" : "coins" })); }
         // discovered?
         const household = this.household(victim).filter((h) => h !== victim && this.s.age(h) >= 8);
-        const pDisc = 0.25 + 0.07 * household.length + (this.repOf(a) < -0.2 ? 0.1 : 0) + this.watch() * 0.5 + (this.s.gilden?.discAdd(a) ?? 0); // Leben: Nachtwache; [Gilden] lookouts / paid watch
+        const pDisc = 0.25 + 0.07 * household.length + (this.repOf(a) < -0.2 ? 0.1 : 0) + this.watch() * 0.5 + (this.s.gilden?.discAdd(a) ?? 0); // [Life] night watch; [Guilds] lookouts / paid watch
         if (this.r.chance(Math.min(0.8, pDisc))) {
           const w = this.r.chance(0.5) && household.length ? this.r.pick(household) : victim;
           this.count("thefts_caught");
-          this.s.gilden?.onCaught(a, victim); // [Gilden] a caught guild thief may talk
+          this.s.gilden?.onCaught(a, victim); // [Guilds] a caught guild thief may talk
           if (!hungry) { a.coins -= amount; victim.coins += amount; }
           this.addRep(a, -0.3);
           this.record[a.info.id] = (this.record[a.info.id] ?? 0) + 1;
           this.emo(victim, "anger", 0.8); this.emo(a, "shame", 0.9);
-          const told = this.tell(`diebstahl:${a.info.id}`, 3, "conflict", w === victim
-            ? `Diebstahl! ${this.name(victim)} erwischt ${this.name(a)} dabei, wie ${this.er(a)} ${what} stehlen will.`
-            : `Diebstahl! ${this.name(w)} erwischt ${this.name(a)} dabei, wie ${this.er(a)} ${what} von ${this.name(victim)} stehlen will.`, [a.info.id, victim.info.id, w.info.id], false, 8);
+          const told = this.tell(`diebstahl:${a.info.id}`, 3, "conflict", TX.caughtStory(this.name(w), this.name(a), this.name(victim), what, w === victim, this.female(a)), [a.info.id, victim.info.id, w.info.id], false, 8);
           if (told) for (const h of [...this.household(victim), ...this.household(a)]) this.s.learn(h, s.chronicle[s.chronicle.length - 1]!.id);
-          this.s.remember(victim, `${this.name(a)} wollte mich bestehlen!`);
-          this.s.remember(a, `Man hat mich beim Stehlen erwischt. Die Schande!`);
-          this.onDispute(a, victim, 3, " wegen des Diebstahls");
+          this.s.remember(victim, TX.caughtMemVictim(this.name(a)));
+          this.s.remember(a, TX.caughtMemThief);
+          this.onDispute(a, victim, 3, TX.theftWhy);
           this.timer({ at: this.nextHour(10), kind: "court", a: a.info.id, b: victim.info.id, s: "theft", n: hungry ? 5 : amount });
         } else {
           this.secrets.push({ thief: a.info.id, victim: victim.info.id, amount, food: hungry, day: this.day() });
-          this.s.gilden?.onLoot(a, amount); // [Gilden] share of the loot for the thieves' guild
+          this.s.gilden?.onLoot(a, amount); // [Guilds] share of the loot for the thieves' guild
           this.emo(victim, this.r.chance(0.5) ? "anger" : "fear", 0.6);
-          this.tell(`diebstahl:${victim.info.id}`, 5, "conflict", `Bei ${this.name(victim)} ${hungry ? "fehlen Vorräte" : `sind ${amount} Taler verschwunden`}. Vom Dieb fehlt jede Spur.`, [victim.info.id], false, 0);
+          this.tell(`diebstahl:${victim.info.id}`, 5, "conflict", TX.secretStory(this.name(victim), hungry, amount), [victim.info.id], false, 0);
           // suspicion falls on someone poor – maybe the wrong one
           const poor = this.adults(12).filter((p) => p !== victim && p.coins < 10 && p.info.homeId !== victim.info.homeId);
           const suspect = this.r.chance(0.4) ? a : poor.length ? this.r.pick(poor) : a;
           this.addRel(victim, suspect, -0.15);
-          this.s.remember(victim, `Jemand hat mich bestohlen. Ich habe ${this.name(suspect)} im Verdacht.`);
+          this.s.remember(victim, TX.suspectMem(this.name(suspect)));
           if (suspect !== a) this.count("wrong_suspicion");
         }
       }, need);
@@ -700,7 +685,7 @@ export class Drama {
         this.addRel(v, a, 0.05);
         this.emo(a, "shame", 0.5);
         this.count("confessions");
-        this.tell(`gestaendnis:${a.info.id}`, 10, "misc", `${this.name(a)} gesteht${pr ? ` nach einem Gespräch mit Pfarrer ${this.name(pr)}` : ""}, ${this.name(v)} bestohlen zu haben, und bittet um Vergebung.`, [a.info.id, v.info.id]);
+        this.tell(`gestaendnis:${a.info.id}`, 10, "misc", TX.confession(this.name(a), this.name(v), pr ? this.name(pr) : undefined), [a.info.id, v.info.id]);
       }
     }
   }
@@ -714,25 +699,25 @@ export class Drama {
     if (!head) return;
     this.count("courts");
     const pf = this.byKind("church")?.door ?? s.tiles.plaza[0]!;
-    this.gather([a, ...(b ? [b] : []), ...panel], s.neighbourTiles(pf, 2).length ? s.neighbourTiles(pf, 2) : s.tiles.plaza, "talking", 45, "geht zum Dorfgericht", "steht vor dem Dorfgericht", "court");
-    const vorsitz = `Dorfgericht unter Vorsitz von ${head.info.job === "priest" ? "Pfarrer " : ""}${this.name(head)}`;
+    this.gather([a, ...(b ? [b] : []), ...panel], s.neighbourTiles(pf, 2).length ? s.neighbourTiles(pf, 2) : s.tiles.plaza, "talking", 45, TX.courtWalk, TX.courtDo, "court");
+    const chair = TX.chair(this.name(head), head.info.job === "priest");
     if (kind === "feud" && b) {
       const f = this.feuds[s.pair(a, b)];
       const fine = 5;
       for (const p of [a, b]) { const paid = Math.min(p.coins, fine); p.coins -= paid; s.treasury += paid; this.addRep(p, -0.05); this.emo(p, "shame", 0.5); }
       if (f) { f.g = 0.3; f.st = 1; f.court = false; f.fights = 0; f.again = true; }
-      this.chron("conflict", `${vorsitz}: ${this.name(a)} und ${this.name(b)} müssen je ${fine} Taler Sühne in die Gemeinschaftskasse zahlen und schwören, Frieden zu halten.`, [a.info.id, b.info.id, head.info.id], true);
+      this.chron("conflict", TX.feudVerdict(chair, this.name(a), this.name(b), fine), [a.info.id, b.info.id, head.info.id], true);
       return;
     }
     // theft
     const rec = this.record[a.info.id] ?? 0;
     if (rec >= 3 && this.s.age(a) >= 16) {
-      this.chron("conflict", `${vorsitz}: ${this.name(a)} ist nicht zum ersten Mal beim Stehlen erwischt worden. Der Dorfrat soll über eine Verbannung entscheiden.`, [a.info.id, head.info.id], true);
+      this.chron("conflict", TX.banishMotion(chair, this.name(a)), [a.info.id, head.info.id], true);
       this.ask({ kind: "banish", subject: a.info.id, prio: 5 });
       return;
     }
     const fine = Math.max(5, amount * 2);
-    const opts: Record<string, string> = { strafe: `Buße von ${fine} Talern in die Gemeinschaftskasse`, pranger: "Einen Vormittag an den Pranger auf dem Dorfplatz", dienst: `Eine Woche Arbeitsdienst bei ${b ? this.name(b) : "der Gemeinde"}` };
+    const opts = TX.courtOpts(fine, b ? this.name(b) : undefined);
     const rule = (): string => {
       const score: Record<string, number> = { strafe: 0, pranger: 0, dienst: 0 };
       for (const p of panel) {
@@ -746,28 +731,28 @@ export class Drama {
       if (!a.alive) return;
       if (rec >= 2 && choice !== "pranger") choice = "pranger"; // repeat offender: public shame
       let txt = "";
-      if (choice === "strafe") { const paid = Math.min(a.coins, fine); a.coins -= paid; s.treasury += paid; txt = `${this.name(a)} muss ${Math.round(paid)} Taler Buße in die Gemeinschaftskasse zahlen.`; this.addRep(a, -0.05); }
-      else if (choice === "pranger") { txt = `${this.name(a)} muss morgen einen Vormittag am Pranger stehen.`; this.timer({ at: this.nextHour(9) + MINUTES_PER_DAY * (this.s.hour() < 9 ? 1 : 0), kind: "pranger", a: a.info.id }); }
-      else { txt = `${this.name(a)} muss eine Woche lang ${b ? `bei ${this.name(b)}` : "für die Gemeinde"} Arbeitsdienst leisten.`; if (b) { this.addRel(b, a, 0.1); this.addRel(a, b, 0.05); } this.addRep(a, -0.03); }
+      if (choice === "strafe") { const paid = Math.min(a.coins, fine); a.coins -= paid; s.treasury += paid; txt = TX.verdictFine(this.name(a), Math.round(paid)); this.addRep(a, -0.05); }
+      else if (choice === "pranger") { txt = TX.verdictPillory(this.name(a)); this.timer({ at: this.nextHour(9) + MINUTES_PER_DAY * (this.s.hour() < 9 ? 1 : 0), kind: "pranger", a: a.info.id }); }
+      else { txt = TX.verdictService(this.name(a), b ? this.name(b) : undefined); if (b) { this.addRel(b, a, 0.1); this.addRel(a, b, 0.05); } this.addRep(a, -0.03); }
       this.count("verdict:" + choice);
       this.emo(a, "shame", 0.8);
-      this.s.remember(a, `Das Dorfgericht hat mich verurteilt: ${opts[choice]}.`);
-      this.chron("conflict", `${vorsitz}: ${txt}`, [a.info.id, head.info.id, ...(b ? [b.info.id] : [])], true);
+      this.s.remember(a, TX.verdictMem(opts[choice]!));
+      this.chron("conflict", `${chair}: ${txt}`, [a.info.id, head.info.id, ...(b ? [b.info.id] : [])], true);
     };
     if (rec >= 2) { apply("pranger"); return; }
     const ai = s.ai;
-    const pr = ai?.askChoice(persona(s, head, [a, ...(b ? [b] : [])]) + `\nLage: ${this.name(head)} leitet das Dorfgericht. ${this.name(a)} wurde beim Stehlen bei ${b ? this.name(b) : "jemandem"} erwischt (${rec >= 2 ? "wiederholtes" : "erstes"} Vergehen, besitzt ${Math.round(a.coins)} Taler).`,
-      `Welche Strafe verhängt ${this.name(head)}?`, opts);
+    const pr = ai?.askChoice(persona(s, head, [a, ...(b ? [b] : [])]) + TX.situation + TX.courtLage(this.name(head), this.name(a), b ? this.name(b) : undefined, rec >= 2, Math.round(a.coins)),
+      TX.courtInstr(this.name(head)), opts);
     if (pr) void pr.then((c) => apply(c && opts[c] ? c : rule()));
     else apply(rule());
   }
 
   private pranger(a: Agent) {
-    this.gather([a], this.s.tiles.plaza, "idle", 180, "wird zum Pranger geführt", "steht am Pranger", "pranger");
+    this.gather([a], this.s.tiles.plaza, "idle", 180, TX.pilloryWalk, TX.pilloryDo, "pranger");
     this.emo(a, "shame", 1);
     a.mood = Math.max(-1, a.mood - 0.4);
     this.addRep(a, -0.1);
-    this.s.story(`pranger:${a.info.id}`, 30, "conflict", `${this.name(a)} steht am Pranger auf dem Dorfplatz. Kinder werfen faules Obst.`, [a.info.id], 10);
+    this.s.story(`pranger:${a.info.id}`, 30, "conflict", TX.pilloryStory(this.name(a)), [a.info.id], 10);
   }
 
   // ================================================================== reputation (exposed)
@@ -778,29 +763,29 @@ export class Drama {
       const ids = k.split("+");
       if (!ids.includes(a.info.id)) continue;
       const o = this.s.agents.get(ids[0] === a.info.id ? ids[1]! : ids[0]!);
-      if (o) feuds.push({ id: o.info.id, name: o.info.name, stage: STAGE_DE[f.st]! });
+      if (o) feuds.push({ id: o.info.id, name: o.info.name, stage: TX.stages[f.st]! });
     }
     const standing: string[] = [];
-    if (this.injured[a.info.id]) standing.push("verletzt");
+    if (this.injured[a.info.id]) standing.push(TX.standInjured);
     const rec = this.record[a.info.id] ?? 0;
-    if (rec) standing.push(`${rec}× beim Stehlen erwischt`);
-    if (this.preacher?.id === a.info.id) standing.push("Wanderprediger");
+    if (rec) standing.push(TX.standCaught(rec));
+    if (this.preacher?.id === a.info.id) standing.push(TX.standPreacher);
     return { ruf: r2(this.repOf(a)), feuds, standing };
   }
   personaLine(a: Agent): string | undefined {
     const v = this.repOf(a);
     const d = this.detail(a);
     const parts: string[] = [];
-    if (Math.abs(v) > 0.15) parts.push(`Ruf im Dorf: ${v > 0.5 ? "sehr angesehen" : v > 0.15 ? "angesehen" : v < -0.5 ? "verrufen" : "zweifelhaft"} (${v.toFixed(2)})`);
+    if (Math.abs(v) > 0.15) parts.push(TX.repLine(v > 0.5 ? TX.repWord.high : v > 0.15 ? TX.repWord.good : v < -0.5 ? TX.repWord.bad : TX.repWord.doubtful, v.toFixed(2)));
     if (d.standing.length) parts.push(d.standing.join(", "));
-    if (d.feuds.length) parts.push("in Fehde mit " + d.feuds.map((f) => `${f.name} (${f.stage})`).join(", "));
+    if (d.feuds.length) parts.push(TX.feudsLine(d.feuds.map((f) => `${f.name} (${f.stage})`).join(", ")));
     return parts.length ? parts.join("; ") + "." : undefined;
   }
 
-  // ================================================================== economy: Abgabe, Armenhilfe, projects, inheritance
+  // ================================================================== economy: levy, poor relief, projects, inheritance
   private dailyEconomy(d: number) {
     const s = this.s;
-    // weekly Abgabe into the Gemeinschaftskasse (only on coins above 30)
+    // weekly levy into the village treasury (only on coins above 30)
     if (d % 7 === 0 && this.rules.tax > 0) {
       let sum = 0;
       for (const a of this.adults(16)) {
@@ -811,9 +796,9 @@ export class Drama {
       }
       s.treasury += sum;
       this.count("tax_in", sum);
-      if (sum > 0) s.story("abgabe", 28, "misc", `Die Wochenabgabe bringt ${sum} Taler in die Gemeinschaftskasse (jetzt ${Math.round(s.treasury)} Taler).`, [], 0);
+      if (sum > 0) s.story("abgabe", 28, "misc", TX.levyStory(sum, Math.round(s.treasury)), [], 0);
     }
-    // weekly Armenhilfe
+    // weekly poor relief
     if (d % 7 === 3 && this.rules.poorRelief && s.treasury > 10) {
       const poor = this.adults(14).filter((a) => a.coins < 6);
       const each = Math.min(6, Math.floor(s.treasury / Math.max(1, poor.length)));
@@ -821,25 +806,25 @@ export class Drama {
         for (const a of poor) { a.coins += each; a.needs.hunger = clamp(a.needs.hunger - 0.3); a.needs.faith = clamp(a.needs.faith - 0.05); }
         s.treasury -= each * poor.length;
         this.count("relief_out", each * poor.length);
-        s.story("armen", 21, "event", `Aus der Gemeinschaftskasse bekommen ${poor.length} Arme je ${each} Taler und Brot.`, poor.slice(0, 3).map((a) => a.info.id), 0);
+        s.story("armen", 21, "event", TX.reliefStory(poor.length, each), poor.slice(0, 3).map((a) => a.info.id), 0);
       }
     }
     // public works
     for (const p of [...this.rules.projects]) {
-      const def = PROJECTS[p.id]!;
+      const def = PROJECTS[p.id]!, txt = projectText(p.id);
       p.progress = Math.min(1, p.progress + 1 / def.days);
       if (p.progress >= 1) {
         this.rules.projects.splice(this.rules.projects.indexOf(p), 1);
         this.rules.built.push(p.id);
         for (const a of this.r.shuffle(s.living()).slice(0, 15)) this.emo(a, "joy", 0.5);
-        this.chron("festival", `Geschafft: ${def.the} ist fertig – ${def.benefit}.`, [], true);
+        this.chron("festival", TX.projectDone(txt.the, txt.benefit), [], true);
       } else if (this.r.chance(0.15)) {
         const w = this.r.shuffle(this.adults(16)).slice(0, 2);
-        if (w.length === 2) s.story("bau", 6, "misc", `${this.name(w[0]!)} und ${this.name(w[1]!)} schuften am Bau: ${def.what.replace(/^einen |^eine |^die /, "")}.`, w.map((x) => x.info.id));
+        if (w.length === 2) s.story("bau", 6, "misc", TX.projectLabour(this.name(w[0]!), this.name(w[1]!), txt.labour), w.map((x) => x.info.id));
       }
     }
     // benefits
-    if (this.rules.built.includes("kornspeicher") && !(s as unknown as { economy?: unknown }).economy) s.food += s.food * 0.0015; // [Wirtschaft] with the goods store the Speicher halves grain spoilage instead
+    if (this.rules.built.includes("kornspeicher") && !(s as unknown as { economy?: unknown }).economy) s.food += s.food * 0.0015; // [Economy] with the goods store the granary halves grain spoilage instead
     if (this.works("bruecke")) for (const m of s.living().filter((a) => a.info.job === "merchant")) m.coins += 1.5;
     if (this.works("brunnen") && s.plagueUntil > this.T()) s.plagueUntil -= MINUTES_PER_DAY * 0.4;
     if (this.millBrokenUntil > this.T()) { const m = s.living().find((a) => a.info.job === "miller"); if (m) m.coins = Math.max(0, m.coins - 1); }
@@ -857,7 +842,7 @@ export class Drama {
     let rest = coins - church;
     if (!spouse && !kids.length) {
       s.treasury += rest;
-      s.story(`erbe:${dead.info.id}`, 1, "event", `${this.name(dead)} hinterlässt keine Erben – ${coins} Taler fallen an die Gemeinschaftskasse.`, [dead.info.id], 0);
+      s.story(`erbe:${dead.info.id}`, 1, "event", TX.noHeirs(this.name(dead), coins), [dead.info.id], 0);
       return;
     }
     if (spouse) { const h = kids.length ? Math.floor(rest / 2) : rest; spouse.coins += h; rest -= h; }
@@ -867,13 +852,13 @@ export class Drama {
       const p = 0.25 + 0.35 * (x.info.temperament.stubbornness + y.info.temperament.stubbornness) / 2 - this.s.mutual(x, y) * 0.4 + (coins > 300 ? 0.15 : 0);
       if (this.r.chance(p)) { this.erbstreit(x, y, dead, coins); return; }
     }
-    if (coins >= 150) s.story(`erbe:${dead.info.id}`, 1, "misc", `Das Erbe von ${this.name(dead)} (${coins} Taler) wird unter ${[spouse, ...kids].filter(Boolean).map((x) => this.first(x!)).join(", ")} aufgeteilt.`, [dead.info.id], 0);
+    if (coins >= 150) s.story(`erbe:${dead.info.id}`, 1, "misc", TX.estateSplit(this.name(dead), coins, [spouse, ...kids].filter(Boolean).map((x) => this.first(x!))), [dead.info.id], 0);
   }
 
   private erbstreit(x: Agent, y: Agent, dead: Agent | undefined, coins: number) {
     this.count("erbstreit");
-    this.chron("conflict", `Erbstreit: ${this.name(x)} und ${this.name(y)} streiten ${dead ? `um das Erbe von ${this.name(dead)}${coins ? ` (${coins} Taler)` : ""}` : "um den Hof der Familie"}. Jeder fühlt sich übervorteilt.`, [x.info.id, y.info.id, ...(dead ? [dead.info.id] : [])], false, 4);
-    this.onDispute(x, y, 4, " um das Erbe");
+    this.chron("conflict", TX.inheritanceQuarrel(this.name(x), this.name(y), dead ? this.name(dead) : undefined, coins), [x.info.id, y.info.id, ...(dead ? [dead.info.id] : [])], false, 4);
+    this.onDispute(x, y, 4, TX.inheritanceWhy);
     this.emo(x, "anger", 0.7); this.emo(y, "anger", 0.7);
   }
 
@@ -887,24 +872,24 @@ export class Drama {
     // no siblings: two neighbours quarrel over a field boundary
     const ad = this.r.shuffle(this.adults(18));
     if (ad.length >= 2) {
-      this.tell("grenzstreit", 20, "conflict", `Grenzstreit: ${this.name(ad[0]!)} und ${this.name(ad[1]!)} streiten, wem der Acker am Bach gehört.`, [ad[0]!.info.id, ad[1]!.info.id]);
-      this.onDispute(ad[0]!, ad[1]!, 4, " um den Acker am Bach");
+      this.tell("grenzstreit", 20, "conflict", TX.boundaryStory(this.name(ad[0]!), this.name(ad[1]!)), [ad[0]!.info.id, ad[1]!.info.id]);
+      this.onDispute(ad[0]!, ad[1]!, 4, TX.boundaryWhy);
     }
   }
 
   // ================================================================== events
-  fireEvent(targetHouse?: string) { // [Wesen] public + optional target house (a curse from server/wesen.ts)
+  fireEvent(targetHouse?: string) { // [Being] public + optional target house (a curse from server/wesen.ts)
     const s = this.s;
     const houses = s.buildings.filter((b) => b.kind === "house" && !this.burned[b.id] && (b.residents ?? []).some((id) => this.ag(id)) && !(b.residents ?? []).some((id) => this.fireVictims.includes(id)));
     if (!houses.length) return;
-    const h = houses.find((b) => b.id === targetHouse) ?? this.r.pick(houses); // [Wesen]
+    const h = houses.find((b) => b.id === targetHouse) ?? this.r.pick(houses); // [Being]
     const fam = (h.residents ?? []).map((id) => this.ag(id)).filter((a): a is Agent => !!a);
-    const watch = Math.min(0.85, this.watch() + (this.s.gilden?.fireWatch() ?? 0)); // [Gilden] paid night watch
+    const watch = Math.min(0.85, this.watch() + (this.s.gilden?.fireWatch() ?? 0)); // [Guilds] paid night watch
     const night = this.s.hour() >= 20 || this.s.hour() < 6;
-    if (night && this.r.chance(watch * 0.5)) { // Leben: the night watch raises the alarm in time
+    if (night && this.r.chance(watch * 0.5)) { // [Life] the night watch raises the alarm in time
       for (const a of fam) this.emo(a, "fear", 0.6);
       this.count("fires_prevented");
-      this.tell(`brand_verhindert:${h.id}`, 30, "event", `Feuer in ${h.name}! Die Nachtwache schlägt rechtzeitig Alarm – die Flammen sind gelöscht, bevor sie das Dach erreichen.`, fam.map((a) => a.info.id), true);
+      this.tell(`brand_verhindert:${h.id}`, 30, "event", TX.firePrevented(h.name), fam.map((a) => a.info.id), true);
       return;
     }
     this.count("fires");
@@ -915,14 +900,14 @@ export class Drama {
       const l = Math.floor(a.coins * 0.3 * (1 - (night ? watch * 0.5 : 0))); a.coins -= l; lost += l;
       this.emo(a, this.r.chance(0.5) ? "fear" : "grief", 0.9); a.mood = Math.max(-1, a.mood - 0.4);
       a.needs.faith = clamp(a.needs.faith + 0.2);
-      this.s.remember(a, `Unser Haus ist abgebrannt. ${l ? `${l} Taler sind verbrannt.` : ""}`);
+      this.s.remember(a, TX.fireMem(l));
     }
     // neighbours rush to help
     const near = s.living().filter((a) => !fam.includes(a) && this.s.age(a) >= 14 && Math.hypot(a.x - h.door.x, a.y - h.door.y) < 25).slice(0, 12);
-    this.gather(near, s.neighbourTiles(h.door, 3), "working", 70, `eilt zum brennenden ${h.name}`, "schleppt Wassereimer zum Feuer", "fire");
-    this.gather(fam.filter((a) => this.s.age(a) >= 3), s.neighbourTiles(h.door, 4), "mourning", 70, "flieht aus dem Feuer", "starrt fassungslos in die Flammen", "fire");
+    this.gather(near, s.neighbourTiles(h.door, 3), "working", 70, TX.fireHelpWalk(h.name), TX.fireHelpDo, "fire");
+    this.gather(fam.filter((a) => this.s.age(a) >= 3), s.neighbourTiles(h.door, 4), "mourning", 70, TX.fireFleeWalk, TX.fireFleeDo, "fire");
     for (const a of near) { this.addRel(a, fam[0]!, 0.05); this.emo(a, "fear", 0.4); }
-    this.chron("event", `Feuer! ${h.name} steht in Flammen. ${near.length} Nachbarn bilden eine Eimerkette, doch das Haus ist nicht zu retten.`, fam.map((a) => a.info.id), true);
+    this.chron("event", TX.fireStory(h.name, near.length), fam.map((a) => a.info.id), true);
     this.timer({ at: this.T() + 120, kind: "fire_out", s: h.id });
     this.hardship();
   }
@@ -934,7 +919,7 @@ export class Drama {
     const fam = bd.family.map((id) => this.ag(id)).filter((a): a is Agent => !!a);
     if (!fam.length) return;
     const head = fam.filter((a) => this.s.age(a) >= 16).sort((a, b) => this.s.age(b) - this.s.age(a))[0] ?? fam[0]!;
-    // who takes the family in? relatives first, then friends (Jeff decides, rules fall back)
+    // who takes the family in? relatives first, then friends (the AI decides, rules fall back)
     const otherHomes = new Map<string, Agent[]>();
     for (const a of s.living()) {
       if (fam.includes(a) || this.s.age(a) < 18) continue;
@@ -951,22 +936,22 @@ export class Drama {
       if (!host) { // nobody: the tavern takes them in
         const tav = this.byKind("tavern");
         if (tav) for (const a of fam) this.moveTo(a, tav.id, h.id);
-        this.tell(`aufnahme:${h.id}`, 5, "misc", `Niemand nimmt die Familie aus dem abgebrannten ${h.name} auf. Sie kommen notdürftig im Gasthaus unter.`, fam.map((a) => a.info.id));
+        this.tell(`aufnahme:${h.id}`, 5, "misc", TX.fireNoHost(h.name), fam.map((a) => a.info.id));
         for (const a of fam) { this.emo(a, "sadness", 0.7); for (const hh of hosts) this.addRel(a, hh, -0.15); }
         return;
       }
       const crowd = this.household(host).length;
       const link = fam.reduce((m, f) => Math.max(m, (host.rel[f.info.id] ?? 0) + (this.isFamily(host, f) ? 0.6 : 0)), -1);
       const ruleP = sig(2.5 * (link + host.beliefs.Teilen! * 0.4 + host.info.conscience * 0.5 - 0.35 - crowd * 0.08));
-      this.yesNo(host, [head], `Das Haus von ${this.name(head)} ist abgebrannt. Die Familie (${fam.length} Personen) steht ohne Dach da. Im Haus von ${this.name(host)} wohnen schon ${crowd} Leute.`,
-        `Nimmt ${this.name(host)} die Familie von ${this.name(head)} bei sich auf, bis das Haus wieder steht?`, "nimmt sie auf", "lehnt ab", ruleP, (yes) => {
-          if (!yes) { for (const a of fam) this.addRel(a, host, -0.1); this.s.remember(head, `${this.name(host)} wollte uns nach dem Brand nicht aufnehmen.`); tryHost(i + 1); return; }
+      this.yesNo(host, [head], TX.fireHostLage(this.name(head), fam.length, this.name(host), crowd),
+        TX.fireHostInstr(this.name(host), this.name(head)), TX.fireHostYes, TX.fireHostNo, ruleP, (yes) => {
+          if (!yes) { for (const a of fam) this.addRel(a, host, -0.1); this.s.remember(head, TX.fireDeclinedMem(this.name(host))); tryHost(i + 1); return; }
           bd.host = host.info.id;
-          for (const a of fam) { if (!a.alive) continue; this.moveTo(a, host.info.homeId, h.id); this.addRel(a, host, 0.35); this.addRel(host, a, 0.15); this.s.remember(a, `${this.name(host)} hat uns nach dem Brand aufgenommen.`); }
+          for (const a of fam) { if (!a.alive) continue; this.moveTo(a, host.info.homeId, h.id); this.addRel(a, host, 0.35); this.addRel(host, a, 0.15); this.s.remember(a, TX.fireTakenMem(this.name(host))); }
           this.addRep(host, 0.12);
           this.emo(host, "love", 0.5);
           this.count("fire_hosted");
-          this.tell(`aufnahme:${h.id}`, 5, "misc", `${this.name(host)} nimmt die obdachlose Familie von ${this.name(head)} bei sich auf.`, [host.info.id, head.info.id]);
+          this.tell(`aufnahme:${h.id}`, 5, "misc", TX.fireHosted(this.name(host), this.name(head)), [host.info.id, head.info.id]);
         });
     };
     tryHost(0);
@@ -994,7 +979,7 @@ export class Drama {
         this.emo(a, "joy", 0.8);
       }
       h.residents = (h.residents ?? []).filter((id) => this.ag(id));
-      if (fam.length) this.tell(`wiederaufbau:${hid}`, 5, "festival", `${h.name} ist wieder aufgebaut${pay ? ` – die Gemeinschaftskasse gab ${pay} Taler dazu` : ""}. Die Familie zieht zurück in ihr Heim.`, fam.map((a) => a.info.id), true);
+      if (fam.length) this.tell(`wiederaufbau:${hid}`, 5, "festival", TX.rebuilt(h.name, pay), fam.map((a) => a.info.id), true);
     }
   }
 
@@ -1004,7 +989,7 @@ export class Drama {
     this.count("wolves");
     for (const a of s.living()) if (a.info.temperament.anxiety > 0.5 || a.info.job === "woodcutter") this.emo(a, "fear", 0.3 + a.info.temperament.anxiety * 0.4);
     const w = s.living().find((a) => a.info.job === "woodcutter");
-    this.chron("event", `Wölfe im Wald! ${w ? `${this.name(w)} hat ein Rudel am Waldrand gesehen.` : "Ein Rudel streift am Waldrand umher."} Niemand geht mehr gern allein Holz holen.`, w ? [w.info.id] : [], true);
+    this.chron("event", TX.wolvesStory(w ? this.name(w) : undefined), w ? [w.info.id] : [], true);
     this.ask({ kind: "wolf_hunt", prio: 4 });
   }
   private dailyWolves() {
@@ -1012,7 +997,7 @@ export class Drama {
     const s = this.s;
     if (this.wolvesUntil - this.T() < MINUTES_PER_DAY) {
       this.wolvesUntil = 0;
-      this.tell("woelfe_weg", 5, "event", "Die Wölfe sind weitergezogen. Im Wald ist es wieder still.", [], true);
+      this.tell("woelfe_weg", 5, "event", TX.wolvesGone, [], true);
       return;
     }
     if (!this.r.chance(0.16 * (this.rules.built.includes("palisade") ? 0.4 : 1))) return;
@@ -1021,27 +1006,27 @@ export class Drama {
       const v = this.r.pick(exposed);
       this.injured[v.info.id] = this.T() + this.r.int(4, 9) * MINUTES_PER_DAY;
       this.emo(v, "fear", 0.95); v.mood = Math.max(-1, v.mood - 0.4);
-      this.s.remember(v, "Ein Wolf hat mich im Wald angefallen.");
+      this.s.remember(v, TX.wolfAttackMem);
       this.count("wolf_attacks");
-      this.tell(`wolfsangriff:${v.info.id}`, 5, "event", `Ein Wolf hat ${this.name(v)} im Wald angefallen! ${this.er(v) === "sie" ? "Sie" : "Er"} konnte sich verletzt ins Dorf retten.`, [v.info.id], true);
+      this.tell(`wolfsangriff:${v.info.id}`, 5, "event", TX.wolfAttackStory(this.name(v), this.female(v)), [v.info.id], true);
     } else {
       const loss = Math.round(Math.min(60, s.food * 0.01));
       s.food -= loss;
-      this.tell("schafe", 6, "event", "In der Nacht haben die Wölfe Schafe gerissen.", [], false, 0);
+      this.tell("schafe", 6, "event", TX.sheep, [], false, 0);
     }
     if (!this.agenda.some((q) => q.kind === "wolf_hunt") && this.r.chance(0.3)) this.ask({ kind: "wolf_hunt", prio: 4 });
   }
   private huntStart() {
     const s = this.s;
     let pros: Agent[] = [];
-    try { pros = this.s.life?.hunters?.() ?? []; } catch { /* Leben missing */ }
+    try { pros = this.s.life?.hunters?.() ?? []; } catch { /* [Life] missing */ }
     const skill = (a: Agent) => (pros.includes(a) ? 2 : 0) + (a.info.job === "woodcutter" ? 1 : 0);
     if (this.wolvesUntil <= this.T()) return;
     const hunters = this.adults(16).filter((a) => !this.injured[a.info.id] && a.info.job !== "priest")
       .sort((a, b) => skill(b) - skill(a) || a.info.temperament.anxiety - b.info.temperament.anxiety).slice(0, this.r.int(4, 7));
     if (!hunters.length) return;
-    this.gather(hunters, s.tiles.forest, "exploring", 420, "zieht mit Spießen in den Wald", "jagt die Wölfe", "hunt");
-    this.tell("wolfsjagd", 3, "event", `Wolfsjagd: ${hunters.map((a) => this.first(a)).join(", ")} ziehen mit Spießen und Fackeln in den Wald.`, hunters.map((a) => a.info.id), true);
+    this.gather(hunters, s.tiles.forest, "exploring", 420, TX.huntWalk, TX.huntDo, "hunt");
+    this.tell("wolfsjagd", 3, "event", TX.huntStory(hunters.map((a) => this.first(a))), hunters.map((a) => a.info.id), true);
     this.timer({ at: this.T() + 480, kind: "hunt_end", s: hunters.map((a) => a.info.id).join(",") });
   }
   private huntEnd(ids: string) {
@@ -1049,20 +1034,20 @@ export class Drama {
     if (!hunters.length) return;
     this.count("hunts");
     let pros = 0;
-    try { pros = hunters.filter((h) => this.s.life?.hunters?.().includes(h)).length; } catch { /* Leben missing */ }
-    let spears = 0; try { spears = (this.s as unknown as { smithy?: { huntBonus?: (n: number) => number } }).smithy?.huntBonus?.(hunters.length) ?? 0; } catch { /* [Schmiede] missing */ }
-    if (this.r.chance(Math.min(0.95, 0.5 + 0.06 * hunters.length + 0.1 * pros + spears))) { // [Schmiede] Spieße from the village smithy
+    try { pros = hunters.filter((h) => this.s.life?.hunters?.().includes(h)).length; } catch { /* [Life] missing */ }
+    let spears = 0; try { spears = (this.s as unknown as { smithy?: { huntBonus?: (n: number) => number } }).smithy?.huntBonus?.(hunters.length) ?? 0; } catch { /* [Smithy] missing */ }
+    if (this.r.chance(Math.min(0.95, 0.5 + 0.06 * hunters.length + 0.1 * pros + spears))) { // [Smithy] spears from the village smithy
       this.wolvesUntil = 0;
       const hero = [...hunters].sort((a, b) => a.info.temperament.anxiety - b.info.temperament.anxiety)[0]!;
       this.addRep(hero, 0.2);
       for (const h of hunters) { this.emo(h, "joy", 0.8); this.addRep(h, 0.05); for (const o of hunters) if (o !== h) this.addRel(h, o, 0.1); }
-      this.chron("festival", `Die Wolfsjagd war erfolgreich! ${this.name(hero)} hat den Leitwolf erlegt. Das Dorf feiert seine Jäger.`, [hero.info.id, ...hunters.map((a) => a.info.id)], true);
+      this.chron("festival", TX.huntWon(this.name(hero)), [hero.info.id, ...hunters.map((a) => a.info.id)], true);
     } else {
       const v = this.r.pick(hunters);
       this.injured[v.info.id] = this.T() + this.r.int(5, 10) * MINUTES_PER_DAY;
       this.emo(v, "fear", 0.8);
       for (const h of hunters) this.emo(h, "sadness", 0.5);
-      this.chron("event", `Die Wolfsjagd ist gescheitert. ${this.name(v)} wurde gebissen, die Wölfe sind noch da.`, hunters.map((a) => a.info.id), true);
+      this.chron("event", TX.huntLost(this.name(v)), hunters.map((a) => a.info.id), true);
     }
   }
 
@@ -1075,14 +1060,14 @@ export class Drama {
     this.count("floods");
     for (const a of s.living()) {
       if (a.info.job === "farmer") { a.coins = Math.max(0, a.coins - Math.floor(a.coins * 0.05)); this.emo(a, "sadness", 0.7); }
-      else if (a.info.job === "miller") { this.emo(a, "grief", 0.7); this.s.remember(a, "Das Hochwasser hat das Mühlrad zerschlagen."); }
+      else if (a.info.job === "miller") { this.emo(a, "grief", 0.7); this.s.remember(a, TX.millWheelMem); }
       else this.emo(a, "fear", 0.3 + a.info.temperament.anxiety * 0.4);
     }
     const helpers = this.r.shuffle(this.adults(14)).slice(0, 14);
-    this.gather(helpers, s.tiles.river, "working", 180, "eilt zum Fluss", "schaufelt Schlamm und stapelt Sandsäcke", "flood");
+    this.gather(helpers, s.tiles.river, "working", 180, TX.floodWalk, TX.floodDo, "flood");
     let repair = "";
-    if (s.treasury >= 60) { s.treasury -= 60; this.millBrokenUntil = this.T() + 6 * MINUTES_PER_DAY; repair = " Die Gemeinschaftskasse zahlt 60 Taler für das neue Mühlrad."; }
-    this.chron("event", `Hochwasser! Der Fluss ist über die Ufer getreten, Felder sind verschlammt, das Mühlrad ist zerschlagen. ${loss} Vorräte sind verdorben.${repair}`, [], true);
+    if (s.treasury >= 60) { s.treasury -= 60; this.millBrokenUntil = this.T() + 6 * MINUTES_PER_DAY; repair = TX.floodRepair; }
+    this.chron("event", TX.floodStory(loss, repair), [], true);
     this.hardship();
   }
 
@@ -1095,15 +1080,15 @@ export class Drama {
       a.coins -= spend; total += spend;
       const g = this.r.pick(GOODS);
       this.emo(a, "joy", 0.5);
-      this.s.remember(a, `Habe beim Händlerzug ${g} gekauft (${spend} Taler).`);
+      this.s.remember(a, TX.tradersMem(g, spend));
       if (a.info.temperament.curiosity > 0.5) { a.beliefs.Neues = clamp(a.beliefs.Neues! + 0.03, -1, 1); a.beliefs.Fremde = clamp(a.beliefs.Fremde! + 0.03, -1, 1); }
     }
     for (const m of s.living().filter((a) => a.info.job === "merchant")) { m.coins += total * 0.1; this.emo(m, "joy", 0.6); }
     this.count("traders_spent", total);
     const market = this.byKind("market");
-    this.gather(buyers, market ? s.neighbourTiles(market.door, 3) : s.tiles.plaza, "trading", 90, "eilt zu den Händlern", "feilscht mit den fremden Händlern", "traders");
+    this.gather(buyers, market ? s.neighbourTiles(market.door, 3) : s.tiles.plaza, "trading", 90, TX.tradersWalk, TX.tradersDo, "traders");
     const news = this.r.pick(OUTSIDE_NEWS);
-    this.chron("arrival", `Ein Händlerzug macht auf dem Dorfplatz Halt: Tuch, Salz, Gewürze und Werkzeug. ${buyers.length} Leute kaufen für zusammen ${total} Taler ein. Die Händler erzählen, ${news}.`, buyers.slice(0, 4).map((a) => a.info.id), false, 12);
+    this.chron("arrival", TX.tradersStory(buyers.length, total, news), buyers.slice(0, 4).map((a) => a.info.id), false, 12);
     for (const a of buyers) this.s.learn(a, s.chronicle[s.chronicle.length - 1]!.id);
     this.timer({ at: this.atHour(10, 1), kind: "traders_day2" });
   }
@@ -1113,14 +1098,14 @@ export class Drama {
     if (rich && poor.length && this.r.chance(0.6)) {
       const p = this.r.pick(poor);
       this.addRel(p, rich, -0.08);
-      this.s.story(`neid:${p.info.id}`, 30, "misc", `${this.name(p)} sieht neidisch zu, wie ${this.name(rich)} den Händlern noch mehr abkauft.`, [p.info.id, rich.info.id]);
+      this.s.story(`neid:${p.info.id}`, 30, "misc", TX.tradersEnvy(this.name(p), this.name(rich)), [p.info.id, rich.info.id]);
     }
-    this.s.story("haendler", 1, "arrival", "Der Händlerzug zieht weiter. Im Gasthaus wird noch lange über die Neuigkeiten aus der Fremde geredet.", []);
+    this.s.story("haendler", 1, "arrival", TX.tradersLeave, []);
   }
 
   private taxCollector() {
     const s = this.s;
-    if (s.geld?.godTax()) return; // [Geld] the tax collector is the envoy of the liege lord now
+    if (s.geld?.godTax()) return; // [Money] the tax collector is the envoy of the liege lord now
     this.count("tax_collectors");
     const payers = this.adults(16).filter((a) => a.coins > 5);
     if (this.rules.refuseTax && !this.lordAngry) {
@@ -1129,7 +1114,7 @@ export class Drama {
         this.lordAngry = true;
         for (const a of payers) { this.emo(a, a.beliefs.Obrigkeit! < 0 ? "joy" : "fear", 0.6); a.beliefs.Obrigkeit = clamp(a.beliefs.Obrigkeit! - 0.04, -1, 1); }
         if (brave) this.addRep(brave, 0.15);
-        this.chron("event", `Der Steuereintreiber des Grundherrn kommt – doch das Dorf verweigert, wie im Rat beschlossen, die Abgabe. ${brave ? `${this.name(brave)} weist ihn vom Dorfplatz.` : ""} Er reitet mit leeren Händen und finsterer Miene davon.`, brave ? [brave.info.id] : [], true);
+        this.chron("event", TX.taxRefused(brave ? this.name(brave) : undefined), brave ? [brave.info.id] : [], true);
         return;
       }
     }
@@ -1146,7 +1131,7 @@ export class Drama {
     this.count("tax_out", total);
     const angry = payers.sort((a, b) => (a.beliefs.Obrigkeit! - a.info.temperament.stubbornness) - (b.beliefs.Obrigkeit! - b.info.temperament.stubbornness))[0];
     if (angry) this.emo(angry, "anger", 0.8);
-    this.chron("event", `${this.lordAngry ? "Der Grundherr schickt den Steuereintreiber mit bewaffneten Knechten – zur Strafe für die Verweigerung wird doppelt eingetrieben" : "Der Steuereintreiber des Grundherrn ist da"}: ${total} Taler verlassen das Dorf.${angry ? ` ${this.name(angry)} verflucht laut die Herren.` : ""}`, angry ? [angry.info.id] : [], true);
+    this.chron("event", TX.taxCollected(this.lordAngry, total, angry ? this.name(angry) : undefined), angry ? [angry.info.id] : [], true);
     this.lordAngry = false;
     if (this.r.chance(0.5)) this.ask({ kind: "refuse_tax", prio: 1 });
   }
@@ -1163,11 +1148,11 @@ export class Drama {
     this.uniqueName(p);
     // doctrine: against the priest on two points
     const opts: [Belief, number, string][] = [
-      ["Glaube", pr && pr.beliefs.Glaube! > 0.6 ? -0.2 : 0.9, pr && pr.beliefs.Glaube! > 0.6 ? "Gott wohne nicht in Kirchen aus Stein, sondern im Herzen jedes Einzelnen" : "das Ende der Zeiten sei nah und nur strenger Glaube rette"],
-      ["Teilen", 0.95, "Reichtum sei Sünde und alles Gut gehöre allen"],
-      ["Obrigkeit", -0.85, "kein Herr und kein Pfarrer stehe zwischen Gott und den Menschen"],
-      ["Neues", pr && pr.beliefs.Neues! > 0.2 ? -0.8 : 0.8, pr && pr.beliefs.Neues! > 0.2 ? "alles Neue sei Teufelswerk" : "die Welt sei voller Wunder, die man erforschen dürfe"],
-      ["Fremde", 0.85, "alle Menschen seien Brüder und Schwestern"],
+      ["Glaube", pr && pr.beliefs.Glaube! > 0.6 ? -0.2 : 0.9, pr && pr.beliefs.Glaube! > 0.6 ? TX.claims.faithLow : TX.claims.faithHigh],
+      ["Teilen", 0.95, TX.claims.sharing],
+      ["Obrigkeit", -0.85, TX.claims.authority],
+      ["Neues", pr && pr.beliefs.Neues! > 0.2 ? -0.8 : 0.8, pr && pr.beliefs.Neues! > 0.2 ? TX.claims.newBad : TX.claims.newGood],
+      ["Fremde", 0.85, TX.claims.strangers],
     ];
     const doct = this.r.shuffle(opts).slice(0, 2);
     for (const [b, v] of doct) p.beliefs[b] = v;
@@ -1177,10 +1162,10 @@ export class Drama {
     p.x = edge.x + 0.5; p.y = edge.y + 0.5;
     s.outbox.push({ type: "agentAdded", agent: p.info });
     this.preacher = { id: p.info.id, until: this.T() + this.r.int(3, 5) * MINUTES_PER_DAY };
-    this.gather([p], s.tiles.plaza, "talking", 240, "kommt als Wanderprediger die Straße herauf", "predigt auf dem Dorfplatz", "preach");
+    this.gather([p], s.tiles.plaza, "talking", 240, TX.preacherWalk, TX.preacherDo, "preach");
     this.count("preachers");
-    this.chron("arrival", `Ein Wanderprediger ist gekommen: ${this.name(p)}. Auf dem Dorfplatz verkündet er, ${doct.map((d) => d[2]).join(", und ")}.${pr ? ` Pfarrer ${this.name(pr)} ist empört.` : ""}`, [p.info.id, ...(pr ? [pr.info.id] : [])], true);
-    if (pr) { this.emo(pr, "anger", 0.7); this.onDispute(pr, p, 1.5, " über die rechte Lehre"); }
+    this.chron("arrival", TX.preacherArrives(this.name(p), doct.map((d) => d[2]), pr ? this.name(pr) : undefined), [p.info.id, ...(pr ? [pr.info.id] : [])], true);
+    if (pr) { this.emo(pr, "anger", 0.7); this.onDispute(pr, p, 1.5, TX.preacherWhy); }
     this.timer({ at: this.atHour(11, 1), kind: "preach" });
     this.timer({ at: this.preacher.until, kind: "preacher_leave" });
   }
@@ -1190,8 +1175,8 @@ export class Drama {
     if (!p || !this.preacher) return;
     const listeners = this.r.shuffle(this.adults(14).filter((a) => a !== p && a.info.job !== "priest"))
       .sort((a, b) => (b.info.temperament.curiosity - b.beliefs.Glaube! * 0.3 - b.mood * 0.3) - (a.info.temperament.curiosity - a.beliefs.Glaube! * 0.3 - a.mood * 0.3)).slice(0, this.r.int(4, 8));
-    this.gather([p], s.tiles.plaza, "talking", 240, "geht predigen", "predigt auf dem Dorfplatz", "preach");
-    this.gather(listeners, s.tiles.plaza, "idle", 90, "will den Wanderprediger hören", "lauscht dem Wanderprediger", "preach");
+    this.gather([p], s.tiles.plaza, "talking", 240, TX.preachWalk, TX.preacherDo, "preach");
+    this.gather(listeners, s.tiles.plaza, "idle", 90, TX.listenWalk, TX.listenDo, "preach");
     let moved: Agent | undefined, best = 0;
     for (const a of listeners) {
       const k = 0.08 * (1 - a.info.temperament.stubbornness * 0.7) * (a.beliefs.Glaube! > 0.6 ? 0.5 : 1);
@@ -1205,15 +1190,15 @@ export class Drama {
       }
       if (sum > best) { best = sum; moved = a; }
     }
-    if (moved && best > 0.05) s.story(`prediger:${moved.info.id}`, 30, "misc", `${this.name(moved)} ist von den Reden des Wanderpredigers ${this.name(p)} tief ergriffen.`, [moved.info.id, p.info.id]);
+    if (moved && best > 0.05) s.story(`prediger:${moved.info.id}`, 30, "misc", TX.preacherMoved(this.name(moved), this.name(p)), [moved.info.id, p.info.id]);
     const faithful = listeners.filter((a) => a.beliefs.Glaube! > 0.5 && a.info.temperament.stubbornness > 0.5);
-    if (faithful.length) { const f = this.r.pick(faithful); this.onDispute(f, p, 1, " über die Predigten"); s.story(`predigtstreit:${f.info.id}`, 20, "conflict", `${this.name(f)} widerspricht dem Wanderprediger lautstark.`, [f.info.id, p.info.id]); }
+    if (faithful.length) { const f = this.r.pick(faithful); this.onDispute(f, p, 1, TX.sermonWhy); s.story(`predigtstreit:${f.info.id}`, 20, "conflict", TX.preacherContradicted(this.name(f)), [f.info.id, p.info.id]); }
     if (this.preacher.until - this.T() > MINUTES_PER_DAY) this.timer({ at: this.atHour(11, 1), kind: "preach" });
   }
   private preacherLeave() {
     const p = this.ag(this.preacher?.id);
     this.preacher = undefined;
-    if (p) this.depart(p, "weitergezogen", `Der Wanderprediger ${this.name(p)} zieht weiter. Seine Worte bleiben im Dorf zurück.`, "misc");
+    if (p) this.depart(p, SIM.cause.movedOn, TX.preacherLeaves(this.name(p)), "misc");
   }
 
   /** avoid two living people with the same full name (newcomers draw from a small surname list) */
@@ -1233,7 +1218,7 @@ export class Drama {
     const home = s.bById.get(a.info.homeId);
     if (home) home.residents = (home.residents ?? []).filter((id) => id !== a.info.id);
     for (const k of Object.keys(this.feuds)) if (k.split("+").includes(a.info.id)) delete this.feuds[k];
-    if (a.spouse) { const sp = s.agents.get(a.spouse); if (sp?.alive) { this.emo(sp, "grief", 0.8); s.remember(sp, `${this.name(a)} musste das Dorf verlassen.`); } }
+    if (a.spouse) { const sp = s.agents.get(a.spouse); if (sp?.alive) { this.emo(sp, "grief", 0.8); s.remember(sp, TX.departedMem(this.name(a))); } }
     s.outbox.push({ type: "agentDied", id: a.info.id, cause });
     this.count("departs");
   }
@@ -1247,14 +1232,14 @@ export class Drama {
     this.missing = { child: c.info.id, since: this.T(), nights: 0 };
     this.count("missing");
     const far = s.tiles.forest.length ? s.tiles.forest : s.tiles.river;
-    this.gather([c], far, "idle", 1200, "läuft einem Schmetterling hinterher", "hat sich im Wald verirrt und weint", "lost");
+    this.gather([c], far, "idle", 1200, TX.lostWalk, TX.lostDo, "lost");
     for (const p of parents) { this.emo(p, "fear", 1); p.needs.faith = clamp(p.needs.faith + 0.2); }
     const volunteers = this.adults(15).filter((a) => !parents.includes(a) && !this.injured[a.info.id])
       .map((a) => ({ a, w: a.info.temperament.sociability + a.info.conscience + parents.reduce((m, p) => Math.max(m, a.rel[p.info.id] ?? 0), 0) + this.r.range(-0.3, 0.3) }))
       .sort((x, y) => y.w - x.w).slice(0, this.r.int(4, 8)).map((x) => x.a);
     const searchers = [...parents.filter((p) => this.s.age(p) >= 15), ...volunteers];
-    this.gather(searchers, [...s.tiles.forest, ...s.tiles.river], "exploring", 200, `sucht nach ${this.first(c)}`, `ruft im Wald nach ${this.first(c)}`, "search");
-    this.chron("event", `Aufregung im Dorf: ${this.name(c)} ist vom Spielen nicht heimgekehrt! ${searchers.length} Leute suchen Wald und Flussufer ab.`, [c.info.id, ...parents.map((p) => p.info.id)], true);
+    this.gather(searchers, [...s.tiles.forest, ...s.tiles.river], "exploring", 200, TX.searchWalk(this.first(c)), TX.searchDo(this.first(c)), "search");
+    this.chron("event", TX.missingStory(this.name(c), searchers.length), [c.info.id, ...parents.map((p) => p.info.id)], true);
     this.timer({ at: this.T() + 220, kind: "search_end", s: searchers.map((a) => a.info.id).join(",") });
   }
   private searchEnd() {
@@ -1270,17 +1255,17 @@ export class Drama {
       this.missing = undefined;
       const finder = this.r.chance(0.6) && searchers.length ? this.r.pick(searchers.slice(0, 6)) : parents[0] ?? searchers[0];
       const home = s.bById.get(c.info.homeId);
-      if (home) { const { inside } = s.taskHelpers(c); s.assign(c, inside(home, "idle", 120, "wird nach Hause gebracht", "wird von der Familie umarmt", { kind: "home" })); }
+      if (home) { const { inside } = s.taskHelpers(c); s.assign(c, inside(home, "idle", 120, TX.homeWalk, TX.homeDo, { kind: "home" })); }
       this.emo(c, "joy", 0.7);
       for (const p of parents) { this.emo(p, "joy", 1); p.needs.faith = clamp(p.needs.faith - 0.2); if (finder && finder !== p) { this.addRel(p, finder, 0.35); this.addRel(finder, p, 0.1); } }
-      if (finder) { this.addRep(finder, 0.15); this.s.remember(finder, `Habe ${this.name(c)} im Wald gefunden.`); }
+      if (finder) { this.addRep(finder, 0.15); this.s.remember(finder, TX.foundMem(this.name(c))); }
       this.count("found");
-      this.chron("festival", `Erleichterung: ${finder ? `${this.name(finder)} hat` : "Man hat"} ${this.name(c)} ${m.nights ? "nach einer bangen Nacht " : ""}${this.r.pick(["frierend am Bach", "schlafend unter einer Tanne", "verängstigt in einer Erdhöhle", "zerkratzt im Brombeergestrüpp"])} gefunden. Das Kind ist wohlauf.`, [c.info.id, ...(finder ? [finder.info.id] : []), ...parents.map((p) => p.info.id)], true);
+      this.chron("festival", TX.foundStory(finder ? this.name(finder) : undefined, this.name(c), !!m.nights, this.r.pick(TX.foundWhere)), [c.info.id, ...(finder ? [finder.info.id] : []), ...parents.map((p) => p.info.id)], true);
       return;
     }
     if (m.nights === 0 && (!wolves || this.r.chance(0.6))) {
       m.nights = 1;
-      this.tell(`suchnacht:${c.info.id}`, 5, "event", `Die Nacht bricht herein, und ${this.name(c)} ist noch immer nicht gefunden. Im Dorf brennen die Fackeln, ${parents.length ? `${parents.map((p) => this.first(p)).join(" und ")} finden keinen Schlaf` : "niemand findet Schlaf"}.`, [c.info.id], true);
+      this.tell(`suchnacht:${c.info.id}`, 5, "event", TX.searchNight(this.name(c), parents.map((p) => this.first(p))), [c.info.id], true);
       this.timer({ at: this.atHour(10, 1), kind: "search_end" });
       for (const p of parents) this.emo(p, "fear", 1);
       return;
@@ -1288,7 +1273,7 @@ export class Drama {
     // the worst outcome (rare)
     this.missing = undefined;
     this.count("child_lost");
-    s.die(c, wolves ? "von Wölfen gerissen" : "im Fluss ertrunken");
+    s.die(c, wolves ? TX.causeWolves : TX.causeDrowned);
     this.hardship();
   }
 
@@ -1304,10 +1289,10 @@ export class Drama {
       // the old priest retires (before the general retirement at 66)
       if (s.age(pr) > 62 && !this.priestComing && this.r.chance(1 / 45)) {
         this.priestComing = true;
-        this.chron("event", `Pfarrer ${this.name(pr)} ist alt geworden und bittet den Bischof um einen Nachfolger.`, [pr.info.id]);
+        this.chron("event", TX.priestRetires(this.name(pr)), [pr.info.id]);
         this.timer({ at: this.T() + this.r.range(4, 10) * MINUTES_PER_DAY, kind: "priest_arrive", s: "alter" });
       }
-      // scandal → the Dorfrat may want him gone
+      // scandal → the village council may want him gone
       if (this.repOf(pr) < -0.35 && !this.agenda.some((q) => q.kind === "depose_priest") && this.r.chance(0.1)) this.ask({ kind: "depose_priest", subject: pr.info.id, prio: 4 });
     }
     // Sunday sermons (evaluated Monday night): churchgoers drift towards the priest's doctrine, old faithful resist
@@ -1334,11 +1319,11 @@ export class Drama {
     }
     if (grumbler && gMax > 2 && this.r.chance(0.5)) {
       this.emo(grumbler, "anger", 0.4);
-      s.story(`murren:${grumbler.info.id}`, 30, "conflict", `${this.name(grumbler)} murrt nach der Predigt: Unter dem alten Pfarrer habe man so etwas nicht gehört.`, [grumbler.info.id, pr.info.id]);
+      s.story(`murren:${grumbler.info.id}`, 30, "conflict", TX.priestGrumble(this.name(grumbler)), [grumbler.info.id, pr.info.id]);
     }
   }
 
-  newPriest(reason: string) {
+  newPriest(reason: PriestReason) {
     const s = this.s;
     this.priestComing = false;
     const church = this.byKind("church");
@@ -1346,7 +1331,7 @@ export class Drama {
     const old = s.living().filter((a) => a.info.job === "priest");
     for (const o of old) {
       if (s.age(o) >= 55) s.setJob(o, "elder"); else s.setJob(o, "farmer");
-      s.remember(o, "Ein neuer Pfarrer hat meine Gemeinde übernommen.");
+      s.remember(o, TX.oldPriestMem);
       this.emo(o, "sadness", 0.6);
     }
     const t = s.randTemperament();
@@ -1362,15 +1347,15 @@ export class Drama {
     p.inside = undefined;
     p.x = s.tiles.westEdge.x + 0.5; p.y = s.tiles.westEdge.y + 0.5;
     s.outbox.push({ type: "agentAdded", agent: p.info });
-    s.assign(p, { kind: "arrive", activity: "praying", duration: 120, intentWalk: "kommt als neuer Pfarrer ins Dorf", intentDo: "nimmt die Kirche in Besitz", dest: church.door, enter: church.id });
+    s.assign(p, { kind: "arrive", activity: "praying", duration: 120, intentWalk: TX.newPriestWalk, intentDo: TX.newPriestDo, dest: church.door, enter: church.id });
     this.priestSince = this.day();
     this.rep[p.info.id] = 0.2;
-    const why = reason === "alter" && old[0] ? ` ${this.name(old[0])} geht in den Ruhestand.` : reason === "abgesetzt" && old[0] ? ` ${this.name(old[0])} wurde vom Dorfrat abgesetzt.` : reason === "vakant" ? " Die Gemeinde war ohne Hirten." : old[0] ? ` ${this.name(old[0])} tritt ab.` : "";
+    const why = TX.newPriestWhy(reason, old[0] ? this.name(old[0]) : undefined);
     this.count("new_priests");
-    this.chron("arrival", `Ein neuer Pfarrer ist da: ${this.name(p)}. Er ${doct.label}.${why}`, [p.info.id, ...old.map((o) => o.info.id)], true);
+    this.chron("arrival", TX.newPriest(this.name(p), TX.doctrine[doct.id]!, why), [p.info.id, ...old.map((o) => o.info.id)], true);
   }
 
-  // ================================================================== Dorfrat
+  // ================================================================== village council
   private ask(q: Question) {
     if (this.agenda.some((x) => x.kind === q.kind && x.subject === q.subject && x.ext === q.ext)) return;
     this.agenda.push(q);
@@ -1416,30 +1401,20 @@ export class Drama {
   private qText(q: Question): { title: string; yes: string; no: string; lage: string } {
     const s = this.s;
     const sub = this.ag(q.subject);
-    const pct = (v: number) => `${(v * 100).toLocaleString("de-DE")} %`;
     switch (q.kind) {
       case "tax": {
         const ti = TAX_STEPS.indexOf(this.rules.tax), nv = TAX_STEPS[Math.max(0, Math.min(TAX_STEPS.length - 1, ti + (q.dir ?? 1)))]!;
-        return { title: `Soll die Wochenabgabe an die Gemeinschaftskasse von ${pct(this.rules.tax)} auf ${pct(nv)} ${(q.dir ?? 1) > 0 ? "steigen" : "sinken"}?`, yes: `Die Abgabe ${(q.dir ?? 1) > 0 ? "steigt" : "sinkt"} auf ${pct(nv)} pro Woche`, no: `Die Abgabe bleibt bei ${pct(this.rules.tax)}`, lage: `In der Gemeinschaftskasse liegen ${Math.round(s.treasury)} Taler.` };
+        return TX.qTax(TX.pct(this.rules.tax), TX.pct(nv), (q.dir ?? 1) > 0, Math.round(s.treasury));
       }
-      case "poor_relief": return this.rules.poorRelief
-        ? { title: "Soll die wöchentliche Armenhilfe eingestellt werden?", yes: "Die Armenhilfe wird eingestellt", no: "Die Armenhilfe bleibt", lage: `Die Kasse ist fast leer (${Math.round(s.treasury)} Taler).` }
-        : { title: "Soll die Gemeinschaftskasse jede Woche den Ärmsten Brot und ein paar Taler geben?", yes: "Ab jetzt gibt es Armenhilfe aus der Kasse", no: "Keine Armenhilfe – jeder sorgt für sich", lage: `Einige im Dorf haben kaum einen Taler. In der Kasse liegen ${Math.round(s.treasury)} Taler.` };
-      case "strangers": return this.rules.strangers
-        ? { title: "Sollen Fremde sich künftig nicht mehr im Dorf niederlassen dürfen?", yes: "Fremde werden künftig abgewiesen", no: "Fremde dürfen weiterhin bleiben", lage: "Manche fürchten die Fremden, andere brauchen Hände für die Arbeit." }
-        : { title: "Sollen Fremde sich wieder im Dorf niederlassen dürfen?", yes: "Fremde dürfen wieder bleiben", no: "Fremde bleiben ausgesperrt", lage: "Das Dorf ist klein, es fehlen Hände – doch Fremde bringen fremde Sitten." };
-      case "stranger_stay": return { title: `Darf ${sub ? this.name(sub) : "der Fremde"} im Dorf bleiben?`, yes: `${sub ? this.name(sub) : "Der Fremde"} darf bleiben`, no: `${sub ? this.name(sub) : "Der Fremde"} muss weiterziehen`, lage: sub ? `${this.name(sub)} (${JOB_DE[sub.info.job]}) ist neu angekommen und möchte sich niederlassen.` : "" };
-      case "banish": return { title: `Soll ${sub ? this.name(sub) : "der Dieb"} wegen wiederholten Diebstahls verbannt werden?`, yes: `${sub ? this.name(sub) : "Der Dieb"} wird verbannt`, no: `${sub ? this.name(sub) : "Der Dieb"} bekommt noch eine Chance`, lage: sub ? `${this.name(sub)} wurde schon ${this.record[sub.info.id] ?? 2}-mal beim Stehlen erwischt.` : "" };
-      case "wolf_hunt": return { title: "Sollen die Männer und Frauen des Dorfes eine Wolfsjagd wagen?", yes: "Morgen früh wird gejagt", no: "Man wartet, bis die Wölfe weiterziehen", lage: "Wölfe streifen am Waldrand umher; eine Jagd ist gefährlich." };
-      case "project": {
-        const p = PROJECTS[q.project ?? "brunnen"]!;
-        return { title: `Soll das Dorf aus der Gemeinschaftskasse ${p.what} (${p.cost} Taler)?`, yes: `Es wird gebaut: ${p.name}`, no: `Kein Geld für ${p.name}`, lage: `In der Gemeinschaftskasse liegen ${Math.round(s.treasury)} Taler. Nutzen: ${p.benefit}.` };
-      }
-      case "refuse_tax": return this.rules.refuseTax
-        ? { title: "Soll das Dorf dem Grundherrn wieder brav seine Abgabe zahlen?", yes: "Man zahlt wieder", no: "Man bleibt bei der Verweigerung", lage: "Der Grundherr könnte sich rächen." }
-        : { title: "Soll das Dorf dem Steuereintreiber beim nächsten Mal die Abgabe verweigern?", yes: "Beim nächsten Mal wird verweigert", no: "Man zahlt, was der Herr verlangt", lage: "Der Grundherr könnte sich mit Gewalt holen, was ihm zusteht." };
-      case "ext": return this.extMotions[q.ext ?? ""]?.text(q) ?? { title: "Eine Eingabe an den Dorfrat", yes: "angenommen", no: "abgelehnt", lage: "" }; // [Figuren]
-      case "depose_priest": return { title: `Soll der Bischof gebeten werden, Pfarrer ${sub ? this.name(sub) : ""} abzuberufen?`, yes: "Man bittet um einen neuen Pfarrer", no: "Der Pfarrer bleibt", lage: sub ? `Pfarrer ${this.name(sub)} ist ins Gerede gekommen.` : "" };
+      case "poor_relief": return this.rules.poorRelief ? TX.qReliefEnd(Math.round(s.treasury)) : TX.qReliefStart(Math.round(s.treasury));
+      case "strangers": return this.rules.strangers ? TX.qStrangersBan : TX.qStrangersAllow;
+      case "stranger_stay": return TX.qStay(sub ? this.name(sub) : undefined, sub ? JOB_LABEL[sub.info.job] : undefined);
+      case "banish": return TX.qBanish(sub ? this.name(sub) : undefined, sub ? this.record[sub.info.id] ?? 2 : 0);
+      case "wolf_hunt": return TX.qWolfHunt;
+      case "project": return TX.qProject(projectText(q.project ?? "brunnen"), PROJECTS[q.project ?? "brunnen"]!.cost, Math.round(s.treasury));
+      case "refuse_tax": return this.rules.refuseTax ? TX.qRefuseEnd : TX.qRefuseStart;
+      case "ext": return this.extMotions[q.ext ?? ""]?.text(q) ?? TX.qExt; // [Figures]
+      case "depose_priest": return TX.qDepose(sub ? this.name(sub) : undefined);
     }
   }
 
@@ -1457,7 +1432,7 @@ export class Drama {
       case "wolf_hunt": return 0.35 - t.anxiety * 0.7 + (a.info.job === "woodcutter" ? 0.5 : 0) + (this.s.living().some((k) => k.info.parents.includes(a.info.id) && this.s.age(k) < 12) ? 0.2 : 0);
       case "project": return b.Neues! * 0.4 + b.Teilen! * 0.3 + 0.15 - rich * 0.1 + (q.project === "palisade" ? t.anxiety * 0.3 : 0);
       case "refuse_tax": return (this.rules.refuseTax ? 1 : -1) * (b.Obrigkeit! * 0.8 + t.anxiety * 0.4 - 0.2);
-      case "ext": return this.extMotions[q.ext ?? ""]?.lean(a, q) ?? -0.3; // [Figuren]
+      case "ext": return this.extMotions[q.ext ?? ""]?.lean(a, q) ?? -0.3; // [Figures]
       case "depose_priest": return (sub ? -(a.rel[sub.info.id] ?? 0) * 0.7 : 0) + (b.Glaube! > 0.3 ? 0.1 : 0.25) - (sub ? this.repOf(sub) : 0);
     }
   }
@@ -1468,11 +1443,11 @@ export class Drama {
     const q = this.agenda.shift();
     if (!q) return;
     if (q.subject && !this.ag(q.subject)) return;
-    if (q.kind === "ext" && !this.extMotions[q.ext ?? ""]) return; // [Figuren] handler missing
-    if (q.kind === "tax" && TAX_STEPS[Math.max(0, Math.min(TAX_STEPS.length - 1, TAX_STEPS.indexOf(this.rules.tax) + (q.dir ?? 1)))] === this.rules.tax) return; // [Figuren] rate already changed by a motion: nothing to vote on
+    if (q.kind === "ext" && !this.extMotions[q.ext ?? ""]) return; // [Figures] handler missing
+    if (q.kind === "tax" && TAX_STEPS[Math.max(0, Math.min(TAX_STEPS.length - 1, TAX_STEPS.indexOf(this.rules.tax) + (q.dir ?? 1)))] === this.rules.tax) return; // [Figures] rate already changed by a motion: nothing to vote on
     this.councilBusy = true;
     const attendees = this.adults(16).filter((a) => this.awake(a) && a.info.id !== q.subject);
-    this.gather(attendees, s.tiles.plaza, "talking", 70, "geht zur Ratsversammlung", "debattiert im Dorfrat", "council");
+    this.gather(attendees, s.tiles.plaza, "talking", 70, TX.councilWalk, TX.councilDo, "council");
     this.pending = q;
     this.timer({ at: this.T() + (now ? 30 : 60), kind: "council_tally" });
   }
@@ -1488,7 +1463,7 @@ export class Drama {
     const votes = new Map<Agent, boolean>();
     const leans = new Map<Agent, number>();
     for (const v of voters) leans.set(v, clamp(this.lean(v, q), -1.5, 1.5));
-    try { s.figures?.councilSpeech(q, txt.title, leans); } catch (e) { console.error("[drama] figures speech", e); } // [Figuren] special figures speak in the council
+    try { s.figures?.councilSpeech(q, txt.title, leans); } catch (e) { console.error("[drama] figures speech", e); } // [Figures] special figures speak in the council
     const finalize = () => {
       this.councilBusy = false;
       const yes = [...votes.values()].filter(Boolean).length, no = votes.size - yes;
@@ -1500,22 +1475,22 @@ export class Drama {
       this.councils.push({ day: this.day(), kind: q.kind });
       if (this.councils.length > 30) this.councils.shift();
       this.count("councils");
-      const camps = ly && ln ? ` Dafür warb vor allem ${this.name(ly)}, dagegen ${this.name(ln)}.` : ly ? ` Angeführt von ${this.name(ly)}.` : ln ? ` Angeführt von ${this.name(ln)}.` : "";
-      this.chron("event", `Dorfrat: „${txt.title}“ – ${pass ? "angenommen" : "abgelehnt"} mit ${yes}:${no}.${camps} ${pass ? txt.yes : txt.no}.${result ? " " + result : ""}`, [ly, ln].filter((x): x is Agent => !!x).map((a) => a.info.id), true);
+      const camps = TX.councilCamps(ly ? this.name(ly) : undefined, ln ? this.name(ln) : undefined);
+      this.chron("event", TX.councilResult(txt.title, pass, yes, no, camps, pass ? txt.yes : txt.no, result), [ly, ln].filter((x): x is Agent => !!x).map((a) => a.info.id), true);
       for (const [a, v] of votes) {
-        s.remember(a, `Im Dorfrat ${v ? "dafür" : "dagegen"} gestimmt: ${txt.title}`);
+        s.remember(a, TX.councilVoteMem(v, txt.title));
         const l = leans.get(a)!;
-        if (v !== pass && Math.abs(l) > 0.6) { this.emo(a, "anger", 0.35); const other = v ? ln : ly; if (other && other !== a && this.r.chance(0.3)) this.onDispute(a, other, 0.6, " wegen des Ratsbeschlusses"); }
+        if (v !== pass && Math.abs(l) > 0.6) { this.emo(a, "anger", 0.35); const other = v ? ln : ly; if (other && other !== a && this.r.chance(0.3)) this.onDispute(a, other, 0.6, TX.councilWhy); }
         else if (v === pass && Math.abs(l) > 0.6) this.emo(a, "joy", 0.35);
       }
     };
-    // Jeff decides for a sample of voters (persona + question), the rest by their beliefs
+    // the AI decides for a sample of voters (persona + question), the rest by their beliefs
     const ai = s.ai;
     const asks: Promise<void>[] = [];
     const sample = new Set(this.r.shuffle([...voters]).slice(0, 8));
     for (const v of voters) {
       const ruleP = sig(2.8 * leans.get(v)!);
-      const pr = ai && sample.has(v) ? ai.askNoul(persona(s, v, q.subject && this.ag(q.subject) ? [this.ag(q.subject)!] : [], true) + `\nLage: Versammlung des Dorfrats. ${txt.lage}`, `Frage an den Dorfrat: ${txt.title} Stimmt ${this.name(v)} dafür?`, `dafür: ${txt.yes}`, `dagegen: ${txt.no}`) : null;
+      const pr = ai && sample.has(v) ? ai.askNoul(persona(s, v, q.subject && this.ag(q.subject) ? [this.ag(q.subject)!] : [], true) + TX.situation + TX.councilVoteLage(txt.lage), TX.councilVoteInstr(txt.title, this.name(v)), TX.councilVoteYes(txt.yes), TX.councilVoteNo(txt.no)) : null;
       if (pr) asks.push(pr.then((p) => { votes.set(v, this.r.chance(p === null ? ruleP : 0.7 * p + 0.3 * ruleP)); if (p !== null) this.count("jeff_votes"); }));
       else votes.set(v, this.r.chance(ruleP));
     }
@@ -1535,17 +1510,17 @@ export class Drama {
         if (pass && sub) { this.emo(sub, "joy", 0.8); this.addRep(sub, 0.1); }
         return "";
       case "banish":
-        if (pass && sub) { this.count("banished"); this.depart(sub, "verbannt", `${this.name(sub)} wird aus dem Dorf verbannt und zieht mit einem Bündel auf dem Rücken davon.`, "conflict"); }
+        if (pass && sub) { this.count("banished"); this.depart(sub, SIM.cause.banished, TX.banished(this.name(sub)), "conflict"); }
         else if (sub) { this.record[sub.info.id] = 1; this.emo(sub, "joy", 0.5); }
         return "";
       case "wolf_hunt": if (pass && this.wolvesUntil > this.T()) this.timer({ at: this.atHour(7, 1), kind: "hunt" }); return "";
       case "project": {
         const p = PROJECTS[q.project ?? ""];
-        if (pass && p && s.treasury >= p.cost) { s.treasury -= p.cost; this.rules.projects.push({ id: q.project!, progress: 0 }); this.count("projects"); return `Die Arbeit beginnt; in etwa ${p.days} Tagen soll es fertig sein.`; }
+        if (pass && p && s.treasury >= p.cost) { s.treasury -= p.cost; this.rules.projects.push({ id: q.project!, progress: 0 }); this.count("projects"); return TX.projectStarts(p.days); }
         return "";
       }
       case "refuse_tax": if (pass) this.rules.refuseTax = !this.rules.refuseTax; return "";
-      case "ext": { const h = this.extMotions[q.ext ?? ""]; return h ? h.apply(q, pass) : ""; } // [Figuren]
+      case "ext": { const h = this.extMotions[q.ext ?? ""]; return h ? h.apply(q, pass) : ""; } // [Figures]
       case "depose_priest": if (pass && sub) { this.priestComing = true; this.timer({ at: this.T() + 5 * MINUTES_PER_DAY, kind: "priest_arrive", s: "abgesetzt" }); } return "";
     }
   }
@@ -1568,8 +1543,8 @@ export class Drama {
     const pr = this.priest();
     this.viewCache = {
       treasury: Math.round(s.treasury), tax: this.rules.tax, strangers: this.rules.strangers, poorRelief: this.rules.poorRelief, refuseTax: this.rules.refuseTax,
-      projects: this.rules.projects.map((p) => ({ name: PROJECTS[p.id]?.name ?? p.id, progress: r2(p.progress) })),
-      built: this.rules.built.map((id) => PROJECTS[id]?.name ?? id),
+      projects: this.rules.projects.map((p) => ({ name: TX.projects[p.id]?.name ?? p.id, progress: r2(p.progress) })),
+      built: this.rules.built.map((id) => TX.projects[id]?.name ?? id),
       tension: r2(this.tension),
       feuds: Object.values(this.feuds).filter((f) => f.st >= 2).length,
       councils: this.councils.slice(-1).map((c) => c.kind)[0],

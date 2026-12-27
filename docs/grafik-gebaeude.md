@@ -1,49 +1,49 @@
-# Grafik: Gebäude
+# Graphics: Buildings
 
-Überarbeitung aller Gebäude (Häuser, öffentliche Gebäude, Werkstätten, Baustellen): handgemachter Look mit echten Materialien, mehr Details, weniger Draw Calls.
+Overhaul of all buildings (houses, public buildings, workshops, building sites): handmade look with real materials, more detail, fewer draw calls.
 
-## Was sich geändert hat
+## What has changed
 
-**Materialsystem (`client/three/models/surface.ts`, `kit.ts`)**
-- Ein gemeinsames Material („surface“) für alle undurchsichtigen Gebäudeteile. Albedo und Normal Maps liegen in zwei Texture-Arrays (je eine Ebene pro Oberfläche: Putz, Lehm, Balken, Bretter, Ziegeldach, Schiefer, Reet, Schindeln, Bruchstein, Sandstein, Backstein, Laub, Schnee, „flach“ für Farbe und Metall). Ebene, Rauheit, Metallanteil und Normal-Stärke kommen pro Vertex (`aSurf`). Ein Gebäude besteht damit aus etwa 3–5 Meshes (Körper, Fern-Details, Glas, ggf. Glut, Stoff, Wasser), und alle Gebäude teilen sich ein Shader-Programm.
-- Fensterglas mit eigenem Shader: tagsüber eine gemalte Himmelsspiegelung (Verlauf, Fresnel, schräge Glanzstreifen), nachts warmes Licht von innen. Jedes Fenster geht bei einer eigenen Dunkelheitsstufe an, hat einen eigenen Farbton und flackert leicht. Bei der Kirche: Bleiglasfenster mit bunten Feldern, die nachts leuchten.
-- Fern-Details (Sprossen, Läden-Leisten, Blumenkästen, Zaunlatten, Dachrinnen, Firstziegel, Holznägel, Balkongeländer …) liegen in einem eigenen Mesh hinter einem `THREE.LOD` und verschwinden je nach Qualität ab 22 / 32 / 42 Einheiten Abstand.
-- Abgefaste Kanten: `box(…, r)` erzeugt jetzt eine gefaste Box (44 Dreiecke) statt einer RoundedBox. Bei „mittel“ und „niedrig“ werden sehr kleine Fasen weggelassen. Die Größe der Texture-Arrays richtet sich nach der Qualität (Albedo 256/512/1024, Normal Maps 256/512/512).
-- Dachflächen bekommen eigene UVs pro Dachfläche (auch bei Walm- und Krüppelwalmdächern): Die Ziegelreihen hängen auf jeder Fläche richtig herum.
+**Material system (`client/three/models/surface.ts`, `kit.ts`)**
+- One shared material (“surface”) for all opaque building parts. Albedo and normal maps are in two texture arrays (one layer per surface: plaster, loam, beams, boards, brick roof, slate, thatch, shingles, rubble stone, sandstone, brick, foliage, snow, “flat” for color and metal). Layer, roughness, metalness and normal strength come per vertex (`aSurf`). A building thus consists of about 3–5 meshes (body, far details, glass, possibly glow, cloth, water), and all buildings share one shader program.
+- Window glass with its own shader: by day a painted sky reflection (gradient, Fresnel, diagonal glints), at night warm light from inside. Each window switches on at its own darkness level, has its own hue and flickers slightly. On the church: stained-glass windows with colorful panes that glow at night.
+- Far details (muntins, shutter slats, flower boxes, fence slats, gutters, ridge tiles, wooden pegs, balcony railings …) are in a separate mesh behind a `THREE.LOD` and disappear depending on quality from 22 / 32 / 42 units of distance.
+- Chamfered edges: `box(…, r)` now creates a chamfered box (44 triangles) instead of a RoundedBox. On “medium” and “low”, very small chamfers are left out. The size of the texture arrays depends on the quality (albedo 256/512/1024, normal maps 256/512/512).
+- Roof surfaces get their own UVs per roof surface (also for hip and half-hip roofs): The rows of tiles run the right way round on every surface.
 
-**Texturen (`tools/gen-buildings.py`, FLUX.2 klein über ComfyUI)**
-- Neu: `brick`, `ashlar`, `loam`, `roof_shingle`. Neu erzeugt: `plaster`, `timber_frame`, `wood_planks`, `roof_tiles`, `roof_slate`, `roof_thatch`, `stone_wall`. Zu jeder Textur gibt es eine Normal Map `<name>_n.jpg` (512², aus dem Höhenfeld der Helligkeit, nahtlos). Die alten Dateien liegen als Sicherung in `scratchpad/gebaeude/tex-backup`.
+**Textures (`tools/gen-buildings.py`, FLUX.2 klein via ComfyUI)**
+- New: `brick`, `ashlar`, `loam`, `roof_shingle`. Newly generated: `plaster`, `timber_frame`, `wood_planks`, `roof_tiles`, `roof_slate`, `roof_thatch`, `stone_wall`. Every texture has a normal map `<name>_n.jpg` (512², from the height field of the brightness, seamless). The old files are kept as a backup in `scratchpad/gebaeude/tex-backup`.
 
-**Häuser nach Stufe (`models/house.ts`)** – Farben, Dachform, Anbauten, Garten, Zunftzeichen, Trauer- und Festschmuck sowie der Zustand bleiben pro Haus erhalten. Die bisherige Zufallsfolge ist unverändert, neue Entscheidungen nutzen einen zweiten Seed.
-- **1 Hütte:** niedrige Lehmwände zwischen rohen Rundholzpfosten, dickes Reetdach mit gerollter Traufe (manchmal Schindeln), gekreuzte Giebelbretter, Brettergiebel, kleine Fenster mit Brettläden, Holzstapel an der Seite.
-- **2 Fachwerkhaus:** Fachwerk (Mann, Andreaskreuz, dicht) mit Kopfstreben, Riegeln über den Fenstern und Holznägeln; Ausfachung in Putz oder Backstein; Erker auf Konsolen; Ortgangbretter und Traufbrett; manchmal Dachrinnen.
-- **3 Bürgerhaus:** zweistöckig. Erdgeschoss aus Sandstein, Backstein oder Putz mit Eckquadern, Gurtgesims, Kniestock und Traufgesims. Fenster mit Faschen, Verdachung und Schlussstein. Rundbogentür mit zwei Stufen, Oberlicht, oft Vordach und Laterne. Dachgauben, Dachrinnen mit Fallrohr, Erker oder Holzbalkon.
-- **4 Stadthaus:** dreistöckig mit zwei Haustüren (dazu manchmal eine Hintertür), schmiedeeisernem Balkon mit Blumentöpfen und Fenstertüren, bis zu 3 Gauben, 3 Kaminen, Eckquadern auch an den Obergeschossen; Obergeschosse teils aus Backstein.
-- Überall: Fenster mit zurückgesetztem Glas und Laibung, Rahmen, Sohlbank (Stein oder Holz), Sturz, Sprossen und Brettläden mit Leisten und Ausschnitt. Türen mit Füllungen, Beschlägen und Stufen. Kamine mit Kragen, Abdeckplatte und Tonaufsatz. Firstziegel einzeln. Staketenzaun mit spitzen Latten, Flechtzaun, Steinmauer mit Abdeckung. Sträucher und Blumen an der Hausfront.
+**Houses by stage (`models/house.ts`)** – Colors, roof shape, extensions, garden, guild signs, mourning and festival decoration as well as the condition are retained per house. The previous random sequence is unchanged, new decisions use a second seed.
+- **1 hut:** low loam walls between raw round-timber posts, thick thatch roof with a rolled eave (sometimes shingles), crossed gable boards, board gable, small windows with plank shutters, woodpile at the side.
+- **2 timber-frame house:** half-timbering (man, St. Andrew's cross, dense) with braces, rails above the windows and wooden pegs; infill in plaster or brick; oriel on brackets; bargeboards and eaves board; sometimes gutters.
+- **3 burgher house:** two stories. Ground floor of sandstone, brick or plaster with quoins, string course, knee wall and eaves cornice. Windows with surrounds, pediments and keystone. Round-arched door with two steps, fanlight, often a canopy and lantern. Roof dormers, gutters with downpipe, oriel or wooden balcony.
+- **4 town house:** three stories with two front doors (sometimes plus a back door), wrought-iron balcony with flower pots and French windows, up to 3 dormers, 3 chimneys, quoins also on the upper floors; upper floors partly of brick.
+- Everywhere: windows with recessed glass and reveal, frame, sill (stone or wood), lintel, muntins and plank shutters with slats and cutout. Doors with panels, fittings and steps. Chimneys with collar, cover slab and clay cap. Ridge tiles individually. Picket fence with pointed slats, wattle fence, stone wall with coping. Shrubs and flowers at the front of the house.
 
-**Öffentliche Gebäude (`models/kinds.ts`)**
-- **Kirche:** Sockel aus Sandstein, Strebepfeiler, Bleiglas in Schiff, Apsis (3 Fenster) und Turm, Rosette, Rundbogenportal mit Doppeltür und drei Stufen. Glockenstube mit Schallläden, Zifferblätter mit Stundenstrichen und goldenen Zeigern, Turmgesimse, Giebelkranz am Helm, goldene Kugel mit Kreuz.
-- **Gasthaus:** Biergarten mit zwei Masten und einer durchhängenden Lichterkette (leuchtet nachts) sowie Kübelbäumen.
-- **Schmiede:** Glutbett aus einzelnen Kohlen, Blasebalg und Zange. Das gemeinsame Glut-Material flackert wie Feuer; das gilt auch für Backofen, Brennöfen und Glashütte. Die Funken in `smithy3d.ts` sind unverändert geblieben.
-- **Baustelle (`models/baustelle.ts`):** Die Wände entstehen im Material der Zielstufe (Lehm, Putz, Sandstein, Backstein), das Dach in Reet, Ziegel oder Schiefer; ein Stadthaus wächst auf 3 Geschosse.
-- Mühle (Wasserrad dreht sich), Schule, Brunnen, Markt, Friedhof, Werkstätten und Produktionsstätten profitieren automatisch vom neuen Materialsystem (Texturen, Normal Maps, Fasen, Fenster, Türen, Dachkanten). Ihre Geometrie ist sonst unverändert.
+**Public buildings (`models/kinds.ts`)**
+- **Church:** Sandstone plinth, buttresses, stained glass in nave, apse (3 windows) and tower, rose window, round-arched portal with double door and three steps. Belfry with louvers, clock faces with hour marks and golden hands, tower cornices, gable wreath at the spire, golden ball with cross.
+- **Inn:** Beer garden with two poles and a sagging string of lights (glows at night) as well as potted trees.
+- **Smithy:** Bed of embers made of single coals, bellows and tongs. The shared glow material flickers like fire; this also applies to the bake oven, kilns and glassworks. The sparks in `smithy3d.ts` have remained unchanged.
+- **Building site (`models/baustelle.ts`):** The walls arise in the material of the target stage (loam, plaster, sandstone, brick), the roof in thatch, tile or slate; a town house grows to 3 stories.
+- Mill (water wheel turns), school, well, market, graveyard, workshops and production sites benefit automatically from the new material system (textures, normal maps, chamfers, windows, doors, roof edges). Their geometry is otherwise unchanged.
 
-## Dateien
-`client/three/buildings.ts` (Kit-Seed pro Gebäude, Glas-Zeit), `client/three/models/{kit,surface (neu),parts,house,kinds,baustelle}.ts`, `client/assets/tex/{brick,ashlar,loam,roof_shingle}.jpg` (neu), neu erzeugt: `roof_tiles`, `roof_slate`, `roof_thatch`, `plaster`, `timber_frame`, `wood_planks`, `stone_wall` (jeweils mit `*_n.jpg`), `manifest.json` (nur meine Einträge ergänzt), `tools/gen-buildings.py`.
-Keine Eingriffe in Dateien anderer Bereiche, keine Hook-Zeilen nötig.
+## Files
+`client/three/buildings.ts` (kit seed per building, glass time), `client/three/models/{kit,surface (new),parts,house,kinds,baustelle}.ts`, `client/assets/tex/{brick,ashlar,loam,roof_shingle}.jpg` (new), newly generated: `roof_tiles`, `roof_slate`, `roof_thatch`, `plaster`, `timber_frame`, `wood_planks`, `stone_wall` (each with `*_n.jpg`), `manifest.json` (only my entries added), `tools/gen-buildings.py`.
+No changes to files of other areas, no hook lines needed.
 
-## Leistung
-- Labor (8 Häuser, alle Stufen): vorher 137 Draw Calls bei 81 000 Dreiecken; nachher 36 Draw Calls bei etwa 140 000–170 000 Dreiecken („hoch“, mehr Details). Pro Haus sind das 4–15 000 Dreiecke im Körper und 2–5 000 in den Fern-Details.
-- **LOD-Nachbesserung (nach Hinweis Welt-Agent):** Kleine Oberflächenteile (größte Ausdehnung < 0,3, z. B. Eckquader, Sohlbänke, Rahmen, Riegel) kommen automatisch in eine eigene LOD-Stufe „mid“ (weg ab 30 / 45 / 90 Einheiten bei niedrig / mittel / hoch). Fern-Details verschwinden jetzt ab 16 / 24 / 42. Details werfen keine Schatten mehr, die mid-Teile nur bei „hoch“. Gemessen im Spiel (sichtbare Gebäude-Dreiecke, „mittel“): Kamera nah 191 000 statt 298 000, Kamera weit 80 000. Ganze Szene „mittel“: 1,14 Mio. Dreiecke, 690 Draw Calls (vorher 4,1 Mio. inklusive Schatten). Bei der Messung gab es keine 404-Fehler: `foliage_n`/`snow_n` stehen in `NO_NORMAL` und werden nicht geladen.
-- Messung vor der LOD-Nachbesserung, im Spiel (entwickeltes Dorf, Jahr 3, ~50 Gebäude): 229 Gebäude-Meshes; die Gebäude-Geometrie hat 298 000 Dreiecke bei „mittel“ und 510 000 bei „hoch“. Davon fallen die Fern-Details aus der Distanz weg; Schatten verdoppeln den Wert. Die ganze Szene liegt bei 927 Draw Calls und 4,1 Mio. Dreiecken („mittel“), den größten Teil machen andere Systeme (Gras, Vegetation) aus. Die FPS in headless Chromium auf der Spark sind nicht aussagekräftig.
+## Performance
+- Lab (8 houses, all stages): before 137 draw calls at 81 000 triangles; after 36 draw calls at about 140 000–170 000 triangles (“high”, more detail). Per house that is 4–15 000 triangles in the body and 2–5 000 in the far details.
+- **LOD refinement (after a note from the World agent):** Small surface parts (largest extent < 0.3, e.g. quoins, sills, frames, rails) automatically go into a separate LOD level “mid” (gone from 30 / 45 / 90 units at low / medium / high). Far details now disappear from 16 / 24 / 42. Details no longer cast shadows, the mid parts only at “high”. Measured in the game (visible building triangles, “medium”): camera close 191 000 instead of 298 000, camera far 80 000. Whole scene “medium”: 1.14 M triangles, 690 draw calls (before 4.1 M including shadows). There were no 404 errors during the measurement: `foliage_n`/`snow_n` are in `NO_NORMAL` and are not loaded.
+- Measurement before the LOD refinement, in the game (developed village, year 3, ~50 buildings): 229 building meshes; the building geometry has 298 000 triangles at “medium” and 510 000 at “high”. Of these, the far details drop out at a distance; shadows double the value. The whole scene is at 927 draw calls and 4.1 M triangles (“medium”), the largest part is made up by other systems (grass, vegetation). The FPS in headless Chromium on the Spark are not meaningful.
 
 ## Screenshots (`/tmp/claude-1001/s/436387090875/scratchpad/gebaeude/shots/`)
-- Vorher: `before_overview.png`, `before_plaza.png`, `before_lab_tiers.png`, `before_lab_tiers_night.png`
-- Nachher, Labor: `t3a.png`/`t4a.png` (Hütte, Fachwerk), `t4b.png` (Bürger- und Stadthaus), `t2.png`, `t5c.png` (alle Stufen, Varianten mit Trauerflor, Kranz, Anbau, Gerüst), `t5n.png` (Nacht), `l_church.png`, `l_church_n.png`, `l_mill.png`, `l_ws.png`, `l_work2.png` (Werkstätten und Baustellen), `l_public.png`, `l_work.png`
-- Nachher, Spiel: `a_plaza.png`, `a_houses.png`, `a_tiers_fx.png`, `a_mill.png`, `a_smithy.png`, `a_evening.png`, `a_night.png`, `a_night_fx.png` (Fensterlicht und Lichterkette mit Bloom), `a_winter.png`, `a_over_fx.png`
+- Before: `before_overview.png`, `before_plaza.png`, `before_lab_tiers.png`, `before_lab_tiers_night.png`
+- After, lab: `t3a.png`/`t4a.png` (hut, timber frame), `t4b.png` (burgher and town house), `t2.png`, `t5c.png` (all stages, variants with mourning crape, wreath, extension, scaffolding), `t5n.png` (night), `l_church.png`, `l_church_n.png`, `l_mill.png`, `l_ws.png`, `l_work2.png` (workshops and building sites), `l_public.png`, `l_work.png`
+- After, game: `a_plaza.png`, `a_houses.png`, `a_tiers_fx.png`, `a_mill.png`, `a_smithy.png`, `a_evening.png`, `a_night.png`, `a_night_fx.png` (window light and string of lights with bloom), `a_winter.png`, `a_over_fx.png`
 
-## Bekannte Lücken
-- Ziegelrelief nur über die Normal Map, nicht als echte Geometrie. Der Gebäudekörper selbst hat kein vereinfachtes Fern-Modell (kein Ersatzdach); in der Ferne fallen nur die mid- und Detail-Teile weg.
-- Werkstätten (Ziegelei, Kalkbrennerei, Glashütte, Grube, Köhlerei, Rennofen), Markt, Schule, Brunnen und Friedhof wurden nur über Materialien und Teile aufgewertet, nicht neu modelliert.
-- Das offene Schmiedefeuer liegt unter dem Dach und ist von oben kaum zu sehen. Am Mühlrad fehlen noch Spritzwasser und Gischt.
-- Die `timber_frame`-Textur zeigt noch leichte Bretterfugen.
+## Known gaps
+- Brick relief only via the normal map, not as real geometry. The building body itself has no simplified far model (no substitute roof); in the distance only the mid and detail parts drop out.
+- Workshops (brickworks, lime kiln, glassworks, mine, charcoal kiln, bloomery), market, school, well and graveyard were only upgraded through materials and parts, not remodeled.
+- The open smithy fire lies under the roof and is hardly visible from above. The mill wheel still lacks splash water and spray.
+- The `timber_frame` texture still shows slight plank joints.

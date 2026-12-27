@@ -1,70 +1,70 @@
-# Monatsbericht (Agent „Monatsbericht“)
+# Monthly report (agent “Monthly report”)
 
-Ein Bericht pro Dorfmonat (30 Tage), der zeigt, was es im Dorf **Neues** gibt, und streng trennt zwischen
-(a) echten Änderungen in der Simulation und (b) Dingen, die es **nur im Gerede** gibt (von Nemotron in den Dialogen erfunden).
+One report per village month (30 days) that shows what is **new** in the village and strictly separates
+(a) real changes in the simulation from (b) things that exist **only in the gossip** (invented by Nemotron in the dialogues).
 
-## Was gebaut wurde
+## What was built
 
-### Server: `server/monatsbericht.ts` (neu)
-- **Monatsgrenze**: Monat = `floor(dayAbs / 30)`, 12 Monate pro Jahr mit alten deutschen Namen, passend zum Dorfkalender
-  (das Jahr beginnt im Frühling): Lenzing, Ostermond, Wonnemond, Brachet, Heuert, Ernting, Scheiding, Gilbhart, Nebelung, Julmond, Hartung, Hornung.
-  `Monatsbericht.daily()` (aus `Sim.daily()`) merkt den Monatswechsel und schreibt den Bericht über den abgelaufenen Monat.
-- **Schnappschuss** (`Snap`, etwa 6 KB in `world.json` unter `monatsbericht`): lebende IDs, Beruf pro Person, Lehrlinge, Meistertitel, Chronist,
-  Geburten/Tode, Regeln (Abgabe, Fremde, Armenhilfe, Steuerverweigerung, Gewissensfreiheit, Rationierung), Gemeinschaftsbauten (im Bau und fertig), alle Gebäude,
-  entdeckte und gerodete Orte, Felder, Erkundungsanteil, bekannte wahre Gesetze, Überzeugte pro Idee, Ideen der Sterndeuterin, Skeptiker/Hüter,
-  Lager und Werkzeuggüte der Schmiede, Hausarbeiten (`houses.cnt done:*`), Seelenwaage, Kasse, Taler, Vorräte, Stimmung, Glaube, Spannung, Fehden
-  und ausgewählte Zähler aus drama/life/figures/land/smithy. Nur der **letzte** Schnappschuss wird gespeichert.
-- **Diff → Neuerungen** in 8 Kategorien: *Neue Berufe & Ämter* (neuer Beruf zum ersten Mal überhaupt / wieder besetzt / verschwunden, neue Amtsinhaber,
-  Berufswechsel, Berufsstart, Altenteil, neue und beendete Lehren, Meistertitel, Chronist, Wortführer im Dorfrat), *Beschlüsse & Regeln* (alle Dorfrat-Abstimmungen
-  des Monats aus der Chronik, Regeländerungen, Gerichtsbilanz), *Bauten & Orte*, *Wissen & Aberglaube* (neu erkannt, vergessen, Aberglaube breitet sich aus ab 3
-  Überzeugten, aufgegeben unter 2, neue Lehren der Sterndeuterin, Versuche vor Zeugen), *Wirtschaft*, *Bevölkerung*, *Seelen & Stimmung*, *Besonderes*
-  (bis zu 6 Chronik-Einträge, gewichtet nach Art und Stichworten, Routine wie „Volles Haus“ ausgefiltert, keine Fast-Dubletten).
-  Raffael (Pilger) und Bartimäus (Wanderhändler) kommen und gehen. Sie zählen deshalb nicht als Zu- oder Wegzug, sondern stehen unter „Seelen → Unterwegs“.
-- **Einleitung**: eine Vorlage mit 2 bis 4 Sätzen. Sie nennt Monat und Einwohnerzahl, die wichtigsten Neuerungen nach Priorität (höchstens eine Ratsabstimmung, keine Doppelung mit einer Regeländerung),
-  eigens „Schwere Stunden“ (Missernte, Feuer, Wölfe …) sowie Vorräte und Stimmung.
-- **Im Gerede**:
-  - Eine *Stichwortzählung* läuft immer, auch ohne KI. Sie zählt Begriffe, die es in der Simulation nicht gibt (Bürgermeister, Schultheiß, Vorsteher, Ältestenrat, Gemeinderat,
-    Zunft/Gilde, Zins, Zoll, Zehnt, Markttag, Hebamme, Arbeitspflicht …): wie viele Gespräche des Zeitraums den Begriff erwähnen, dazu ein Beispielsatz.
-    Die Dialoge kommen aus `data/dialogues.jsonl` (es wird nur das Dateiende gelesen, höchstens 12 MB) und werden nach Dorfjahr/-tag gefiltert.
-  - **Ein** Nemotron-Aufruf pro Bericht (`ai.llm.chat`, 1100 Tokens, Timeout 90 s, Temperatur 0.4; also über die vorhandene Begrenzung auf 3 gleichzeitige Aufrufe und das Backoff).
-    Ins Prompt gehen eine Stichprobe von 40 Gesprächen (bevorzugt solche mit Stichwort-Treffern oder Wörtern wie Rat, Pflicht, Ordnung) und die Liste
-    der echten Rollen und Einrichtungen. Zurück kommen bis zu 6 erfundene Ämter, Gremien, Abgaben, Regeln oder Bräuche als JSON (`looseJson`).
-  - Nachfilter: Verworfen wird alles, was zu echten Dingen passt (`REAL_STEMS`, `REAL_EXACT`), Personennamen, Nicht-Substantive und alles, was in den Gesprächen
-    **nicht wirklich vorkommt**. Jeder Begriff wird nachgezählt und bekommt einen Beispielsatz.
-  - Kein Aufruf ohne KI, bei weniger als 10 Gesprächen im Zeitraum (bei hohem Tempo laufen keine Dialoge) oder wenn das LLM gerade nicht erreichbar ist.
-- **Rückblick**: Beim ersten Start (kein Schnappschuss im Spielstand) wird sofort ein Rückblick geschrieben. Er ist eine Bestandsaufnahme: alle Berufe, Ämter mit Namen,
-  Meister, Lehrlinge, Regeln, die letzten 8 Ratsbeschlüsse, Gebäude, Orte, Wissen, Aberglaube, Wirtschaft und Seelenwaage. Dazu kommt die Gerede-Auswertung der letzten 30 Tage. Ausdrücklich steht darin auch:
-  „Ein Bürgermeister, Schultheiß oder Ortsvorsteher existiert in der Simulation nicht.“
+### Server: `server/monatsbericht.ts` (new)
+- **Month boundary**: month = `floor(dayAbs / 30)`, 12 months per year with old German names, matching the village calendar
+  (the year starts in spring): Lenzing, Ostermond, Wonnemond, Brachet, Heuert, Ernting, Scheiding, Gilbhart, Nebelung, Julmond, Hartung, Hornung.
+  `Monatsbericht.daily()` (from `Sim.daily()`) notices the change of month and writes the report on the month that has passed.
+- **Snapshot** (`Snap`, about 6 KB in `world.json` under `monatsbericht`): living IDs, job per person, apprentices, master titles, chronicler,
+  births/deaths, rules (levy, strangers, poor relief, tax refusal, freedom of conscience, rationing), community buildings (under construction and finished), all buildings,
+  discovered and cleared places, fields, share explored, known true laws, convinced per idea, ideas of the stargazer, skeptics/keepers,
+  stock and tool quality of the smithy, house work (`houses.cnt done:*`), scales of souls, treasury, coins, provisions, mood, faith, tension, feuds
+  and selected counters from drama/life/figures/land/smithy. Only the **latest** snapshot is saved.
+- **Diff → news** in 8 categories: *New jobs & offices* (new job for the very first time / filled again / disappeared, new office holders,
+  job changes, job start, retirement, new and ended apprenticeships, master titles, chronicler, spokesman in the village council), *Resolutions & rules* (all village council votes
+  of the month from the chronicle, rule changes, court balance), *Buildings & places*, *Knowledge & superstition* (newly recognized, forgotten, superstition spreads from 3
+  convinced, abandoned below 2, new teachings of the stargazer, experiments before witnesses), *Economy*, *Population*, *Souls & mood*, *Specials*
+  (up to 6 chronicle entries, weighted by kind and keywords, routine like “Full house” filtered out, no near-duplicates).
+  Raffael (pilgrim) and Bartimäus (traveling trader) come and go. They therefore do not count as arrival or departure but appear under “Souls → On the road”.
+- **Introduction**: a template with 2 to 4 sentences. It names the month and number of inhabitants, the most important news by priority (at most one council vote, no duplication with a rule change),
+  a separate “Hard hours” item (failed harvest, fire, wolves …) as well as provisions and mood.
+- **In the gossip**:
+  - A *keyword count* always runs, even without AI. It counts terms that do not exist in the simulation (mayor, reeve, headman, council of elders, municipal council,
+    guild, interest, toll, tithe, market day, midwife, compulsory labor …): how many conversations of the period mention the term, plus an example sentence.
+    The dialogues come from `data/dialogues.jsonl` (only the end of the file is read, at most 12 MB) and are filtered by village year/day.
+  - **One** Nemotron call per report (`ai.llm.chat`, 1100 tokens, timeout 90 s, temperature 0.4; thus under the existing limit of 3 simultaneous calls and the backoff).
+    The prompt gets a sample of 40 conversations (preferably those with keyword hits or words like council, duty, order) and the list
+    of the real roles and institutions. Up to 6 invented offices, bodies, levies, rules or customs come back as JSON (`looseJson`).
+  - Post-filter: Everything that matches real things (`REAL_STEMS`, `REAL_EXACT`), personal names, non-nouns and everything that
+    **does not actually occur** in the conversations is discarded. Every term is recounted and gets an example sentence.
+  - No call without AI, with fewer than 10 conversations in the period (at high speed no dialogues run) or when the LLM is currently unreachable.
+- **Retrospective**: On the first start (no snapshot in the save) a retrospective is written immediately. It is an inventory: all jobs, offices with names,
+  masters, apprentices, rules, the last 8 council resolutions, buildings, places, knowledge, superstition, economy and scales of souls. In addition comes the gossip analysis of the last 30 days. It also explicitly states:
+  “A mayor, reeve or village headman does not exist in the simulation.”
 
-### Ausgabe
-- Dateien: `data/reports/<Jahr>-<MM>.md` (Markdown, für Discord lesbar: Überschriften, Listen, **fett**, keine Tabellen) und `.json` (für die UI).
-  Der Rückblick heißt `<Jahr>-<MM>-rueckblick`. Wenn die KI-Auswertung später fertig wird, werden beide Dateien neu geschrieben.
-- HTTP, nur lesend (`server/main.ts`): `GET /reports` liefert die Liste, neueste zuerst. `GET /reports/<id>` liefert JSON, `GET /reports/<id>.md` Markdown. Die ID wird per Regex geprüft, damit kein fremder Pfad gelesen werden kann.
-- Protokoll (additiv): `ServerMsg {type:"bericht", id, title}` sowie die Typen `Bericht`, `BerichtSection`, `BerichtItem`, `BerichtGerede` und `BerichtIndexEntry`.
-- Client `client/berichte.ts` (neu, eigenständig wie `zeitung.ts`): Knopf **„Berichte“** in der oberen Leiste (roter Punkt bei neuem Bericht) und ein Panel im Papierstil der Zeitung.
-  Links steht die Liste (neueste zuerst), rechts der Bericht: Initiale, Kennzahlen-Kästchen, zweispaltige Abschnitte mit „neu“/„weg“/▲/▼-Markern und ein gestrichelt umrandeter
-  Kasten „Worüber das Dorf spricht – nur im Gerede“ mit Beispielzitaten und Stichwort-Chips. Ein Knopf „Markdown“ öffnet die `.md`-Datei. Esc schließt das Panel.
+### Output
+- Files: `data/reports/<year>-<MM>.md` (Markdown, readable for Discord: headings, lists, **bold**, no tables) and `.json` (for the UI).
+  The retrospective is called `<year>-<MM>-rueckblick`. If the AI analysis is finished later, both files are rewritten.
+- HTTP, read-only (`server/main.ts`): `GET /reports` returns the list, newest first. `GET /reports/<id>` returns JSON, `GET /reports/<id>.md` Markdown. The ID is checked by regex so that no foreign path can be read.
+- Protocol (additive): `ServerMsg {type:"bericht", id, title}` as well as the types `Bericht`, `BerichtSection`, `BerichtItem`, `BerichtGerede` and `BerichtIndexEntry`.
+- Client `client/berichte.ts` (new, standalone like `zeitung.ts`): **“Reports”** button in the top bar (red dot for a new report) and a panel in the paper style of the newspaper.
+  The list is on the left (newest first), the report on the right: drop cap, key-figure boxes, two-column sections with “new”/“gone”/▲/▼ markers and a dashed-border
+  box “What the village talks about – only in the gossip” with sample quotes and keyword chips. A “Markdown” button opens the `.md` file. Esc closes the panel.
 
-## Eingriffe in gemeinsame Dateien (alle mit `[Monatsbericht]` markiert)
-- `server/sim.ts`: Import, `SaveState.monatsbericht?`, Feld `bericht = new Monatsbericht(this)`, `daily()` → `this.bericht.daily()`, je eine Zeile in `save()` und `load()`.
-- `server/main.ts`: Import, `sim.bericht.dir/dialogLog` setzen und `sim.bericht.start()` nach der KI-Initialisierung, zwei HTTP-Routen.
-- `server/life.ts`: `MASTER_DE` wird exportiert.
-- `shared/protocol.ts`: ServerMsg `bericht` und die Bericht-Typen (rein additiv).
-- `client/main3d.ts`: Import, `initBerichte()`, `case "bericht"`.
+## Changes to shared files (all marked `[Monthly report]`)
+- `server/sim.ts`: import, `SaveState.monatsbericht?`, field `bericht = new Monatsbericht(this)`, `daily()` → `this.bericht.daily()`, one line each in `save()` and `load()`.
+- `server/main.ts`: import, set `sim.bericht.dir/dialogLog` and `sim.bericht.start()` after the AI initialization, two HTTP routes.
+- `server/life.ts`: `MASTER_DE` is exported.
+- `shared/protocol.ts`: ServerMsg `bericht` and the report types (purely additive).
+- `client/main3d.ts`: import, `initBerichte()`, `case "bericht"`.
 
 ## Tests
-- Offline (ohne KI, 90 Dorftage ab dem Live-Stand J6 T218, etwa 40 s): 4 Berichte (Rückblick, 6-08 als Teilmonat ab T218, 6-09, 6-10), keine Chronik-Einträge, keine Wiederholungen.
-  Inhalte: Gewissensfreiheit beschlossen, Brunnensegen-Antrag, Missernte mit Kornspeicher, Feuer, Wölfe, Richtfest, Zuzug, Tod durch Hunger, Seelenwaage −0.14 → −0.03.
-  Gespeicherter Zustand etwa 6 KB (world.json etwa 1.97 MB). Skript: `/tmp/claude-1001/s/436387090875/scratchpad/mb/offline.ts`.
-- Kopie des Live-Stands mit KI auf Port 8446: Der Rückblick bekam die Gerede-Auswertung in etwa 6 bis 10 s.
-  Gefunden wurden Ältestenrat (in 8 Gesprächen), Zünfte (2) und Zoll (1), in anderen Läufen auch Zehnt (5) und Zins (5).
-  Echte Dinge, die Nemotron trotz Anweisung nannte (Gemeinschaftskasse, Sühne, Fehden, Rationierung, Seelenwaage), hat der Nachfilter verworfen.
-  Der Monatsbericht nach Zeitraffer (Tempo 3600, kaum Dialoge) zeigt korrekt „zu wenige Gesprächsprotokolle“. Screenshots liegen in `scratchpad/mb/ui_*.png`.
+- Offline (without AI, 90 village days from the live state Y6 D218, about 40 s): 4 reports (retrospective, 6-08 as a partial month from D218, 6-09, 6-10), no chronicle entries, no repetitions.
+  Contents: freedom of conscience resolved, well-blessing motion, failed harvest with granary, fire, wolves, topping-out feast, arrival, death from hunger, scales of souls −0.14 → −0.03.
+  Saved state about 6 KB (world.json about 1.97 MB). Script: `/tmp/claude-1001/s/436387090875/scratchpad/mb/offline.ts`.
+- Copy of the live state with AI on port 8446: The retrospective got the gossip analysis in about 6 to 10 s.
+  Found were council of elders (in 8 conversations), guilds (2) and toll (1), in other runs also tithe (5) and interest (5).
+  Real things that Nemotron named despite instructions (community treasury, atonement, feuds, rationing, scales of souls) were discarded by the post-filter.
+  The monthly report after time lapse (speed 3600, hardly any dialogues) correctly shows “too few conversation logs”. Screenshots are in `scratchpad/mb/ui_*.png`.
 
-## Bekannte Lücken
-- **Einleitung per KI ist aus** (`POLISH_INTRO = false`): Nemotron hat die Vorlage in allen Versuchen fast wörtlich zurückgegeben. Die Vorlage bleibt die Einleitung.
-- Die Gerede-Auswertung beruht auf einer Stichprobe von 40 Gesprächen. Seltene Erfindungen können fehlen, die Stichwortzählung ergänzt sie.
-  Die Erklärung im Feld „was“ formuliert das LLM und ist manchmal vage.
-- Die Chronik hält nur 600 Einträge. Bei sehr vielen Einträgen pro Tag könnten frühe Einträge eines Monats beim Bericht schon fehlen (zurzeit etwa 2 bis 3 pro Tag, unkritisch).
-- Ratsabstimmungen erkennt der Bericht am Chronik-Text („Dorfrat: „…“ – angenommen mit a:b.“). Ändert drama.ts diese Formulierung, muss die Regex mit.
-- Der erste reguläre Bericht nach dem Deploy ist ein Teilmonat (ab dem Starttag) und ist so gekennzeichnet.
+## Known gaps
+- **Introduction by AI is off** (`POLISH_INTRO = false`): In all attempts Nemotron returned the template almost verbatim. The template remains the introduction.
+- The gossip analysis rests on a sample of 40 conversations. Rare inventions may be missing, the keyword count supplements them.
+  The explanation in the field “was” (what) is worded by the LLM and is sometimes vague.
+- The chronicle holds only 600 entries. With very many entries per day, early entries of a month might already be missing at report time (currently about 2 to 3 per day, uncritical).
+- The report recognizes council votes by the chronicle text (“Village council: “…” – passed with a:b.”). If drama.ts changes this wording, the regex must follow.
+- The first regular report after the deploy is a partial month (from the start day) and is labeled as such.

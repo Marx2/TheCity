@@ -1,6 +1,7 @@
-// [Welt] Global graphics quality: "niedrig" | "mittel" | "hoch".
+// [World] Global graphics quality: "niedrig" (low) | "mittel" (medium) | "hoch" (high); the ids are kept as stored values.
 // Read anywhere via `import { quality, Q } from "./quality.ts"`. Changing it reloads the page.
 // Override for tests: URL param `?q=niedrig|mittel|hoch` (not saved).
+import { T } from "../text/three.ts";
 export type Quality = "niedrig" | "mittel" | "hoch";
 const KEY = "thecity.grafik";
 const VALID: Quality[] = ["niedrig", "mittel", "hoch"];
@@ -50,18 +51,18 @@ export function setQuality(q: Quality) {
   location.replace(u.toString());
 }
 
-/** Small "Grafik: niedrig/mittel/hoch" selector, inserted into the top bar before `before`. */
+/** Small "Graphics: low/medium/high" selector, inserted into the top bar before `before`. */
 export function mountQualitySelector(parent: HTMLElement, before?: Element | null) {
   const wrap = document.createElement("label");
   wrap.id = "gfxQ";
-  wrap.title = "Grafikqualität (lädt die Seite neu)";
+  wrap.title = T.quality.title;
   wrap.style.cssText = "display:flex;align-items:center;gap:6px;font-size:12px;opacity:.85;white-space:nowrap";
-  wrap.textContent = "Grafik:";
+  wrap.textContent = T.quality.label;
   const sel = document.createElement("select");
   sel.style.cssText = "font:inherit;background:rgba(255,255,255,.08);color:inherit;border:1px solid rgba(255,255,255,.2);border-radius:6px;padding:2px 4px";
   for (const q of VALID) {
     const o = document.createElement("option");
-    o.value = q; o.textContent = q; o.style.color = "#222";
+    o.value = q; o.textContent = T.quality.levels[q] ?? q; o.style.color = "#222";
     if (q === quality) o.selected = true;
     sel.appendChild(o);
   }

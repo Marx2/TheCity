@@ -8,7 +8,7 @@
 
 Everything runs locally. No cloud API is needed.
 
-> The UI and the in-game texts are in German. The code comments are mostly English, and the design notes in `docs/` are German.
+> The UI and all in-game texts come in **English** (default) and **German**. The language is chosen once when a world is created and cannot be changed afterwards (see [Language](#language)). Code comments, logs and the design notes in `docs/` are English.
 
 ---
 
@@ -22,12 +22,13 @@ Everything runs locally. No cloud API is needed.
 6. [Installation](#installation)
 7. [Running with AI models](#running-with-ai-models)
 8. [Configuration reference](#configuration-reference)
-9. [Data, saves and backups](#data-saves-and-backups)
-10. [Architecture and code layout](#architecture-and-code-layout)
-11. [Development and tests](#development-and-tests)
-12. [Distilling the dialogue model](#distilling-the-dialogue-model)
-13. [Security notes](#security-notes)
-14. [License and credits](#license-and-credits)
+9. [Language](#language)
+10. [Data, saves and backups](#data-saves-and-backups)
+11. [Architecture and code layout](#architecture-and-code-layout)
+12. [Development and tests](#development-and-tests)
+13. [Distilling the dialogue model](#distilling-the-dialogue-model)
+14. [Security notes](#security-notes)
+15. [License and credits](#license-and-credits)
 
 ---
 
@@ -199,7 +200,7 @@ docker compose exec thecity sh -c "printf '%s' 'choose-a-password' > /app/data/g
 
 The models, their weights and Python environments are **not** in this repository. You need to set them up yourself. Any combination works; the missing parts fall back to rules.
 
-1. **Writing model (recommended first):** any OpenAI-compatible endpoint, e.g. vLLM, llama.cpp `llama-server`, Ollama or LM Studio. A model that writes good German is needed.
+1. **Writing model (recommended first):** any OpenAI-compatible endpoint, e.g. vLLM, llama.cpp `llama-server`, Ollama or LM Studio. The model must write well in the language of your world (English by default).
    ```bash
    export LLM_URL=http://localhost:8000/v1
    export LLM_MODEL=<model name as the server knows it>
@@ -231,6 +232,7 @@ Hardware: we develop on an NVIDIA DGX Spark (GB10, 128 GB unified memory), where
 |---|---|---|
 | `--port N`, `PORT` | `8420` | HTTP and WebSocket port |
 | `--data DIR` | `data/` in the repository | data directory: save game, reports, password |
+| `--lang en\|de`, `THECITY_LANG` | `en` | language of a **new** world; ignored for an existing save, which keeps its own (see [Language](#language)) |
 | `--no-ai`, `THECITY_AI=0` | AI on | rules and templates only |
 | `LLM_URL` | `http://localhost:8000/v1` (host); `https://openrouter.ai/api/v1` (Docker Compose, unset) | writing model (OpenAI API); **explicitly empty = off** |
 | `LLM_MODEL` | `gemma-4-26b` (host); `google/gemma-4-26b-a4b-it:free` (Docker Compose) | model name for `LLM_URL` |
@@ -247,6 +249,20 @@ Hardware: we develop on an NVIDIA DGX Spark (GB10, 128 GB unified memory), where
 | `data/discord.json` | — | `{"channel": "…", "mention": "…"}` for the Discord helper scripts |
 
 Most game balance values live as named constants at the top of the modules, e.g. `GELD` and `KONSUM` in `server/geld.ts`, the tech tree in `server/wissensbaum.ts` and `HOF` in `server/entwicklung.ts`. `docs/` explains them.
+
+---
+
+## Language
+
+TheCity speaks English and German. Everything a villager says, the chronicle, the newspaper, the reports, the names, the LLM prompts and the whole UI exist in both languages.
+
+- The language is chosen **once, when a world is created**: `--lang de` or `THECITY_LANG=de` (default `en`). It is stored in `data/world.json` and cannot be changed later; a different `--lang` for an existing save is ignored with a warning. Saves from before multilingual support are German.
+- To start a world in another language, use `--fresh` (or a new `--data` directory). In Docker Compose set `THECITY_LANG` in `.env` before the first start, or remove the data volume.
+- `GET /health` reports the language of the running world; the server injects it into the page, so the browser needs no setting.
+- Code comments and log lines are English only and are never translated.
+- Writing, dialogue and decision models should handle the world's language. The prompts are written per language (`server/text/`), and the JSON keys they exchange with the models are the same in all languages.
+
+**Adding a language:** add its code to `LANGS` in `shared/lang.ts`. The compiler then flags every text table (`server/text/*.ts`, `client/text/*.ts`) that has no entry for it. Each table is written as `const en = {...}; const de: typeof en = {...}; export const T = tx({ en, de });`, so a missing key or a function with a different signature is a compile error.
 
 ---
 
@@ -291,7 +307,7 @@ shared/protocol.ts message and data types shared by server and client
 client/            Three.js client: main3d.ts, ui3d.ts, panels, three/ (scene, models, effects)
 tools/             screenshots, test runs, texture generation, Discord helpers, probes
 ai/                start scripts for the local models, distillation pipeline (scripts only)
-docs/              design notes per feature (German)
+docs/              design notes per feature
 ```
 
 **Flow:**
@@ -317,6 +333,7 @@ bun tools/llm-usage.ts                            # what the LLM is used for (ne
 
 - Screenshot and UI tools use Playwright (`bunx playwright install chromium` once).
 - **Never test against your live data directory.** Copy `data/` and use `--data` and another port.
+- `tools/golden.ts` runs the simulation headless without AI and dumps every message as JSON lines: `THECITY_LANG=en bun tools/golden.ts out.jsonl 40`. `tools/golden-diff.ts` compares two dumps, `tools/lang-scan.ts` lists German text left in an English dump (it should print nothing).
 - `tools/*-test.ts` and `tools/*-probe.ts` are small scenario tests and WebSocket probes, e.g. for the password check.
 - `tools/gen-*.py` generate the textures through a local ComfyUI with FLUX.2 [klein]. The finished textures are already in `client/assets/tex/`.
 

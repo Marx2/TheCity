@@ -1,4 +1,4 @@
-// bun shots.ts <prefix> [filter]  — takes the standard natur shot set, prints perf
+// bun shots.ts <prefix> [filter]  — takes the standard nature shot set, prints perf
 import { chromium } from "playwright";
 const [prefix = "x", filter = ""] = process.argv.slice(2);
 const P = "http://localhost:8474/?";

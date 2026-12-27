@@ -1,7 +1,8 @@
-// [Wissen & Chronik] Dorfzeitung panel ("Der Dorfbote") + Skeptiker/Hüter badge for the agent panel.
+// [Knowledge & Chronicle] village gazette panel ("Der Dorfbote") + skeptic/keeper badge for the agent panel.
 // Self-contained: creates its own top-bar button, panel and styles, so the shared UI files only need hook lines.
-import { ico } from "./icons.ts"; // [Oberfläche]
+import { ico } from "./icons.ts"; // [UI]
 import type { AgentDetail, ZeitungIssue } from "../shared/protocol.ts";
+import { T } from "./text/zeitung.ts";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
@@ -22,7 +23,7 @@ const CSS = `
     repeating-linear-gradient(0deg, rgba(90,60,20,.025) 0 2px, transparent 2px 4px),
     linear-gradient(180deg, #f4e8c8, #ead9b0);
   box-shadow: 0 0 0 6px rgba(236,200,120,.35), 0 18px 50px rgba(20,14,8,.5), 0 2px 8px rgba(20,14,8,.3), inset 0 0 60px rgba(120,80,30,.2);
-  border: 1px solid #120c07; /* [Oberfläche] parchment in a thin wooden frame */
+  border: 1px solid #120c07; /* [UI] parchment in a thin wooden frame */
   outline: 5px solid #3a281a; outline-offset: 0; margin-top: 5px;
   font-family: var(--serif); font-size: 15px; }
 #zeitung.open { display: flex; }
@@ -45,7 +46,7 @@ const CSS = `
 #zeitung article p { margin: 0; font-size: 13.5px; line-height: 1.5; text-align: justify; hyphens: auto; }
 #zeitung article:first-child p::first-letter { float: left; font-size: 40px; line-height: .9; padding: 3px 5px 0 0; font-weight: 700; }
 #zeitung article.meinung { background: rgba(90,60,20,.07); border: 1px solid rgba(90,60,20,.25); padding: 8px 10px; border-radius: 3px; }
-#zeitung article.meinung h3::before { content: "Meinung · "; font-variant: small-caps; color: #8a3a22; font-weight: 600; }
+#zeitung article.meinung h3::before { content: "${T.opinionLabel} · "; font-variant: small-caps; color: #8a3a22; font-weight: 600; }
 #zeitung article.meinung p { font-style: italic; }
 #zeitung .foot { text-align: center; font-size: 11px; color: #7a6446; margin-top: 8px; border-top: 1px solid rgba(59,44,30,.3); padding-top: 4px; }
 #zeitung .empty { text-align: center; padding: 40px 10px; font-style: italic; color: #6b5134; }
@@ -65,15 +66,15 @@ export function initZeitung() {
   document.head.appendChild(st);
   const btn = document.createElement("button");
   btn.id = "zeitungBtn";
-  btn.title = "Die Dorfzeitung – jede Woche eine neue Ausgabe";
-  btn.className = "tb"; // [Oberfläche]
-  btn.innerHTML = `${ico("zeitung")}<span class="tl">Zeitung</span><span class="dot"></span>`;
+  btn.title = T.btnTitle;
+  btn.className = "tb"; // [UI]
+  btn.innerHTML = `${ico("zeitung")}<span class="tl">${T.btnLabel}</span><span class="dot"></span>`;
   const dash = document.getElementById("dashBtn");
   if (dash?.parentElement) dash.parentElement.insertBefore(btn, dash); else document.getElementById("topbar")?.appendChild(btn);
   const panel = document.createElement("section");
   panel.id = "zeitung";
-  panel.innerHTML = `<div class="zbar"><button id="zOld" title="Ältere Ausgabe">‹ Ältere</button><span class="znr" id="zNr"></span>` +
-    `<button id="zNew" title="Neuere Ausgabe">Neuere ›</button><button id="zClose" class="x" title="Schließen (Esc)">${ico("close")}</button></div><div class="zbody" id="zBody"></div>`;
+  panel.innerHTML = `<div class="zbar"><button id="zOld" title="${T.olderTitle}">${T.older}</button><span class="znr" id="zNr"></span>` +
+    `<button id="zNew" title="${T.newerTitle}">${T.newer}</button><button id="zClose" class="x" title="${T.closeTitle}">${ico("close")}</button></div><div class="zbody" id="zBody"></div>`;
   document.body.appendChild(panel);
   btn.onclick = () => { panel.classList.toggle("open"); btn.classList.toggle("on", panel.classList.contains("open")); if (panel.classList.contains("open")) { idx = issues.length - 1; render(); } };
   $("zClose").onclick = () => { panel.classList.remove("open"); btn.classList.remove("on"); };
@@ -105,21 +106,21 @@ function render() {
   const z = issues[idx];
   ($("zOld") as HTMLButtonElement).disabled = idx <= 0;
   ($("zNew") as HTMLButtonElement).disabled = idx >= issues.length - 1;
-  if (!z) { $("zNr").textContent = ""; body.innerHTML = `<div class="empty">Noch ist keine Ausgabe erschienen. Die Dorfzeitung erscheint jede Woche am Montag.</div>`; return; }
-  $("zNr").textContent = `Ausgabe ${idx + 1} von ${issues.length}`;
+  if (!z) { $("zNr").textContent = ""; body.innerHTML = `<div class="empty">${T.empty}</div>`; return; }
+  $("zNr").textContent = T.issueOf(idx + 1, issues.length);
   body.innerHTML =
     `<div class="mast"><div class="pn">${esc(z.paper)}</div>` +
-    `<div class="meta"><span>Nr. ${z.nr}</span><span>Jahr ${z.year}, Tag ${z.day}</span><span>Preis: ein Gruß am Brunnen</span></div></div>` +
-    `<div class="headline">${esc(z.title)}</div><div class="byline">verfasst von ${esc(z.author)}</div>` +
-    `<div class="cols">${z.articles.map((a) => `<article class="${a.kind}"><h3>${esc(a.kind === "meinung" ? a.head.replace(/^(meine\s+)?meinung\s*[:·–-]\s*/i, "") : a.head)}</h3><p>${esc(a.text)}</p></article>`).join("")}</div>` +
-    `<div class="foot">${z.ai ? "Geschrieben mit Feder und Eigensinn." : "Aus der Chronik zusammengetragen."} · Alle Angaben ohne Gewähr – der Verfasser hat seine eigene Sicht.</div>`;
+    `<div class="meta"><span>${T.nr(z.nr)}</span><span>${T.date(z.year, z.day)}</span><span>${T.price}</span></div></div>` +
+    `<div class="headline">${esc(z.title)}</div><div class="byline">${esc(T.byline(z.author))}</div>` +
+    `<div class="cols">${z.articles.map((a) => `<article class="${a.kind}"><h3>${esc(a.kind === "meinung" ? a.head.replace(T.opinionPrefix, "") : a.head)}</h3><p>${esc(a.text)}</p></article>`).join("")}</div>` +
+    `<div class="foot">${z.ai ? T.footAi : T.footPlain} · ${T.footTail}</div>`;
 }
 
-/** badges for the agent panel: Skeptiker / Hüter des alten Wissens / Chronist */
+/** badges for the agent panel: skeptic / keeper of the old knowledge / chronicler */
 export function haltungBadge(d: AgentDetail): string {
   const b: string[] = [];
-  if (d.haltung === "skeptiker") b.push(`<span class="hb sk" title="Glaubt nur, was man vor Zeugen prüfen kann, und redet anderen ihren Aberglauben aus">Skeptiker</span>`);
-  if (d.haltung === "hueter") b.push(`<span class="hb hu" title="Hält am überlieferten Wissen fest und misstraut Versuchen">Hüter des alten Wissens</span>`);
-  if (d.chronist) b.push(`<span class="hb ch" title="Schreibt jede Woche die Dorfzeitung">Chronist</span>`);
+  if (d.haltung === "skeptiker") b.push(`<span class="hb sk" title="${T.skepticTip}">${T.skeptic}</span>`);
+  if (d.haltung === "hueter") b.push(`<span class="hb hu" title="${T.keeperTip}">${T.keeper}</span>`);
+  if (d.chronist) b.push(`<span class="hb ch" title="${T.chroniclerTip}">${T.chronicler}</span>`);
   return b.length ? `<li class="haltung">${b.join("")}</li>` : "";
 }

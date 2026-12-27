@@ -1,10 +1,10 @@
-// [Freizeit] small props at leisure gatherings (Stats.freizeit.gatherings from server/freizeit.ts):
-//  • Kegeln: a plank-edged skittle alley with turned (lathe) pins, a wooden ball rolling towards them,
+// [Leisure] small props at leisure gatherings (Stats.freizeit.gatherings from server/freizeit.ts):
+//  • Skittles: a plank-edged skittle alley with turned (lathe) pins, a wooden ball rolling towards them,
 //    a pin rack and a bench with a beer mug for the players
-//  • Tanz: a ribbon pole with a green wreath and fluttering bands, a string of bunting, a bench with a drum
+//  • Dance: a ribbon pole with a green wreath and fluttering bands, a string of bunting, a bench with a drum
 //    and a fiddle case, a little barrel
 //  • Kinder: a chalk hopscotch, coloured marbles, a skipping rope, a hoop and a stick
-// [Natur] style pass: vertex-coloured merged pieces (one draw call per static group), soft shapes, shadows.
+// [Nature] style pass: vertex-coloured merged pieces (one draw call per static group), soft shapes, shadows.
 // One small group per kind, created once, only moved and shown/hidden.
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";

@@ -1,13 +1,9 @@
-// [Engel/Dämon] client side of server/seelen.ts: god-mode buttons, the "Seelenwaage" box in the
-// Übersicht (balance needle, history curve, per-villager leaning) and the soul line in the agent panel.
+// [Angel/Demon] client side of server/seelen.ts: god-mode buttons, the "Scales of Souls" box in the
+// overview (balance needle, history curve, per-villager leaning) and the soul line in the agent panel.
 import type { AgentDetail, GodEvent, SeelenView } from "../shared/protocol.ts";
+import { T } from "./text/seelen.ts";
 
-export const GOD_SEELEN: { ev: GodEvent; label: string; tip: string }[] = [
-  { ev: "fig_engel", label: "Raffael senden", tip: "Der Engel Raffael kommt (als stiller Pilger) ins Dorf – oder kehrt jetzt zurück" },
-  { ev: "fig_daemon", label: "Bartimäus senden", tip: "Der Dämon Bartimäus kommt (als Wanderhändler) ins Dorf – oder kehrt jetzt zurück" },
-  { ev: "seelen_raffael", label: "Raffael wirkt", tip: "Raffael hat sofort einen Einfall: heilen, trösten, ins Gewissen reden, versöhnen …" },
-  { ev: "seelen_bartimaeus", label: "Bartimäus flüstert", tip: "Bartimäus hat sofort einen Einfall: Neid, Gier, Stolz, Eifersucht, Glückstaler …" },
-];
+export const GOD_SEELEN: { ev: GodEvent; label: string; tip: string }[] = (["fig_engel", "fig_daemon", "seelen_raffael", "seelen_bartimaeus"] as const).map((ev) => ({ ev, ...T.god[ev] }));
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const LIGHT = "#f2dc8a", SHADOW = "#c0504a";
@@ -60,22 +56,22 @@ export function drawSeelen(dash: HTMLElement, v: SeelenView | undefined) {
   }
   box.style.display = "";
   const pos = 50 + v.balance * 50;
-  const who = (f: SeelenView["raffael"] | SeelenView["bartimaeus"], role: string) => f ? `${esc(f.name)} (${role}): ${f.here ? "im Dorf" : "fort"}${f.note ? ` – ${esc(f.note)}` : ""}` : `${role}: noch nicht angekommen`;
+  const who = (f: SeelenView["raffael"] | SeelenView["bartimaeus"], role: string) => f ? T.whoLine(esc(f.name), role, !!f.here, f.note ? esc(f.note) : undefined) : T.notArrived(role);
   const deeds = Object.entries(v.deeds).filter(([, n]) => n > 0).map(([k, n]) => `<span class="tag"><b>${n}</b> ${esc(k)}</span>`).join(" ");
-  const dots = v.per.map(([, name, l, s]) => `<b style="background:${leanCol(l - s)}" title="${esc(name)} – Licht ${l.toFixed(2)} · Schatten ${s.toFixed(2)}"></b>`).join("");
-  box.innerHTML = `<div class="dd">Seelenwaage <span class="dim">(nur der Beobachter weiß, wer die beiden sind)</span></div>` +
+  const dots = v.per.map(([, name, l, s]) => `<b style="background:${leanCol(l - s)}" title="${T.dotTitle(esc(name), l.toFixed(2), s.toFixed(2))}"></b>`).join("");
+  box.innerHTML = `<div class="dd">${T.dashHead} <span class="dim">${T.dashHeadNote}</span></div>` +
     `<div class="sw"><span style="left:6px">Bartimäus</span><span style="right:6px">Raffael</span><i style="left:${pos.toFixed(1)}%"></i></div>` +
     `<div class="dgrid">` +
-    `<span class="k">Waage</span><span>${v.balance >= 0 ? "+" : ""}${v.balance.toFixed(2)} · Licht ${v.light.toFixed(2)} / Schatten ${v.shadow.toFixed(2)}</span>` +
-    `<span class="k">Seelen</span><span>${v.counts.licht} zum Licht · ${v.counts.mitte} unentschieden · ${v.counts.schatten} zum Schatten</span>` +
-    `<span class="k">Gewissen</span><span>Ø ${Math.round(v.conscience * 100)} % · Herzenshärte ${Math.round(v.dark * 100)} %</span>` +
-    `<span class="k">Engel</span><span>${who(v.raffael, "Pilger")}${v.raffael ? ` · Kraft ${Math.round(v.raffael.kraft * 100)} %` : ""}</span>` +
-    `<span class="k">Dämon</span><span>${who(v.bartimaeus, "Händler")}</span>` +
-    (v.rumours.length ? `<span class="k">Gerüchte</span><span>${v.rumours.map(esc).join(" · ")}</span>` : "") +
+    `<span class="k">${T.scales}</span><span>${T.scalesLine(`${v.balance >= 0 ? "+" : ""}${v.balance.toFixed(2)}`, v.light.toFixed(2), v.shadow.toFixed(2))}</span>` +
+    `<span class="k">${T.souls}</span><span>${T.soulsLine(v.counts.licht, v.counts.mitte, v.counts.schatten)}</span>` +
+    `<span class="k">${T.conscience}</span><span>${T.conscienceLine(Math.round(v.conscience * 100), Math.round(v.dark * 100))}</span>` +
+    `<span class="k">${T.angel}</span><span>${who(v.raffael, T.rolePilgrim)}${v.raffael ? T.power(Math.round(v.raffael.kraft * 100)) : ""}</span>` +
+    `<span class="k">${T.demon}</span><span>${who(v.bartimaeus, T.roleTrader)}</span>` +
+    (v.rumours.length ? `<span class="k">${T.rumours}</span><span>${v.rumours.map(esc).join(" · ")}</span>` : "") +
     `</div><canvas width="300" height="54"></canvas>` +
     (dots ? `<div class="dots">${dots}</div>` : "") +
     (deeds ? `<div class="dproj">${deeds}</div>` : "") +
-    (v.lastMeeting ? `<div class="meet">Zuletzt am Brunnen (${esc(v.lastMeeting)})</div>` : "");
+    (v.lastMeeting ? `<div class="meet">${T.lastMeeting(esc(v.lastMeeting))}</div>` : "");
   // history curve of the balance (−1 … +1, zero line in the middle)
   const c = box.querySelector("canvas")!, x = c.getContext("2d")!;
   const W = c.width, H = c.height, h = v.hist;
@@ -99,12 +95,12 @@ export function renderSeele(d: AgentDetail) {
     if (!after) return;
     el = document.createElement("section");
     el.id = "pSeele";
-    el.title = "Seelenwaage: Einfluss von Raffael (Licht) und Bartimäus (Schatten)";
+    el.title = T.soulTitle;
     after.insertAdjacentElement("afterend", el);
   }
   const s = d.seele;
   if (!s) { el.innerHTML = ""; return; }
   const bar = (v: number, col: string) => `<span class="sb"><span style="width:${Math.round(Math.min(1, v) * 100)}%;background:${col}"></span></span>`;
-  el.innerHTML = `<div class="sl">Licht ${bar(s.light, LIGHT)} Schatten ${bar(s.shadow, SHADOW)}</div>` +
+  el.innerHTML = `<div class="sl">${T.light} ${bar(s.light, LIGHT)} ${T.shadow} ${bar(s.shadow, SHADOW)}</div>` +
     (s.notes.length ? `<div>${s.notes.map((n) => `<span class="sn">${esc(n)}</span>`).join("")}</div>` : "");
 }

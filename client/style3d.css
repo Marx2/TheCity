@@ -342,7 +342,7 @@ kbd { display: inline-block; font: 700 10.5px/1 var(--sans); padding: 3px 5px 2p
 .list.ideas .cb { flex: 0 0 70px; height: 6px; border-radius: 3px; background: rgba(0,0,0,.35); overflow: hidden; }
 .list.ideas .cb span { display: block; height: 100%; border-radius: 3px; }
 
-/* [Leben] life goals in the agent panel */
+/* [Life] life goals in the agent panel */
 .list.goals li { padding: 6px 0 7px; border-bottom: 1px solid rgba(236,200,120,.08); }
 .list.goals li.lnote { font-size: 13.5px; color: #e8d8b0; padding: 3px 0; border-bottom: none; }
 .list.goals li.lnote::before { content: "· "; opacity: .6; }
@@ -354,7 +354,7 @@ kbd { display: inline-block; font: 700 10.5px/1 var(--sans); padding: 3px 5px 2p
 .list.goals .gb { flex: 0 0 70px; height: 6px; border-radius: 3px; background: rgba(0,0,0,.35); overflow: hidden; }
 .list.goals .gb span { display: block; height: 100%; border-radius: 3px; }
 
-/* [Drama] god panel groups, Ruf & Fehden, Dorfordnung */
+/* [Drama] god panel groups, reputation & feuds, village order */
 .dramaRuf { margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(236,200,120,.12); }
 .dramaNotes { display: flex; flex-wrap: wrap; gap: 4px; margin: 5px 0; }
 .dramaFeuds li { display: flex; align-items: center; gap: 6px; font-size: 13.5px; }
@@ -363,7 +363,7 @@ kbd { display: inline-block; font: 700 10.5px/1 var(--sans); padding: 3px 5px 2p
 #dashDorf .dproj .k, #dashLand .dproj .k { color: var(--dim); font: 400 12.5px var(--sans); margin-right: 4px; }
 #dashSmithy .dgrid { margin-top: 10px; }
 
-/* [Häuser] Hausgeschichte in the building panel */
+/* [Houses] house history in the building panel */
 #bHouse .hgrid { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 14px; margin: 2px 2px 8px; }
 #bHouse .k { color: var(--dim); font: 400 12px/1.7 var(--sans); }
 #bHouse .hcond { display: flex; align-items: center; gap: 8px; }
@@ -371,7 +371,7 @@ kbd { display: inline-block; font: 700 10.5px/1 var(--sans); padding: 3px 5px 2p
 #bHouse .hlog li { font-size: 13.5px; }
 #bHouse .hlog li .dim { font: 700 10.5px var(--sans); margin-right: 4px; }
 
-/* [Transport] floating work-site labels (Erzgrube, Kohlenmeiler, Schmelzofen), goto buttons, site panel */
+/* [Transport] floating work-site labels (ore mine, charcoal stack, smelting furnace), goto buttons, site panel */
 .tr-site { position: absolute; left: 0; top: 0; translate: -50% -100%; transform-origin: 50% 100%; white-space: nowrap; pointer-events: auto; cursor: pointer;
   display: flex; align-items: center; gap: 6px; padding: 3px 11px 3px 4px; border-radius: 8px; font: 700 14px/1.1 var(--serif);
   color: var(--paper); background: linear-gradient(#4a3322, #2c1e14); border: 1px solid #120c07;
@@ -391,7 +391,7 @@ kbd { display: inline-block; font: 700 10.5px/1 var(--sans); padding: 3px 5px 2p
 #bSite .trw.here b { color: var(--gold); }
 #bSite .trnone { margin-top: 8px; font-style: italic; }
 
-/* [Wirtschaft] Lager & Wirtschaft (client/economy.ts) */
+/* [Economy] stores & economy (client/economy.ts) */
 #dashEcon .dgrid { margin-bottom: 6px; }
 #dashEcon .erow { display: grid; grid-template-columns: 96px 1fr; gap: 3px 12px; margin-top: 9px; align-items: start; }
 #dashEcon .erow > .k { color: var(--gold); font: 600 13px/1.6 var(--serif); font-variant: small-caps; letter-spacing: .8px; }
@@ -404,7 +404,7 @@ kbd { display: inline-block; font: 700 10.5px/1 var(--sans); padding: 3px 5px 2p
 #dashEcon .elegs { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 4px; color: var(--dim); font: 400 11.5px var(--sans); }
 #dashEcon .eleg i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
 
-/* [Wohnen] Hausstufe, Plätze, Versorgung und Baustelle im Gebäudepanel (client/wohnen.ts) */
+/* [Housing] house tier, places, supply and building site in the building panel (client/wohnen.ts) */
 #bWohnen { margin: 10px 0 4px; font-size: 14px; }
 #bWohnen .wrow { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 5px; }
 #bWohnen .wst { font: 700 12.5px/1 var(--sans); padding: 5px 9px; border-radius: 6px; color: #fff2d8; box-shadow: inset 0 0 0 1px rgba(255,235,200,.25); background: #4a4030; }
@@ -420,7 +420,7 @@ kbd { display: inline-block; font: 700 10.5px/1 var(--sans); padding: 3px 5px 2p
 #bWohnen .wmat { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 4px; }
 #bWohnen .wmat span { padding: 1px 6px; border-radius: 5px; background: rgba(0,0,0,.25); color: #e0c8a0; font: 400 11.5px/1.5 var(--sans); }
 #bWohnen .wmat span.ok { color: var(--good); }
-/* [Freizeit] Wohnen/Freizeit lines in the person panel */
+/* [Leisure] Wohnen/Freizeit lines in the person panel */
 #pGoals li.wli { list-style: none; margin-bottom: 4px; font-size: 14px; }
 
 /* ---------- responsive */
@@ -440,7 +440,7 @@ kbd { display: inline-block; font: 700 10.5px/1 var(--sans); padding: 3px 5px 2p
 /* [Touch] no browser pinch/double-tap zoom or rubber-band scrolling on tablets */
 html, body { touch-action: manipulation; overscroll-behavior: none; }
 
-/* [Suche] person / building search */
+/* [Search] person / building search */
 #suche { position: fixed; top: 74px; left: 50%; transform: translateX(-50%); width: min(440px, 92vw); display: none; flex-direction: column; z-index: 9;
   background: var(--glass); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); padding: 10px; backdrop-filter: blur(6px); }
 #suche.open { display: flex; animation: drop .18s ease-out; }

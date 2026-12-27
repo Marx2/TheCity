@@ -1,4 +1,4 @@
-// Post-processing ([Welt], quality-scaled):
+// Post-processing ([World], quality-scaled):
 //   MSAA render (+ depth texture) → GTAO ambient occlusion (depth-only, no extra scene pass; mittel at half res)
 //   → soft bloom (lit windows, fire, lanterns at night) → tone mapping/sRGB (OutputPass)
 //   → "finish": AO multiply, tilt-shift blur at the top/bottom edges, colour grade (warm painterly look),

@@ -7,12 +7,13 @@ import { looseJson } from "../../../server/ai/llm.ts";
 
 const N = Number(process.argv[2] ?? 300), PAR = Number(process.argv[3] ?? 3), TAG = process.argv[4] ?? "student", SYS = process.argv[5] ?? "short";
 const URL = (process.env.LLM_URL ?? "http://127.0.0.1:8015/v1") + "/chat/completions", MODEL = process.env.MODEL ?? "dorf-dialog";
+// German on purpose: the distilled village model was trained on German prompts
 const SHORT_SYS = "Dorfdialog als JSON.";
 type T = { system: string; user: string; max_tokens: number; temperature: number; gemma_out: string; gemma_ms: number; gemma_finish?: string; gemma_outtok: number };
 const test: T[] = readFileSync("ai/distill/data/test.jsonl", "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).slice(0, N);
 type Rec = { req: { messages: { role: string; content: string }[] } };
 
-// ---- scoring copied verbatim from tools/ab-dialog.ts
+// ---- scoring copied from tools/ab-dialog.ts (the held-out test prompts are German, so only the German patterns are needed)
 const DIALECT = /\b(nit|net|hab|Leut|is|gell|des|bissl|ham|nix|grad|auf'm|in'n|mei|i)\b|'s\b/i;
 interface Score { json: boolean; lines: number; want: number; alt: number; self: number; dialect: number; long: number; outcomeOk: boolean | null; trunc: boolean; ms: number; outTok: number; chars: number }
 function score(r: Rec, out: string, ms: number, outTok: number, finish?: string): Score {
@@ -40,18 +41,18 @@ function sum(rs: Score[]) {
   const ms = rs.map((r) => r.ms).sort((a, b) => a - b), oc = rs.filter((r) => r.outcomeOk !== null);
   const pct = (x: number, d: number) => (d ? ((100 * x) / d).toFixed(1) + " %" : "-");
   return {
-    "gültiges JSON": pct(ok.length, n),
-    "Zeilenzahl genau": pct(ok.filter((r) => r.lines === r.want).length, ok.length),
-    "Sprecherwechsel korrekt": pct(ok.reduce((a, r) => a + r.alt, 0), L),
-    "redet sich selbst an": pct(ok.reduce((a, r) => a + r.self, 0), L),
-    "Zeilen mit Dialekt/Umgangssprache": pct(ok.reduce((a, r) => a + r.dialect, 0), L),
-    "Zeilen > 110 Zeichen": pct(ok.reduce((a, r) => a + r.long, 0), L),
-    "Ausgang wie vorgegeben": pct(oc.filter((r) => r.outcomeOk).length, oc.length),
-    "abgeschnitten": pct(rs.filter((r) => r.trunc).length, n),
-    "Ø Zeichen pro Zeile": (ok.reduce((a, r) => a + r.chars, 0) / L).toFixed(0),
-    "Ø Ausgabe-Token": (rs.reduce((a, r) => a + r.outTok, 0) / (n || 1)).toFixed(0),
-    "Antwortzeit Median": (ms[n >> 1]! / 1000).toFixed(2) + " s",
-    "Antwortzeit 95 %": (ms[Math.floor(n * 0.95)]! / 1000).toFixed(2) + " s",
+    "valid JSON": pct(ok.length, n),
+    "exact line count": pct(ok.filter((r) => r.lines === r.want).length, ok.length),
+    "speaker alternation correct": pct(ok.reduce((a, r) => a + r.alt, 0), L),
+    "addresses itself": pct(ok.reduce((a, r) => a + r.self, 0), L),
+    "lines with dialect/colloquial speech": pct(ok.reduce((a, r) => a + r.dialect, 0), L),
+    "lines > 110 characters": pct(ok.reduce((a, r) => a + r.long, 0), L),
+    "outcome as prescribed": pct(oc.filter((r) => r.outcomeOk).length, oc.length),
+    "truncated": pct(rs.filter((r) => r.trunc).length, n),
+    "avg characters per line": (ok.reduce((a, r) => a + r.chars, 0) / L).toFixed(0),
+    "avg output tokens": (rs.reduce((a, r) => a + r.outTok, 0) / (n || 1)).toFixed(0),
+    "response time median": (ms[n >> 1]! / 1000).toFixed(2) + " s",
+    "response time 95 %": (ms[Math.floor(n * 0.95)]! / 1000).toFixed(2) + " s",
   };
 }
 // ----
@@ -82,9 +83,9 @@ const wall0 = performance.now();
 await Promise.all(Array.from({ length: PAR }, worker));
 const wall = (performance.now() - wall0) / 1000;
 const A = sum(resA), B = sum(resB);
-let md = `# Eval ${TAG}: Gemma (erfasst) vs. ${MODEL}\n\n${resB.length} zurückgehaltene Prompts, ${PAR} parallel, Fehler: ${errs}, System-Prompt: ${SYS}.\n` +
-  `Wandzeit ${wall.toFixed(0)} s → ${(resB.length / wall * 60).toFixed(1)} Dialoge/min, ${(outTokTotal / wall).toFixed(0)} Ausgabe-Token/s gesamt.\n` +
-  `Gemma-Zeiten stammen aus dem Live-Betrieb (unter Last).\n\n| Messgröße | Gemma-4-26B | ${TAG} |\n|---|---|---|\n`;
+let md = `# Eval ${TAG}: Gemma (captured) vs. ${MODEL}\n\n${resB.length} held-out prompts, ${PAR} in parallel, errors: ${errs}, system prompt: ${SYS}.\n` +
+  `Wall time ${wall.toFixed(0)} s → ${(resB.length / wall * 60).toFixed(1)} dialogues/min, ${(outTokTotal / wall).toFixed(0)} output tokens/s overall.\n` +
+  `Gemma timings come from live operation (under load).\n\n| Metric | Gemma-4-26B | ${TAG} |\n|---|---|---|\n`;
 for (const k of Object.keys(A)) md += `| ${k} | ${(A as any)[k]} | ${(B as any)[k]} |\n`;
 writeFileSync(`ai/distill/eval/${TAG}.md`, md);
 writeFileSync(`ai/distill/eval/${TAG}-rows.json`, JSON.stringify(rows, null, 1));

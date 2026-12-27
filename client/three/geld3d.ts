@@ -1,14 +1,14 @@
-// [Geld] 3D effects of server/geld.ts (driven by Stats.geld.fx and Stats.entw.fx):
-//   • Verfall: worn council buildings get rubble, fallen planks and dark moss stains around them; a decayed town wall loses
+// [Money] 3D effects of server/geld.ts (driven by Stats.geld.fx and Stats.entw.fx):
+//   • Decay: worn council buildings get rubble, fallen planks and dark moss stains around them; a decayed town wall loses
 //     stones (rubble along the ring), worn paving shows grass tufts and holes (dark lanterns: see entw3d.ts, fx.lit)
-//   • Stiftungen: Denkmal (statue on a plinth), Figurenbrunnen, Rosenfenster an der Kirche (glows at night), Glocke im Glockenstuhl,
-//     Rathausuhr
-//   • Feste: bunting across the plaza and a ribbon pole while a festival paid by the treasury is on
-//   • Einquartierung: tents of the lord's men next to the inn
+//   • endowments: monument (statue on a plinth), figure fountain, rose window on the church (glows at night), bell in the belfry,
+//     town hall clock
+//   • festivals: bunting across the plaza and a ribbon pole while a festival paid by the treasury is on
+//   • billeting: tents of the lord's men next to the inn
 // Static parts are rebuilt only when their key changes.
 import * as THREE from "three";
 import type { Building, EntwView, GeldView, WorldMap } from "../../shared/protocol.ts";
-import { rathausClockSpot } from "./models/entw.ts"; // [Optik2]
+import { rathausClockSpot } from "./models/entw.ts"; // [Visuals2]
 
 const hash = (x: number, y: number) => { const h = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return h - Math.floor(h); };
 function doorRot(b: Building): number {
@@ -58,7 +58,7 @@ export class GeldFx {
     for (let i = 0; i < this.flags.length; i++) { const f = this.flags[i]!; f.rotation.x = Math.sin(t * 3 + i * 0.7) * 0.25; }
   }
 
-  // ------------------------------------------------------------ Verfall
+  // ------------------------------------------------------------ Decay
   private wear(map: WorldMap, buildings: Building[], worn: (readonly [string, number])[], cx: number, cy: number, R: number) {
     const grp = new THREE.Group();
     const stone = new THREE.MeshStandardMaterial({ color: 0x8a8275, roughness: 1 });
@@ -104,7 +104,7 @@ export class GeldFx {
     return grp;
   }
 
-  // ------------------------------------------------------------ Stiftungen
+  // ------------------------------------------------------------ endowments
   private stift(buildings: Building[], ids: string[], cx: number, cy: number) {
     const grp = new THREE.Group();
     const stone = new THREE.MeshStandardMaterial({ color: 0xc8c0b0, roughness: 0.85 });
@@ -163,7 +163,7 @@ export class GeldFx {
     }
     const rh = buildings.find((b) => b.kind === "rathaus");
     if (rh && ids.includes("ratsuhr")) {
-      const side = Math.abs(Math.sin(doorRot(rh))) > 0.5; // [Optik2] on the clock tower of the new town hall model
+      const side = Math.abs(Math.sin(doorRot(rh))) > 0.5; // [Visuals2] on the clock tower of the new town hall model
       const spot = rathausClockSpot(side ? rh.h : rh.w, side ? rh.w : rh.h);
       const p = toWorld(rh, 0, spot.y, spot.z);
       const c = new THREE.Group(); c.position.copy(p); c.rotation.y = doorRot(rh); c.scale.setScalar(spot.r / 0.2);
@@ -207,7 +207,7 @@ export class GeldFx {
     return grp;
   }
 
-  // ------------------------------------------------------------ Einquartierung
+  // ------------------------------------------------------------ Billeting
   private tents(inn: Building, n: number) {
     const grp = new THREE.Group();
     const canvas = new THREE.MeshStandardMaterial({ color: 0x8a3030, roughness: 0.95, side: THREE.DoubleSide });

@@ -1,4 +1,4 @@
-// [Wohnen] construction sites (server/wohnen.ts):
+// [Housing] construction sites (server/wohnen.ts):
 //   buildBaustelle — a new house growing with Building.construction (0..1): staked plot + dug pit → stone foundation →
 //                    timber frame rising storey by storey → rafters → partly closed walls and a roof being laid;
 //                    around it a material yard (stacked boards, stones, a brick pallet, a sawhorse) and a ladder.
@@ -75,7 +75,7 @@ export function buildBaustelle(c: BCtx, b: { construction?: number; stufe?: numb
   const wallP = Math.max(0, Math.min(1, (p - 0.55) / 0.25));
   if (wallP > 0) {
     const wh = top - base;
-    // [Gebäude] wall material of the future tier: loam (Hütte), plaster (Fachwerk), sandstone (Bürgerhaus), brick (Stadthaus)
+    // [Building] wall material of the future tier: loam (hut), plaster (timber frame), sandstone (burgher house), brick (town house)
     const col = stufe >= 4 ? 0xb8684a : stufe >= 3 ? 0xdccaa8 : stufe === 1 ? 0xc0a078 : 0xeadfca;
     const key = stufe >= 4 ? "brick" as const : stufe >= 3 ? "ashlar" as const : stufe === 1 ? "loam" as const : "plaster" as const;
     kit.add(key, box(w * wallP, wh, 0.03), { pos: [-w / 2 + (w * wallP) / 2, base + wh / 2, cz - d / 2 + 0.02], color: col });

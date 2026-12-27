@@ -1,9 +1,9 @@
-// [Wesen] 3D model of the altar of the higher being (server/wesen.ts, BuildingKind "altar", footprint 2×2):
-//   tier 1 Steinhaufen — a cairn of field stones with a single candle
-//   tier 2 Schrein     — a small wooden wayside shrine on a post, candles inside, offerings and a ring of stones
-//   tier 3 Altar       — a stone altar table on a step, candles, bowls with offerings, a standing stone behind
-//   tier 4 Tempel      — a small open temple: stepped platform, six columns, stone roof, altar block inside
-//   ruine              — toppled stones / broken columns, dark and mossy, no light
+// [Being] 3D model of the altar of the higher being (server/wesen.ts, BuildingKind "altar", footprint 2×2):
+//   tier 1 stone pile  — a cairn of field stones with a single candle
+//   tier 2 shrine      — a small wooden wayside shrine on a post, candles inside, offerings and a ring of stones
+//   tier 3 altar       — a stone altar table on a step, candles, bowls with offerings, a standing stone behind
+//   tier 4 temple      — a small open temple: stepped platform, six columns, stone roof, altar block inside
+//   ruin               — toppled stones / broken columns, dark and mossy, no light
 //   b.construction < 1 — the previous tier plus a pile of building material
 // Local frame as in kinds.ts: origin = footprint centre on the ground, front (+Z) faces the door.
 import * as THREE from "three";

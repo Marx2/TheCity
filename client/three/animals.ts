@@ -1,11 +1,11 @@
-// [Bewohner] Animals: cheap instanced critters with a vertex-shader gait (legs, head, tail, wings swing on the GPU;
+// [Residents] Animals: cheap instanced critters with a vertex-shader gait (legs, head, tail, wings swing on the GPU;
 // the CPU only moves one matrix per animal).
 //  • dogs that follow their owner through the village (and wait at the door while the owner is inside)
 //  • cats dozing on doorsteps and walls, now and then strolling a few steps
 //  • horses tied at the inn, pigs and geese around the farms
 //  • bird flocks crossing the valley at dawn and dusk
 //  • the kit (ox, horse, carter) is also used by transport3d.ts for the carts (turning wheels stay there)
-// Chickens, sheep, cows, ducks and circling birds live in village-detail.ts ([Optik]).
+// Chickens, sheep, cows, ducks and circling birds live in village-detail.ts ([Visuals]).
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Building, Season } from "../../shared/protocol.ts";

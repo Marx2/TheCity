@@ -1,58 +1,58 @@
-# Optik: Dorfleben, Details und individuelle Bewohner
+# Visuals: Village Life, Details and Individual Residents
 
-Module: `client/three/people-look.ts` (Aussehen der Bewohner), `client/three/people.ts` (Figur als ein Skinned Mesh), `client/three/village-detail.ts` (Dorfdetails und Tiere). Reiner Client-Code: keine Änderungen an Server, Protokoll oder Spielstand.
+Modules: `client/three/people-look.ts` (appearance of the residents), `client/three/people.ts` (figure as one skinned mesh), `client/three/village-detail.ts` (village details and animals). Pure client code: no changes to server, protocol or save.
 
-## 1. Bewohner (people.ts + people-look.ts)
+## 1. Residents (people.ts + people-look.ts)
 
-**Technik:** Jede Person ist jetzt **ein** `SkinnedMesh` mit starrer Gewichtung (11 Knochen: Körper, Oberkörper, Arme, Beine, Kopf sowie Augen, Mund und zwei Brauen). Die alten Pivot-Gruppen sind jetzt Knochen. Die Animation (Gehen, Arbeiten, Beten, Trinken …) ist unverändert. Werkzeug, Last und Stock hängen weiter als eigene Meshes an den Knochen. Ergebnis: **1 statt 6 Draw Calls pro Person**.
+**Technology:** Every person is now **one** `SkinnedMesh` with rigid weighting (11 bones: body, torso, arms, legs, head as well as eyes, mouth and two brows). The old pivot groups are now bones. The animation (walking, working, praying, drinking …) is unchanged. Tool, load and stick still hang as separate meshes on the bones. Result: **1 instead of 6 draw calls per person**.
 
-**Aussehen**, deterministisch aus Agenten-ID, Alter (`PEOPLE_ENV.year − birthYear`), Wohlstand (Tier des Wohnhauses, `HouseLook.tier`) und Jahreszeit:
-- **Proportionen:** Kinder sind nach Alter kleiner (Kleinkind 0,5 → 13 Jahre ≈ 0,9) und haben größere Köpfe, kürzere Beine und größere Augen. Erwachsene variieren in Größe (Frauen etwas kleiner), Beinlänge und Leibesumfang (mehr mit Alter und Wohlstand, manche ältere Männer mit Bauch). Alte gehen leicht gebeugt.
-- **Gesicht:** Augen mit Weiß, Iris (7 Farben) und Pupille. Brauen in Haarfarbe (bei Alten buschig und grau), 4 Nasenformen, Wangenrot (Kinder stärker), Ohrengröße, Lachfalten bei Alten. Bärte bei Männern: Schnurrbart, Vollbart, kurzer Bart, Ziegenbart, Koteletten (mit dem Alter häufiger). Brillen bei Gelehrten, beim Rechenmeister, bei manchen Lehrern und Alten.
-- **Mimik:** Der Mund lächelt oder hängt je nach gezeigter Emotion (`shown`/`intensity`). Brauen ziehen sich bei Wut zum V zusammen, heben sich bei Angst und Neugier und hängen bei Trauer. Die Personen blinzeln, haben beim Schlafen und Beten die Augen zu, bewegen beim Reden den Mund und schauen im Stehen gelegentlich umher.
-- **Haare:** Haarfarbe aus `look.hair`, bei Kindern etwas heller, ab etwa 38 Jahren zunehmend grau. Männer: kurz, Stirnfransen, zerzaust, lockig, lang, Zopf, Topfschnitt (Jungen), Geheimratsecken, Glatze. Frauen: Dutt, Zopf, zwei Zöpfe mit Schleifen, Kranzfrisur, offen mit Haarband, Haube (vor allem Ältere), Kopftuch. Kleinkinder: Haarbüschel oder Häubchen. Unter einem Hut entfallen Locken und Haube.
-- **Kleidung:** Frauen tragen oft Mieder über weißer Bluse (mit Puffärmeln), abgesetzte Rockfarbe, Saumborte (wohlhabend), Schürzen in verschiedenen Farben, Schultertuch (Ältere) und Halskette (wohlhabend). Männer tragen je nach Wohlstand Weste mit Knöpfen, einen Rock mit Kragen (Händler, Lehrer, Gelehrte, Reiche), Hosenträger (Arbeiter, Jungen), Halstuch, Kniebundhosen mit Strümpfen und Stiefel oder Holzschuhe (Arme). Jungen tragen Lederhosen, Mädchen Kittelschürzen. Arme sehen man an gedeckteren Farben und Flicken an, Reiche an kräftigeren Farben und Goldknöpfen.
-- **Jahreszeit:** Im Winter tragen Erwachsene einen vorne offenen Umhang mit Kapuze, dazu Schal, Wollkopftuch (Frauen), Pelz- oder Zipfelmütze (Männer, Kinder mit Bommel), Fäustlinge und Stiefel. Im Herbst haben manche einen Schal. Im Sommer krempeln Arbeiter die Ärmel hoch, manche tragen einen Strohhut, und arme Kinder laufen barfuß.
-- **Erhalten:** Alle Berufshüte und Schürzen (Bauer, Bäcker, Müller, Schmied, Jäger mit Feder, Heilerin, Nachtwächter mit Mantel, Weber, Bergmannsgugel, Köhler), die Werkzeuge und Lasten sowie die Sonderfiguren in ihrem eigenen Kostüm ohne Jahreszeit- oder Wohlstandsänderung: Gaukler, Philosoph (Bart, Hut, Umhang), Rechenmeister (Barett, Kragen, Brille), Sterndeuterin, Raffael (Pilgergewand, Muschel) und Bartimäus (roter Rock, Hut). Der Pfarrer trägt den Talar.
-- **Aktualisierung:** Etwa alle 2–3 s prüft jede Person (zeitlich versetzt) den Schlüssel aus Altersstufe, Jahreszeit, Tier, Beruf und Hut. Ändert er sich, wird nur diese Figur neu gebaut, etwa im Winter, an einem Geburtstag oder nach dem Umbau des Wohnhauses.
+**Appearance**, deterministic from agent ID, age (`PEOPLE_ENV.year − birthYear`), wealth (tier of the dwelling, `HouseLook.tier`) and season:
+- **Proportions:** Children are smaller by age (toddler 0.5 → 13 years ≈ 0.9) and have larger heads, shorter legs and larger eyes. Adults vary in height (women somewhat smaller), leg length and girth (more with age and wealth, some older men with a belly). The old walk slightly bent.
+- **Face:** Eyes with white, iris (7 colors) and pupil. Brows in hair color (bushy and gray on the old), 4 nose shapes, blush (stronger on children), ear size, laugh lines on the old. Beards on men: mustache, full beard, short beard, goatee, sideburns (more frequent with age). Glasses on scholars, the master of arithmetic, some teachers and old people.
+- **Facial expression:** The mouth smiles or droops depending on the shown emotion (`shown`/`intensity`). Brows draw together into a V with anger, rise with fear and curiosity and droop with grief. People blink, have their eyes closed when sleeping and praying, move the mouth when talking and occasionally look around when standing.
+- **Hair:** Hair color from `look.hair`, somewhat lighter on children, increasingly gray from about age 38. Men: short, bangs, tousled, curly, long, ponytail, bowl cut (boys), receding hairline, bald. Women: bun, braid, two braids with bows, wreath hairstyle, loose with hairband, bonnet (especially the elderly), headscarf. Toddlers: tuft of hair or little cap. Under a hat, curls and bonnet are omitted.
+- **Clothing:** Women often wear a bodice over a white blouse (with puffed sleeves), contrasting skirt color, hem border (wealthy), aprons in various colors, shawl (elderly) and necklace (wealthy). Depending on wealth, men wear a waistcoat with buttons, a coat with collar (traders, teachers, scholars, the rich), suspenders (workers, boys), neckerchief, knee breeches with stockings and boots or clogs (the poor). Boys wear leather breeches, girls smock aprons. The poor can be recognized by more muted colors and patches, the rich by stronger colors and gold buttons.
+- **Season:** In winter adults wear a cloak open at the front with a hood, plus scarf, wool headscarf (women), fur or pointed cap (men, children with a pompom), mittens and boots. In autumn some have a scarf. In summer workers roll up their sleeves, some wear a straw hat, and poor children go barefoot.
+- **Retained:** All job hats and aprons (farmer, baker, miller, smith, hunter with feather, healer, night watchman with coat, weaver, miner's hood, charcoal burner), the tools and loads, and the special figures in their own costume without season or wealth change: juggler, philosopher (beard, hat, cloak), master of arithmetic (beret, collar, glasses), stargazer, Raffael (pilgrim's robe, shell) and Bartimäus (red coat, hat). The priest wears the cassock.
+- **Updating:** About every 2–3 s each person (staggered in time) checks the key made of age stage, season, tier, job and hat. If it changes, only this figure is rebuilt, for example in winter, on a birthday or after the dwelling was rebuilt.
 
-## 2. Dorfdetails (village-detail.ts)
-Alles wird deterministisch aus Karte und Gebäuden gesetzt, nur auf erkundeten Feldern und nie auf Gebäuden oder Bäumen.
-- **Wege:** Randsteine an den Straßen bis etwa 9 Felder um den Dorfplatz, dezente Radspuren auf den Dorfstraßen (nicht im Winter), **Straßenlaternen** an den inneren Straßen (etwa alle 4 Felder, abwechselnd links und rechts). Sie leuchten nachts mit Glas, Lichthof und Lichtkegel am Boden. An Kreuzungen stehen **Wegweiser** mit einem Brett je abgehender Straße.
-- **Felder und Höfe:** Jägerzäune um die Felder (mit Lücken und Toren), eingezäunte **Weiden** an den Höfen (Schafe bzw. Kühe, mit Tränkfass), **Heumandl** neben den Feldern (Sommer/Herbst), **Gemüsebeet** mit Kohl, Bohnenstangen und Rüben (nicht im Winter), Fässer und Säcke am Hoftor.
-- **Werkstätten und Markt:** Holzstöße beim Holzfäller und Bäcker (im Winter mit Schneehaube), Mehlsäcke an der Mühle und Bäckerei, Fässer und Kisten an der Wirtschaft, Bänke an Kirche und Schule. Auf dem Markt stehen Kisten mit Äpfeln oder Kohl, Körbe, Säcke und Kürbisse.
-- **Dorf:** Wäscheleinen mit wehender Wäsche hinter einigen Häusern (nicht im Winter, nicht nachts), Bänke am Dorfplatz (Blick zur Mitte) und ein **Maibaum** mit Kranz, Bändern und Zunftschildern auf dem Platz. Am Ortsrand stehen zwei **Wegkreuze** mit Blumen. Dazu kommt ein **Teich** mit Steinrand, Schilf, Rohrkolben, Enten und einer Bank; im Winter ist er zugefroren.
-- **Blumenwiesen:** Auf den Wiesen um das Dorf blühen drei Paletten: im Frühling gelb, weiß und lila, im Sommer Mohn, Kornblume und Margerite, im Herbst Astern. Sie wiegen sich im Wind (Shader).
-- **Tiere** (animiert, Instancing): Hühner am Hoftor (picken, laufen herum, nachts im Stall), Schafe und Kühe auf der Weide (grasen mit gesenktem Kopf, wandern, im Winter im Stall), Hunde bei drei Häusern und am Platz, Enten auf dem Fluss nahe dem Dorf und auf dem Teich (dümpeln, im Winter weg). Am Tag kreisen zwei Vogelschwärme (im Winter nur einer, als Krähen). Über den Wiesen fliegen im Frühling und Sommer tagsüber Schmetterlinge, in Sommernächten Glühwürmchen.
-- **Rauch:** Alle Häuser und Werkstätten mit Kamin rauchen schon (`models/smoke.ts`). Daran wurde nichts geändert.
+## 2. Village details (village-detail.ts)
+Everything is placed deterministically from map and buildings, only on explored tiles and never on buildings or trees.
+- **Paths:** Curbstones along the roads up to about 9 tiles around the village square, subtle wheel ruts on the village roads (not in winter), **street lanterns** on the inner roads (about every 4 tiles, alternating left and right). They glow at night with glass, halo and a cone of light on the ground. At junctions stand **signposts** with one board per outgoing road.
+- **Fields and farms:** Picket fences around the fields (with gaps and gates), fenced **pastures** at the farms (sheep or cows, with a water barrel), **hay stacks** next to the fields (summer/autumn), **vegetable bed** with cabbage, bean poles and turnips (not in winter), barrels and sacks at the farm gate.
+- **Workshops and market:** Woodpiles at the woodcutter's and baker's (with a snow cap in winter), flour sacks at the mill and bakery, barrels and crates at the tavern, benches at church and school. At the market stand crates with apples or cabbage, baskets, sacks and pumpkins.
+- **Village:** Clotheslines with fluttering laundry behind some houses (not in winter, not at night), benches on the village square (facing the center) and a **maypole** with wreath, ribbons and guild signs on the square. At the edge of the village stand two **wayside crosses** with flowers. In addition there is a **pond** with a stone rim, reeds, cattails, ducks and a bench; in winter it is frozen over.
+- **Flower meadows:** On the meadows around the village three palettes bloom: in spring yellow, white and purple, in summer poppy, cornflower and daisy, in autumn asters. They sway in the wind (shader).
+- **Animals** (animated, instancing): Chickens at the farm gate (pecking, running around, in the coop at night), sheep and cows on the pasture (grazing with lowered head, wandering, in the stable in winter), dogs at three houses and on the square, ducks on the river near the village and on the pond (bobbing, gone in winter). In the daytime two flocks of birds circle (in winter only one, as crows). Over the meadows butterflies fly in spring and summer by day, fireflies on summer nights.
+- **Smoke:** All houses and workshops with a chimney already smoke (`models/smoke.ts`). Nothing was changed there.
 
-**Technik:** Statische Teile werden aus Vorlagen in wenige zusammengeführte, vertex-gefärbte Meshes gebacken. Die große Ebene „static“ ist für das Frustum Culling in 32×32-Felder-Chunks geteilt. Die Jahreszeit-Ebenen (Schnee, Heu, Beete, 3 × Blumen, Wäsche, Schilf, Laternenglas) sind je ein Mesh. Tiere, Vögel und Schmetterlinge sind InstancedMeshes, deren Matrizen auf der CPU aktualisiert werden (≈ 90 pro Frame). Glühwürmchen und Laternenschein sind Points.
+**Technology:** Static parts are baked from templates into a few merged, vertex-colored meshes. The large “static” layer is split into 32×32-tile chunks for frustum culling. The season layers (snow, hay, beds, 3 × flowers, laundry, reeds, lantern glass) are one mesh each. Animals, birds and butterflies are InstancedMeshes whose matrices are updated on the CPU (≈ 90 per frame). Fireflies and lantern glow are Points.
 
-## Zahlen (SwiftShader-Software-Rendering im Headless-Chromium, inkl. Schattenpass und Post-Processing)
-| Messung | vorher | nachher |
+## Numbers (SwiftShader software rendering in headless Chromium, incl. shadow pass and post-processing)
+| Measurement | before | after |
 |---|---|---|
-| 91 Bewohner (Lineup-Testseite): Draw Calls | 1 073 | **187** |
-| Dreiecke pro Bewohner | 2 454 | 3 461 (Sommer), ≈ 3 960 (Winter mit Umhang) |
-| Spiel, Übersicht `cam=34,26,48,20`: Draw Calls / Dreiecke pro Frame | 1 966 / 2,09 M | 1 504 / 2,26 M |
-| davon Dorfdetails (Ein/Aus-Vergleich) | – | +30 Calls / +112 k Dreiecke (Frame inkl. Schatten) |
-| Spiel, Nähe `cam=27,25,12,0` | – | 624 Calls / 3,31 M (ohne Details: 587 / 3,19 M) |
-| Dorfdetails statisch | – | 24 Meshes, ≈ 84 k Dreiecke, 9 Laternen, 5 Wäscheleinen; Tiere: 18 Hühner, 7 Schafe, 4 Kühe, 4 Hunde, 11 Enten |
-| FPS (SwiftShader, nicht aussagekräftig) | 15–20 | 13–17 (Schwankung je nach Uhrzeit/Personen im Bild) |
+| 91 residents (lineup test page): draw calls | 1 073 | **187** |
+| Triangles per resident | 2 454 | 3 461 (summer), ≈ 3 960 (winter with cloak) |
+| Game, overview `cam=34,26,48,20`: draw calls / triangles per frame | 1 966 / 2.09 M | 1 504 / 2.26 M |
+| of which village details (on/off comparison) | – | +30 calls / +112 k triangles (frame incl. shadows) |
+| Game, close `cam=27,25,12,0` | – | 624 calls / 3.31 M (without details: 587 / 3.19 M) |
+| Village details static | – | 24 meshes, ≈ 84 k triangles, 9 lanterns, 5 clotheslines; animals: 18 chickens, 7 sheep, 4 cows, 4 dogs, 11 ducks |
+| FPS (SwiftShader, not meaningful) | 15–20 | 13–17 (fluctuation depending on time of day/people in view) |
 
-Unterm Strich wird pro Frame deutlich weniger gezeichnet (−23 % Draw Calls in der Übersicht), bei leicht mehr Dreiecken (+8 %). Mit echter GPU sollte die Szene flüssiger laufen als vorher.
+All in all, markedly less is drawn per frame (−23 % draw calls in the overview), with slightly more triangles (+8 %). With a real GPU the scene should run more smoothly than before.
 
-## Hook-Zeilen in gemeinsamen Dateien (alle mit `[Optik]` markiert)
-- `client/three/scene.ts`: Import `createVillageDetail`; Feld `detail`; in `initWorld` erzeugen (try/catch); in `clearWorld` entsorgen; in `frame` `this.detail?.update(dt, ts, ls.night, f.season, cam)`.
-- `client/main3d.ts`: Import `PEOPLE_ENV`; beim `init` `PEOPLE_ENV.year` und `PEOPLE_ENV.tierOf`, bei jedem `tick` `PEOPLE_ENV.year`.
-- `client/three/people.ts`: neu geschrieben (Item-Geometrien unverändert übernommen). Die API `createPerson`/`PersonModel` ist gleich geblieben, ebenso `seelen3d`-Halo/Glut am Kopfknochen.
+## Hook lines in shared files (all marked `[Visuals]`)
+- `client/three/scene.ts`: import `createVillageDetail`; field `detail`; create in `initWorld` (try/catch); dispose in `clearWorld`; in `frame` `this.detail?.update(dt, ts, ls.night, f.season, cam)`.
+- `client/main3d.ts`: import `PEOPLE_ENV`; at `init` `PEOPLE_ENV.year` and `PEOPLE_ENV.tierOf`, at every `tick` `PEOPLE_ENV.year`.
+- `client/three/people.ts`: rewritten (item geometries taken over unchanged). The API `createPerson`/`PersonModel` stayed the same, as did the `seelen3d` halo/glow on the head bone.
 
-## Testen
-- Screenshots: `tools/shot.ts` bzw. Playwright gegen einen eigenen Server, URL-Parameter `cam=x,z,dist,yawDeg`, `minute=`, `season=`, `day=`. Im Browser liefert `__city.world.detail.stats()` Zähler und Positionen von Teich, Weiden usw.
-- Lineup aller Bewohner: eine eigene Testseite (Scratchpad), die `createPerson` mit den echten `AgentInfo`s aus `world.json` aufruft.
+## Testing
+- Screenshots: `tools/shot.ts` or Playwright against a dedicated server, URL parameters `cam=x,z,dist,yawDeg`, `minute=`, `season=`, `day=`. In the browser `__city.world.detail.stats()` returns counters and positions of pond, pastures etc.
+- Lineup of all residents: a dedicated test page (scratchpad) that calls `createPerson` with the real `AgentInfo`s from `world.json`.
 
-## Bekannte Lücken / Ideen
-- Dorfdetails werden nur beim `init` gebaut (auch nach einem Hausbau). Neu erkundete Felder bekommen erst nach einem Neuladen Details; in der Praxis betrifft das nur Felder weit draußen.
-- Es gibt keinen LOD für Bewohner: aus großer Entfernung werden Gesichtsdetails mitgezeichnet (≈ +1 000 Dreiecke pro Person). Bei Bedarf lässt sich eine zweite, einfache Geometrie mit demselben Skelett je nach Kameradistanz tauschen.
-- Die Wäsche wiegt nur im Shader (kein echter Stoff). Die Tiere weichen Bewohnern nicht aus. Hühner und Hunde laufen auch über Wege.
-- Teich und Weiden hängen von freien, flachen Flächen ab. Auf diesem Dorf haben 2 von 3 Höfen eine Weide.
-- Der Wohlstand der Bewohner kommt aus dem Haus-Tier, nicht aus dem eigenen Geldbeutel (der Client kennt keine Münzen).
+## Known gaps / ideas
+- Village details are only built at `init` (also after a house is built). Newly explored tiles only get details after a reload; in practice this only affects tiles far outside.
+- There is no LOD for residents: from a great distance the face details are drawn along (≈ +1 000 triangles per person). If needed, a second, simple geometry with the same skeleton can be swapped in depending on camera distance.
+- The laundry only sways in the shader (no real cloth). The animals do not make way for residents. Chickens and dogs also walk across paths.
+- Pond and pastures depend on free, flat areas. In this village 2 of 3 farms have a pasture.
+- The residents' wealth comes from the house tier, not from their own purse (the client knows no coins).

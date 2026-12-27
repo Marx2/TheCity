@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -17,48 +17,48 @@
   <div id="overlay"></div>
 
   <header id="topbar">
-    <div class="brand" title="TheCity – ein Dorf, das sich selbst erzählt"><span class="crest" id="crest"></span><span class="bn">TheCity</span></div>
+    <div class="brand" data-i18n-title="brandTitle" title="TheCity – a village that tells its own story"><span class="crest" id="crest"></span><span class="bn">TheCity</span></div>
     <div id="clock">
       <svg id="dial" viewBox="0 0 44 44" width="44" height="44" aria-hidden="true"></svg>
-      <div id="date">verbinde…</div>
+      <div id="date" data-i18n="connecting">connecting…</div>
     </div>
-    <div id="speed" class="seg" role="group" aria-label="Geschwindigkeit"></div>
+    <div id="speed" class="seg" role="group" data-i18n-aria-label="speedGroup" aria-label="Speed"></div>
     <div id="stats"></div>
     <div class="spacer"></div>
-    <button id="dashBtn" class="tb" title="Übersicht: Zustand der Zivilisation"><span class="tl">Übersicht</span></button>
-    <button id="godBtn" class="tb" title="Gott-Modus: von außen eingreifen"><span class="tl">Gott-Modus</span></button>
+    <button id="dashBtn" class="tb" data-i18n-title="dashBtnTitle" title="Overview: state of the civilisation"><span class="tl" data-i18n="dashBtn">Overview</span></button>
+    <button id="godBtn" class="tb" data-i18n-title="godBtnTitle" title="God mode: intervene from outside"><span class="tl" data-i18n="godBtn">God mode</span></button>
   </header>
   <div id="godPanel"></div>
 
-  <div id="banner">Verbindung getrennt… versuche neu zu verbinden</div>
+  <div id="banner" data-i18n="banner">Connection lost… trying to reconnect</div>
 
   <aside id="panel" class="card">
     <a id="pBack" class="back"></a>
     <div class="ph">
-      <div class="portrait"><span id="pFace" class="face"></span><span id="pSwatch" class="swatch" title="Kleidungsfarbe"></span></div>
+      <div class="portrait"><span id="pFace" class="face"></span><span id="pSwatch" class="swatch" data-i18n-title="swatchTitle" title="Clothing colour"></span></div>
       <div class="pt"><div id="pName"></div><div id="pSub"></div></div>
-      <button id="followBtn" class="ib" title="Kamera folgt dieser Person"></button>
-      <button id="panelClose" class="x" title="Schließen (Esc)"></button>
+      <button id="followBtn" class="ib" data-i18n-title="followTitle" title="The camera follows this person"></button>
+      <button id="panelClose" class="x" data-i18n-title="closeEsc" title="Close (Esc)"></button>
     </div>
     <nav class="tabs" id="pTabs">
-      <button data-tab="jetzt" class="on">Jetzt</button><button data-tab="wesen">Wesen</button><button data-tab="wissen">Wissen</button><button data-tab="leben">Leben</button>
+      <button data-tab="jetzt" class="on" data-i18n="tabNow">Now</button><button data-tab="wesen" data-i18n="tabCharacter">Character</button><button data-tab="wissen" data-i18n="tabKnowledge">Knowledge</button><button data-tab="leben" data-i18n="tabLife">Life</button>
     </nav>
     <div class="pb" id="pBody" data-tab="jetzt">
       <div class="pane" data-pane="jetzt">
         <section id="pNow"></section>
-        <h4>Bedürfnisse</h4><section id="pNeeds"></section>
+        <h4 data-i18n="needs">Needs</h4><section id="pNeeds"></section>
       </div>
       <div class="pane" data-pane="wesen">
-        <h4>Temperament</h4><section id="pTemp"></section>
-        <h4>Überzeugungen</h4><section id="pBel"></section>
+        <h4 data-i18n="temperament">Temperament</h4><section id="pTemp"></section>
+        <h4 data-i18n="beliefs">Beliefs</h4><section id="pBel"></section>
       </div>
       <div class="pane" data-pane="wissen">
-        <h4>Wissen &amp; Vermutungen</h4><ul id="pIdeas" class="list ideas"></ul>
+        <h4 data-i18n-html="knowledgeHyp">Knowledge &amp; hypotheses</h4><ul id="pIdeas" class="list ideas"></ul>
       </div>
       <div class="pane" data-pane="leben">
-        <h4>Lebensziele</h4><ul id="pGoals" class="list goals"></ul><!-- [Leben] -->
-        <h4>Beziehungen</h4><ul id="pRel" class="list rel"></ul>
-        <h4>Erinnerungen</h4><ul id="pMem" class="list mem"></ul>
+        <h4 data-i18n="goals">Life goals</h4><ul id="pGoals" class="list goals"></ul><!-- [Life] -->
+        <h4 data-i18n="relationships">Relationships</h4><ul id="pRel" class="list rel"></ul>
+        <h4 data-i18n="memories">Memories</h4><ul id="pMem" class="list mem"></ul>
       </div>
     </div>
   </aside>
@@ -67,37 +67,37 @@
     <div class="ph">
       <span id="bIcon" class="bicon"></span>
       <div class="pt"><div id="bName"></div><div id="bSub"></div></div>
-      <button id="bClose" class="x" title="Schließen (Esc)"></button>
+      <button id="bClose" class="x" data-i18n-title="closeEsc" title="Close (Esc)"></button>
     </div>
     <div class="pb">
       <section id="bSum"></section>
-      <h4 id="bInH">Gerade drinnen</h4><div id="bIn" class="rows"></div>
-      <div id="bTalkWrap"><h4>Gespräche drinnen</h4><ul id="bTalk" class="list talk"></ul></div>
-      <h4 id="bResH">Bewohner</h4><div id="bRes" class="rows"></div>
-      <div id="bHouse"></div><!-- [Häuser] Hausgeschichte -->
+      <h4 id="bInH" data-i18n="insideNow">Inside now</h4><div id="bIn" class="rows"></div>
+      <div id="bTalkWrap"><h4 data-i18n="talkInside">Talk inside</h4><ul id="bTalk" class="list talk"></ul></div>
+      <h4 id="bResH" data-i18n="residents">Residents</h4><div id="bRes" class="rows"></div>
+      <div id="bHouse"></div><!-- [Houses] house history -->
     </div>
   </aside>
 
   <section id="chronicle">
-    <div class="ch" id="chronToggle" title="Chronik ein-/ausklappen"><span class="chi" id="chronIco"></span>Chronik des Dorfes <span id="chronCount" class="count">0</span><span class="chev" id="chronChev"></span></div>
+    <div class="ch" id="chronToggle" data-i18n-title="chronToggleTitle" title="Collapse / expand the chronicle"><span class="chi" id="chronIco"></span><span data-i18n="chronTitle">Chronicle of the village</span> <span id="chronCount" class="count">0</span><span class="chev" id="chronChev"></span></div>
     <ul id="chronList"></ul>
   </section>
 
   <div id="mapFrame">
-    <div class="mh"><span id="mapIco"></span>Karte<span class="compass" title="Norden">N</span></div>
-    <canvas id="minimap" width="220" height="165" title="Klicken oder ziehen: Kamera springt dorthin"></canvas>
+    <div class="mh"><span id="mapIco"></span><span data-i18n="mapTitle">Map</span><span class="compass" data-i18n-title="north" title="North">N</span></div>
+    <canvas id="minimap" width="220" height="165" data-i18n-title="minimapTitle" title="Click or drag: the camera jumps there"></canvas>
   </div>
 
   <section id="dashboard" class="card" data-tab="verlauf">
-    <div class="dh"><span class="dt">Zustand der Zivilisation</span><span id="dashKpi" class="kpi"></span><button id="dashClose" class="x" title="Schließen"></button></div>
+    <div class="dh"><span class="dt" data-i18n="dashTitle">State of the civilisation</span><span id="dashKpi" class="kpi"></span><button id="dashClose" class="x" data-i18n-title="close" title="Close"></button></div>
     <nav class="tabs" id="dashTabs">
-      <button data-tab="verlauf" class="on">Verlauf</button><button data-tab="dorf">Dorfordnung</button><button data-tab="land">Land</button><button data-tab="wirtschaft">Wirtschaft</button><button data-tab="schmiede">Schmiede</button><button data-tab="seelen">Seelenwaage</button><button data-tab="wesen">Das Wesen</button><!-- [Wesen] --><button data-tab="gilden">Gilden</button><!-- [Gilden] --><button data-tab="entw">Entwicklung</button><!-- [Entwicklung] --><button data-tab="kasse">Kasse</button><!-- [Geld] -->
+      <button data-tab="verlauf" class="on" data-i18n="tabTrend">History</button><button data-tab="dorf" data-i18n="tabOrder">Village order</button><button data-tab="land" data-i18n="tabLand">Land</button><button data-tab="wirtschaft" data-i18n="tabEconomy">Economy</button><button data-tab="schmiede" data-i18n="tabSmithy">Smithy</button><button data-tab="seelen" data-i18n="tabSouls">Scales of souls</button><button data-tab="wesen" data-i18n="tabBeing">The Being</button><!-- [Being] --><button data-tab="gilden" data-i18n="tabGuilds">Guilds</button><!-- [Guilds] --><button data-tab="entw" data-i18n="tabDevelopment">Development</button><!-- [Development] --><button data-tab="kasse" data-i18n="tabTreasury">Treasury</button><!-- [Money] -->
     </nav>
     <div id="dashGrid"></div>
     <div id="dashFoot"></div>
   </section>
 
-  <div id="help"><kbd>Ziehen</kbd> verschieben · <kbd>Rechts ziehen</kbd> drehen &amp; neigen · <kbd>Q</kbd><kbd>E</kbd> drehen · <kbd>R</kbd><kbd>F</kbd> neigen · <kbd>Pos1</kbd> zurück · <kbd>Rad</kbd> zoomen · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> bewegen · <kbd>Leertaste</kbd> Pause · <kbd>Esc</kbd> schließen</div>
+  <div id="help" data-i18n-html="help"><kbd>Drag</kbd> pan · <kbd>Right-drag</kbd> rotate &amp; tilt · <kbd>Q</kbd><kbd>E</kbd> rotate · <kbd>R</kbd><kbd>F</kbd> tilt · <kbd>Home</kbd> reset · <kbd>Wheel</kbd> zoom · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Space</kbd> pause · <kbd>Esc</kbd> close</div>
 
   <script type="module" src="/main.js"></script>
 </body>

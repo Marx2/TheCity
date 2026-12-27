@@ -1,4 +1,4 @@
-// [Oberfläche] Villager portraits for the HUD: renders the person's real 3D model (head & shoulders) once into a small
+// [UI] Villager portraits for the HUD: renders the person's real 3D model (head & shoulders) once into a small
 // offscreen render target of the main renderer and caches the result as a data URL. Falls back to null (the UI then
 // draws an SVG face from the look colours) when no renderer is registered or WebGL fails.
 import * as THREE from "three";
@@ -79,7 +79,7 @@ export function portrait(info: AgentInfo, season: Season, year: number): string 
     cache.set(key, url);
     return url;
   } catch (e) {
-    console.warn("Porträt fehlgeschlagen", e);
+    console.warn("portrait rendering failed", e);
     failed = true;
     return null;
   }

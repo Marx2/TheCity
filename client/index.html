@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -14,48 +14,48 @@
 
   <header id="topbar">
     <div class="brand">TheCity</div>
-    <div id="date">verbinde…</div>
+    <div id="date" data-i18n="connecting">connecting…</div>
     <div id="speed" class="seg"></div>
     <div id="stats"></div>
     <div class="spacer"></div>
-    <button id="dashBtn" title="Zustand der Zivilisation">Übersicht</button>
-    <button id="godBtn" title="Von außen eingreifen">Gott-Modus</button>
+    <button id="dashBtn" data-i18n-title="dashBtnTitle2d" data-i18n="dashBtn2d" title="State of the civilisation">Overview</button>
+    <button id="godBtn" data-i18n-title="godBtnTitle2d" data-i18n="godBtn" title="Intervene from outside">God mode</button>
   </header>
   <div id="godPanel"></div>
 
-  <div id="banner">Verbindung getrennt… versuche neu zu verbinden</div>
+  <div id="banner" data-i18n="banner">Connection lost… trying to reconnect</div>
 
   <aside id="panel">
     <div class="ph">
       <span id="pSwatch" class="swatch"></span>
       <div class="pt"><div id="pName"></div><div id="pSub"></div></div>
-      <button id="followBtn" title="Kamera folgt">Folgen</button>
-      <button id="panelClose" class="x" title="Schließen">×</button>
+      <button id="followBtn" data-i18n-title="followTitle2d" data-i18n="follow2d" title="The camera follows">Follow</button>
+      <button id="panelClose" class="x" data-i18n-title="closeTitle2d" title="Close">×</button>
     </div>
     <div class="pb">
       <section id="pNow"></section>
-      <h4>Bedürfnisse</h4><section id="pNeeds"></section>
-      <h4>Temperament</h4><section id="pTemp"></section>
-      <h4>Überzeugungen</h4><section id="pBel"></section>
-      <h4>Beziehungen</h4><ul id="pRel" class="list"></ul>
-      <h4>Erinnerungen</h4><ul id="pMem" class="list mem"></ul>
+      <h4 data-i18n="needs">Needs</h4><section id="pNeeds"></section>
+      <h4 data-i18n="temperament">Temperament</h4><section id="pTemp"></section>
+      <h4 data-i18n="beliefs">Beliefs</h4><section id="pBel"></section>
+      <h4 data-i18n="relationships">Relationships</h4><ul id="pRel" class="list"></ul>
+      <h4 data-i18n="memories">Memories</h4><ul id="pMem" class="list mem"></ul>
     </div>
   </aside>
 
   <section id="chronicle">
-    <div class="ch" id="chronToggle">Chronik <span id="chronCount" class="count">0</span></div>
+    <div class="ch" id="chronToggle"><span data-i18n="chron2d">Chronicle</span> <span id="chronCount" class="count">0</span></div>
     <ul id="chronList"></ul>
   </section>
 
-  <canvas id="minimap" width="200" height="150" title="Klicken zum Springen"></canvas>
+  <canvas id="minimap" width="200" height="150" data-i18n-title="minimapTitle2d" title="Click to jump"></canvas>
 
   <section id="dashboard">
-    <div class="dh">Zustand der Zivilisation <button id="dashClose" class="x">×</button></div>
+    <div class="dh"><span data-i18n="dashTitle">State of the civilisation</span> <button id="dashClose" class="x">×</button></div>
     <div id="dashGrid"></div>
     <div id="dashFoot"></div>
   </section>
 
-  <div id="help">Ziehen: verschieben · Mausrad: zoomen · WASD/Pfeile · Klick auf Bewohner: Details · Leertaste: Pause</div>
+  <div id="help" data-i18n="help2d">Drag: pan · Mouse wheel: zoom · WASD/arrows · Click a villager: details · Space: pause</div>
 
   <script type="module" src="/main.js"></script>
 </body>

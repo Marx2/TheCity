@@ -1,35 +1,36 @@
-// TheCity — [Gilden] guilds and the "Kollegium im Nebel".
+// TheCity — [Guilds] guilds and the "Collegium in the Mist" (key GKind "kollegium").
 //   Six guilds emerge over the village months (none on day 1), each with a master (special title), members,
-//   a treasury (Kasse), a meeting place, a reputation in the village and – for the secret ones – a secrecy flag:
-//   • Handwerksgilde (Zunftmeister): craftspeople; Zunftpreis + quality, apprentices of members learn faster and
-//     are "freigesprochen" into the guild, Zunftzeichen on the members' houses, a "Pfuscher" can be barred.
-//   • Händlergilde (Handelsherr): merchants + innkeeper; market days, commission on the grain cart
-//     (land.ts), profits in scarcity ("Kornwucher") → conflict with the "Teilen" belief and the craftsmen.
-//   • Diebesgilde (Schattenkönig, secret): meets in the tavern cellar; organised break-ins, Hehlerei,
-//     Schutzgeld from merchants, bribes for the night watch; secret until a member is caught or betrays.
-//   • Nachtwache (Wachhauptmann): the watchmen, paid weekly by the Dorfrat from the Gemeinschaftskasse
+//   a treasury (kasse), a meeting place, a reputation in the village and – for the secret ones – a secrecy flag:
+//   • Craft guild (guildmaster): craftspeople; guild price + quality, apprentices of members learn faster and
+//     are released from their apprenticeship into the guild, a guild sign on the members' houses, a "botcher" can be barred.
+//   • Merchants' guild (trademaster): merchants + innkeeper; market days, commission on the grain cart
+//     (land.ts), profits in scarcity (grain profiteering) → conflict with the "Teilen" belief and the craftsmen.
+//   • Thieves' guild (Shadow King, secret): meets in the tavern cellar; organised break-ins, fencing,
+//     protection money from merchants, bribes for the night watch; secret until a member is caught or betrays.
+//   • Night watch (watch captain): the watchmen, paid weekly by the village council from the common purse
 //     (council vote); fewer thefts, fires caught earlier; bribable by the thieves.
-//   • Assassinengilde (Witwenmacher, very rare and hidden): a contract needs a deep feud, a lot of money and a
+//   • Assassins' guild (Widowmaker, very rare and hidden): a contract needs a deep feud, a lot of money and a
 //     weak conscience; it can fail, be exposed and smash the whole guild. HARD LIMITS (checked again right
 //     before every attempt): at most one murder per village year, never with fewer than 60 villagers,
 //     never against anyone younger than 18 (the rule says 14 – we stay well above it).
-//   • Kollegium im Nebel (Magister): a tower (BuildingKind "kollegium") built from real goods, money and work;
-//     curious, calm villagers (Philosoph and Rechenmeister first). Research: systematic experiments on the
+//   • Collegium in the Mist (Magister): a tower (BuildingKind "kollegium") built from real goods, money and work;
+//     curious, calm villagers (philosopher and master of reckoning first). Research: systematic experiments on the
 //     village's natural laws (knowledge.ts test() with better odds), debunking superstition, writing laws into
 //     the book so they do not die with the last knower. Magic: invented rules found by trial (full moon,
 //     night, dawn, fasting, three casters …); failures can backfire (mostly harmless; deaths practically never,
-//     only with ≥ 60 villagers and at most every 3 years). Conflicts: the priest (Zauberverbot), the Wesen
+//     only with ≥ 60 villagers and at most every 3 years). Conflicts: the priest (ban on sorcery), the Being
 //     (dislikes competition), merchants (buy knowledge), thieves (steal it).
-// Decisions: Jeff via AIBrain.askNoul/askChoice (shared drama budget + own daily cap), rules as fallback.
+// Decisions: via AIBrain.askNoul/askChoice (shared drama budget + own daily cap), rules as fallback.
 // Chronicle: own small budget (story() with cooldowns, important things via addChron).
-// Hooks (all marked "[Gilden]"): sim.ts, drama.ts (theft odds, caught/loot, fire watch), knowledge.ts (test odds,
+// Hooks (all marked "[Guilds]"): sim.ts, drama.ts (theft odds, caught/loot, fire watch), knowledge.ts (test odds,
 // knowledge kept in the book), land.ts (grain cart), ai/persona.ts, monatsbericht.ts, newspaper.ts, main.ts.
 import { DAYS_PER_YEAR, MINUTES_PER_DAY, type Building, type BerichtItem, type ChronicleEntry, type GildeView, type GildenView, type GodEvent, type Job, type Season } from "../shared/protocol.ts";
 import type { Agent, Sim } from "./sim.ts";
 import { clamp, r2 } from "./rng.ts";
 import { persona } from "./ai/persona.ts";
 import { conscienceCurve } from "./ai/brain.ts";
-import { HYP, HYPS, convinced, prereqsMet } from "./knowledge.ts"; // [Entwicklung] prereqsMet
+import { HYP, HYPS, convinced, prereqsMet } from "./knowledge.ts"; // [Development] prereqsMet
+import { T, type HowExposed } from "./text/gilden.ts";
 
 export const GILDEN_GODS: GodEvent[] = ["gilde_gruenden", "gilde_diebe", "gilde_auftrag", "gilde_durchbruch"];
 export type GKind = GildeView["kind"];
@@ -39,56 +40,51 @@ const KOLLEG_ID = "bKollegium";
 /** hard limits of the Assassinengilde */
 const MURDER_MIN_POP = 60;
 const MURDER_MIN_AGE = 18; // the rule says "never children (< 14)"; we keep a wide margin
-/** Jeff questions per village day from this module (on top of the shared drama budget) */
+/** LLM questions per village day from this module (on top of the shared drama budget) */
 const JEFF_PER_DAY = 6;
 
+const GN = T.guild;
 const DEF: Record<GKind, { name: string; title: [string, string]; member?: [string, string]; secret: boolean; max: number; art: string }> = {
-  handwerk: { name: "Handwerksgilde", title: ["Zunftmeister", "Zunftmeisterin"], secret: false, max: 40, art: "die Zunft der Handwerker" },
-  haendler: { name: "Händlergilde", title: ["Handelsherr", "Handelsfrau"], secret: false, max: 9, art: "der Bund der Händler" },
-  diebe: { name: "Diebesgilde", title: ["Schattenkönig", "Schattenkönigin"], secret: true, max: 7, art: "eine geheime Bande" },
-  nachtwache: { name: "Nachtwache", title: ["Wachhauptmann", "Wachhauptfrau"], member: ["Nachtwächter", "Nachtwächterin"], secret: false, max: 12, art: "die bezahlte Wache des Dorfes" },
-  witwen: { name: "Assassinengilde", title: ["Witwenmacher", "Witwenmacher"], secret: true, max: 3, art: "ein Bund, von dem niemand weiß" },
-  kollegium: { name: "Kollegium im Nebel", title: ["Magister", "Magistra"], member: ["Adept", "Adeptin"], secret: false, max: 9, art: "ein Kollegium für Forschung und Magie" },
+  handwerk: { ...GN.handwerk, secret: false, max: 40 },
+  haendler: { ...GN.haendler, secret: false, max: 9 },
+  diebe: { ...GN.diebe, secret: true, max: 7 },
+  nachtwache: { ...GN.nachtwache, secret: false, max: 12 },
+  witwen: { ...GN.witwen, secret: true, max: 3 },
+  kollegium: { ...GN.kollegium, secret: false, max: 9 },
 };
 const CRAFT: Job[] = ["smith", "baker", "carpenter", "weaver", "miller", "brickmaker", "limeburner", "glassmaker", "woodcutter", "charcoaler"];
 const TRADE: Job[] = ["merchant", "innkeeper"];
 const NO_GUILD: Job[] = ["pilgrim", "peddler", "child"];
-/** Zunftzeichen per job (same keys as server/houses.ts) */
+/** guild sign per job (same keys as server/houses.ts) */
 const SIGN: Partial<Record<Job, string>> = { smith: "schmied", baker: "baecker", weaver: "weber", miller: "mueller", woodcutter: "holz", merchant: "haendler", innkeeper: "wirt", scholar: "gelehrt", teacher: "gelehrt" };
 
 // ---------------------------------------------------------------- magic: invented rules of this world
 interface Ctx { night: boolean; dawn: boolean; full: boolean; season: Season; fasting: boolean; group: number }
 interface SpellDef { name: string; rule: string; hint: string; ok: (c: Ctx) => boolean; cost: number; real: boolean; coins?: number }
+const SP = T.spells;
 const SPELLS: Record<string, SpellDef> = {
-  irrlicht: { name: "Irrlicht rufen", rule: "nur in der Nacht", hint: "Nacht", ok: (c) => c.night, cost: 0.15, real: true },
-  wachstum: { name: "Wachstumsspruch", rule: "nur bei Vollmond und nur im Frühling oder Sommer", hint: "Vollmond", ok: (c) => c.full && (c.season === "spring" || c.season === "summer"), cost: 0.45, real: true },
-  heilhand: { name: "Heilende Hände", rule: "nur, wenn der Zaubernde gefastet hat", hint: "Fasten", ok: (c) => c.fasting, cost: 0.3, real: true },
-  nebel: { name: "Nebelschleier", rule: "nur im Morgengrauen, im Herbst oder Winter", hint: "Morgengrauen", ok: (c) => c.dawn && (c.season === "autumn" || c.season === "winter"), cost: 0.25, real: true },
-  regen: { name: "Regenruf", rule: "nur bei Vollmond und nur, wenn drei zusammen rufen", hint: "Vollmond", ok: (c) => c.full && c.group >= 3, cost: 0.35, real: true },
-  gold: { name: "Goldmachen", rule: "überhaupt nicht – Gold lässt sich nicht machen", hint: "", ok: () => false, cost: 0.2, real: false, coins: 3 },
-  liebe: { name: "Liebestrank", rule: "überhaupt nicht – Liebe lässt sich nicht brauen", hint: "", ok: () => false, cost: 0.1, real: false, coins: 1 },
+  irrlicht: { ...SP.irrlicht, hint: "night", ok: (c) => c.night, cost: 0.15, real: true },
+  wachstum: { ...SP.wachstum, hint: "fullmoon", ok: (c) => c.full && (c.season === "spring" || c.season === "summer"), cost: 0.45, real: true },
+  heilhand: { ...SP.heilhand, hint: "fasting", ok: (c) => c.fasting, cost: 0.3, real: true },
+  nebel: { ...SP.nebel, hint: "dawn", ok: (c) => c.dawn && (c.season === "autumn" || c.season === "winter"), cost: 0.25, real: true },
+  regen: { ...SP.regen, hint: "fullmoon", ok: (c) => c.full && c.group >= 3, cost: 0.35, real: true },
+  gold: { ...SP.gold, hint: "", ok: () => false, cost: 0.2, real: false, coins: 3 },
+  liebe: { ...SP.liebe, hint: "", ok: () => false, cost: 0.1, real: false, coins: 1 },
 };
-const HARMLESS = [
-  "Eine Wolke blauen Rauchs quillt aus dem Turm, und {n} hustet eine Stunde lang.",
-  "{n} hat sich die Augenbrauen versengt.",
-  "{n}s Haare schimmern seit dem Versuch grünlich.",
-  "Bei {n} tanzen eine Nacht lang Funken über den Fingerspitzen – sonst passiert nichts.",
-  "{n} spricht nach dem Versuch zwei Tage nur noch im Flüsterton.",
-  "Im Turm riecht es nach dem missglückten Zauber von {n} tagelang nach faulen Eiern.",
-];
+const HARMLESS = T.harmless;
 
 interface Gilde {
   kind: GKind; founded: number; master?: string; members: string[]; since: Record<string, number>;
   kasse: number; ruf: number; secret: boolean; exposed: boolean; exposedDay?: number; dissolved?: number;
   events: { day: number; text: string }[];
-  price?: number;                    // handwerk: Zunftpreis (0.05 maßvoll … 0.15 hoch)
-  pfuscher?: Record<string, number>; // handwerk: barred until day
+  price?: number;                    // handwerk: guild price (0.05 moderate … 0.15 high)
+  pfuscher?: Record<string, number>; // handwerk: botchers barred until day
   lehr?: Record<string, string>;     // handwerk: apprentice → member master
   bribed?: string[];                 // diebe: bribed watchmen
   refused?: Record<string, number>;  // diebe: merchants who refused to pay (until day)
   suspicion?: number;                // diebe: what the night watch suspects 0..2
   meetDay?: number;                  // diebe: weekday of the cellar meeting
-  pay?: number; unpaid?: number;     // nachtwache: Taler per watchman per week; weeks unpaid
+  pay?: number; unpaid?: number;     // nachtwache: coins per watchman per week; weeks unpaid
 }
 interface Contract { client: string; target: string; price: number; day: number; at: number }
 interface Murder { day: number; year: number; victim: string; client: string; by: string; solved?: boolean }
@@ -158,10 +154,7 @@ export class Gilden {
   private ag(id?: string) { const a = id ? this.s.agents.get(id) : undefined; return a?.alive ? a : undefined; }
   private name(a: Agent) { return a.info.name; }
   private first(a: Agent) { return this.s.first(a); }
-  private er(a: Agent) { return a.info.sex === "f" ? "sie" : "er"; }
-  private ihn(a: Agent) { return a.info.sex === "f" ? "sie" : "ihn"; }
-  private sein(a: Agent) { return a.info.sex === "f" ? "ihr" : "sein"; }
-  private when(d: number) { return `J${Math.floor(d / DAYS_PER_YEAR) + 1} T${(d % DAYS_PER_YEAR) + 1}`; }
+  private when(d: number) { return T.when(Math.floor(d / DAYS_PER_YEAR) + 1, (d % DAYS_PER_YEAR) + 1); }
   private dr() {
     return this.s.drama as unknown as {
       extMotions: Record<string, unknown>; motion(q: unknown): void; hasMotion(e: string, k?: string): boolean;
@@ -214,12 +207,12 @@ export class Gilden {
   private st(a: GKind, b: GKind) { return this.stance[this.stanceKey(a, b)] ?? 0; }
   private addSt(a: GKind, b: GKind, d: number) { const k = this.stanceKey(a, b); this.stance[k] = clamp((this.stance[k] ?? 0) + d, -1, 1); }
 
-  /** yes/no via Jeff (persona + situation), rules as fallback. `need` → moral decision shaped by the conscience curve (yes = the moral option) */
+  /** yes/no via the LLM (persona + situation), rules as fallback. `need` → moral decision shaped by the conscience curve (yes = the moral option) */
   private yesNo(a: Agent, present: Agent[], lage: string, instr: string, yes: string, no: string, ruleP: number, cb: (yes: boolean) => void, need?: number) {
     const ai = this.s.ai;
     if (this.jeffDay !== this.day()) { this.jeffDay = this.day(); this.jeffToday = 0; }
     if (ai && this.jeffToday < JEFF_PER_DAY) {
-      const pr = ai.askNoul(persona(this.s, a, present, true) + "\nLage: " + lage, instr, yes, no);
+      const pr = ai.askNoul(persona(this.s, a, present, true) + T.lagePrefix + lage, instr, yes, no);
       if (pr) {
         this.jeffToday++; this.c("jeff_gefragt");
         void pr.then((p) => {
@@ -236,7 +229,7 @@ export class Gilden {
     const ai = this.s.ai;
     if (this.jeffDay !== this.day()) { this.jeffDay = this.day(); this.jeffToday = 0; }
     if (ai && this.jeffToday < JEFF_PER_DAY) {
-      const pr = ai.askChoice(persona(this.s, a, [], true) + "\nLage: " + lage, instr, opts);
+      const pr = ai.askChoice(persona(this.s, a, [], true) + T.lagePrefix + lage, instr, opts);
       if (pr) { this.jeffToday++; this.c("jeff_gefragt"); void pr.then((k) => { try { cb(k && opts[k] ? k : rule()); } catch (e) { console.error("[gilden]", e); } }); return; }
     }
     cb(rule());
@@ -292,22 +285,23 @@ export class Gilden {
     for (const a of initial) if (a !== founder && g.members.length < DEF[k].max) this.join(g, a, true);
     this.dirty();
     this.c("found:" + k); this.cnt["foundDay:" + k] = d;
-    const T = this.title(g, founder);
+    const title = this.title(g, founder);
     const names = this.membersOf(g).filter((x) => x !== founder).slice(0, 4).map((x) => this.first(x));
-    s.remember(founder, `Habe die ${DEF[k].name} gegründet und bin nun ${T}.`);
+    s.remember(founder, T.foundedMem(DEF[k].name, title));
     s.setEmotion(founder, DEF[k].secret ? "curious" : "joy", 0.6);
+    const fname = this.name(founder);
     const txt: Record<GKind, string> = {
-      handwerk: `${this.name(founder)} ruft die Handwerker zusammen: Die ${DEF.handwerk.name} ist gegründet, mit ${g.members.length} Mitgliedern und ${this.name(founder)} als ${T}. Man will gemeinsame Preise und gute Arbeit – und Pfuscher fernhalten.`,
-      haendler: `Die Händler schließen sich zur ${DEF.haendler.name} zusammen. ${T} ${this.name(founder)} will den Markt ordnen und die Kornwagen besser verhandeln${names.length ? ` – mit dabei: ${names.join(", ")}` : ""}.`,
-      nachtwache: `Die ${DEF.nachtwache.name} ist aufgestellt: ${g.members.length} ${g.members.length === 1 ? (founder.info.sex === "f" ? "Nachtwächterin" : "Nachtwächter") : "Nachtwächter"}, bezahlt aus der Gemeinschaftskasse, ${T}: ${this.name(founder)}. Nachts ziehen nun Laternen durchs Dorf.`,
-      kollegium: `${this.name(founder)} gründet das ${DEF.kollegium.name}: ein Kreis, der die Gesetze der Welt mit sauberen Versuchen prüfen und den Regeln der Magie auf die Spur kommen will.${names.length ? ` Erste Adepten: ${names.join(", ")}.` : ""} Ein Turm soll gebaut werden.`,
+      handwerk: T.foundText.handwerk(fname, DEF.handwerk.name, g.members.length, title),
+      haendler: T.foundText.haendler(fname, DEF.haendler.name, title, names),
+      nachtwache: T.foundText.nachtwache(fname, DEF.nachtwache.name, g.members.length, founder.info.sex, title),
+      kollegium: T.foundText.kollegium(fname, DEF.kollegium.name, names),
       diebe: "", witwen: "",
     };
     if (DEF[k].secret) {
-      this.addLog(k, k === "diebe" ? `Im Keller des Gasthauses gründet ${this.name(founder)} heimlich die ${DEF.diebe.name} (${g.members.length} Mitglieder). Das Dorf ahnt nichts.` : `${this.name(founder)} wird zum Witwenmacher – ein Bund, von dem niemand im Dorf weiß. ${why}`, false);
+      this.addLog(k, k === "diebe" ? T.foundSecret.diebe(fname, DEF.diebe.name, g.members.length) : T.foundSecret.witwen(fname, why), false);
     } else {
       this.chron(k === "kollegium" ? "discovery" : "event", txt[k], g.members.slice(0, 4), true);
-      this.addLog(k, `Gegründet von ${this.name(founder)} (${g.members.length} Mitglieder). ${why}`, true, "neu");
+      this.addLog(k, T.foundLog(fname, g.members.length, why), true, "neu");
     }
     if (k === "kollegium") this.startKolleg(founder);
     return g;
@@ -318,12 +312,12 @@ export class Gilden {
     this.dirty(); this.c("join:" + g.kind);
     const m = this.masterOf(g);
     if (m && m !== a) { this.addRel(a, m, 0.08); this.addRel(m, a, 0.05); }
-    this.s.remember(a, `Bin der ${DEF[g.kind].name} beigetreten.`);
+    this.s.remember(a, T.joinMem(DEF[g.kind].name));
     if (g.kind === "handwerk") this.giveSign(a);
     if (g.kind === "diebe" || g.kind === "witwen") { a.numbness = clamp(a.numbness + 0.05); }
     if (!quiet) {
-      this.addLog(g.kind, `${this.name(a)} tritt bei.`, !g.secret);
-      if (!g.secret && this.r.chance(0.35)) this.tell(`gilde_beitritt:${g.kind}`, 12, "misc", `${this.name(a)} ist jetzt Mitglied der ${DEF[g.kind].name}${m ? ` von ${this.name(m)}` : ""}.`, [a.info.id]);
+      this.addLog(g.kind, T.joinLog(this.name(a)), !g.secret);
+      if (!g.secret && this.r.chance(0.35)) this.tell(`gilde_beitritt:${g.kind}`, 12, "misc", T.joinTell(this.name(a), DEF[g.kind].name, m ? this.name(m) : undefined), [a.info.id]);
     }
   }
   private leave(g: Gilde, a: Agent, why: string, pub = !g.secret) {
@@ -331,18 +325,18 @@ export class Gilden {
     delete g.since[a.info.id];
     if (g.bribed) g.bribed = g.bribed.filter((id) => id !== a.info.id);
     this.dirty(); this.c("leave:" + g.kind);
-    this.addLog(g.kind, `${this.name(a)} verlässt die Gilde (${why}).`, pub);
+    this.addLog(g.kind, T.leaveLog(this.name(a), why), pub);
     if (g.master === a.info.id) this.succession(g);
   }
   private succession(g: Gilde) {
     const ms = this.membersOf(g).filter((x) => x.info.id !== g.master);
-    if (!ms.length) { this.dissolve(g, "kein Mitglied mehr", false); return; }
+    if (!ms.length) { this.dissolve(g, T.why.noMember, false); return; }
     const nm = ms.sort((x, y) => this.leader(y) - this.leader(x))[0]!;
     g.master = nm.info.id;
     this.dirty();
-    this.s.remember(nm, `Bin jetzt ${this.title(g, nm)} der ${DEF[g.kind].name}.`);
-    this.addLog(g.kind, `${this.name(nm)} ist neue${nm.info.sex === "f" ? "" : "r"} ${this.title(g, nm)}.`, !g.secret);
-    if (!g.secret) this.tell(`gilde_meister:${g.kind}`, 30, "event", `Die ${DEF[g.kind].name} hat ${nm.info.sex === "f" ? "eine neue" : "einen neuen"} ${this.title(g, nm)}: ${this.name(nm)}.`, [nm.info.id], 2);
+    this.s.remember(nm, T.succMem(this.title(g, nm), DEF[g.kind].name));
+    this.addLog(g.kind, T.succLog(this.name(nm), this.title(g, nm), nm.info.sex), !g.secret);
+    if (!g.secret) this.tell(`gilde_meister:${g.kind}`, 30, "event", T.succTell(DEF[g.kind].name, this.title(g, nm), this.name(nm), nm.info.sex), [nm.info.id], 2);
   }
   private dissolve(g: Gilde, why: string, pub: boolean, cool = 150) {
     if (g.dissolved !== undefined) return;
@@ -353,7 +347,7 @@ export class Gilden {
     this.past.push(g); if (this.past.length > 8) this.past.shift();
     this.contracts = g.kind === "witwen" ? [] : this.contracts;
     this.c("dissolve:" + g.kind);
-    this.addLog(g.kind, `Die ${DEF[g.kind].name} ist ${pub ? "zerschlagen" : "aufgelöst"}: ${why}.`, pub, "weg");
+    this.addLog(g.kind, T.dissolved(DEF[g.kind].name, pub, why), pub, "weg");
     this.dirty();
   }
 
@@ -365,7 +359,7 @@ export class Gilden {
       const due = this.next[k] ?? Infinity;
       if (d < due) continue;
       if (k === "nachtwache") { this.nachtwacheMotion(); continue; }
-      if (k === "witwen" && (s.living().length < MURDER_MIN_POP || !r.chance(0.08))) continue; // [mutiger] was 0.03
+      if (k === "witwen" && (s.living().length < MURDER_MIN_POP || !r.chance(0.08))) continue; // [bolder] was 0.03
       if (k !== "witwen" && !r.chance(0.2)) continue;
       this.tryFound(k);
     }
@@ -382,25 +376,25 @@ export class Gilden {
     if (k === "kollegium") for (const x of cands) if ((x.a.info.job === "philosopher" || x.a.info.job === "mathematician") && x.a !== founder && !initial.includes(x.a)) initial.push(x.a);
     if (k === "diebe" && !initial.length && cands[1]) initial.push(cands[1].a === founder ? cands[0]!.a : cands[1].a);
     const lage: Record<GKind, string> = {
-      handwerk: `Im Dorf arbeiten ${cands.length} Handwerker, jeder für sich. Eine Zunft könnte Preise und gute Arbeit sichern, Lehrlinge ausbilden und Pfuscher fernhalten – kostet aber Beiträge und Freiheit.`,
-      haendler: `${cands.length} Händler und Wirte im Dorf. Gemeinsam könnte man den Markt ordnen und beim Kornwagen bessere Preise aushandeln.`,
-      diebe: `${this.name(founder)} kennt ${cands.length - 1} andere, die es mit Mein und Dein nicht genau nehmen. Gemeinsam, mit Schmiere-Stehen und einem Hehler, wäre Stehlen viel einfacher – und viel gefährlicher, wenn es auffliegt.`,
-      witwen: `${this.name(founder)} hat nichts mehr zu verlieren. Im Dorf gibt es tiefe Fehden; manch einer würde viel Geld zahlen, damit ein Feind „verunglückt“.`,
-      kollegium: `${this.name(founder)} will mit Gleichgesinnten die Gesetze der Welt sauber prüfen und den Regeln der Magie nachspüren. Dafür braucht es einen Turm aus Stein und Holz, Geld und viele Abende.`,
+      handwerk: T.foundLage.handwerk(this.name(founder), cands.length),
+      haendler: T.foundLage.haendler(this.name(founder), cands.length),
+      diebe: T.foundLage.diebe(this.name(founder), cands.length - 1),
+      witwen: T.foundLage.witwen(this.name(founder), cands.length),
+      kollegium: T.foundLage.kollegium(this.name(founder), cands.length),
       nachtwache: "",
     };
     const go = (yes: boolean) => {
       if (!yes || !founder.alive || this.g(k)) { this.next[k] = this.day() + (forced ? 1 : 15); return; }
-      this.found(k, founder, initial.filter((x) => x.alive), k === "witwen" ? `(Gewissen ${r2(founder.info.conscience)}, abgestumpft ${r2(founder.numbness)})` : "");
+      this.found(k, founder, initial.filter((x) => x.alive), k === "witwen" ? T.whyWitwen(r2(founder.info.conscience), r2(founder.numbness)) : "");
     };
     if (forced) { go(true); return true; }
     if (k === "diebe" || k === "witwen") {
       // moral decision: yes = resist
       const resist = k === "witwen" ? 0.55 + founder.info.conscience * 0.8 - founder.numbness * 0.4 : 0.35 + founder.info.conscience - founder.numbness * 0.4 - (founder.coins < 15 ? 0.15 : 0);
-      this.yesNo(founder, initial.slice(0, 2), lage[k], k === "witwen" ? `Schreckt ${this.name(founder)} davor zurück, für Geld zu töten?` : `Widersteht ${this.name(founder)} der Versuchung, eine Diebesbande zu gründen?`,
-        "schreckt zurück", k === "witwen" ? "wird zum Witwenmacher" : "gründet die Bande", clamp(resist, 0.05, 0.95), (resistYes) => go(!resistYes), 0.6);
+      this.yesNo(founder, initial.slice(0, 2), lage[k], k === "witwen" ? T.foundAsk.witwen(this.name(founder)) : T.foundAsk.diebe(this.name(founder)),
+        T.foundYes.witwen, k === "witwen" ? T.foundNo.witwen : T.foundNo.diebe, clamp(resist, 0.05, 0.95), (resistYes) => go(!resistYes), 0.6);
     } else {
-      this.yesNo(founder, initial.slice(0, 2), lage[k], `Gründet ${this.name(founder)} die ${DEF[k].name}?`, "gründet sie", "lässt es", k === "kollegium" ? 0.75 : 0.7, go);
+      this.yesNo(founder, initial.slice(0, 2), lage[k], T.foundAsk.other(this.name(founder), DEF[k].name), T.foundYes.other, T.foundNo.other, k === "kollegium" ? 0.75 : 0.7, go);
     }
     return true;
   }
@@ -413,7 +407,7 @@ export class Gilden {
     if (this.startDay < 0) {
       this.startDay = d;
       // the first guilds emerge within a few village months
-      this.next = { handwerk: d + this.r.int(15, 30), haendler: d + this.r.int(30, 50), nachtwache: d + this.r.int(25, 45), kollegium: d + this.r.int(40, 70), diebe: d + this.r.int(50, 90), witwen: d + this.r.int(90, 160), /* [mutiger] was 150-260 */ ...this.next };
+      this.next = { handwerk: d + this.r.int(15, 30), haendler: d + this.r.int(30, 50), nachtwache: d + this.r.int(25, 45), kollegium: d + this.r.int(40, 70), diebe: d + this.r.int(50, 90), witwen: d + this.r.int(90, 160), /* [bolder] was 150-260 */ ...this.next };
     }
     this.cleanup();
     this.foundings();
@@ -429,10 +423,10 @@ export class Gilden {
       } catch (e) { console.error("[gilden] daily", g.kind, e); }
     }
     if (d % 7 === 4) this.weeklyConflicts();
-    // dues: members with money pay a Taler a week into the Kasse
+    // dues: members with money pay a coin a week into the treasury
     if (d % 7 === 1) for (const g of this.gilden) for (const a of this.membersOf(g)) if (a.coins > 25) { a.coins -= 1; g.kasse += 1; }
     for (const g of this.gilden) g.ruf = clamp(g.ruf * 0.995, -1, 1);
-    // once a month the public guilds hand a surplus back to their members (Zunftessen, Ausschüttung) – no money sink
+    // once a month the public guilds hand a surplus back to their members (guild feast, payout) – no money sink
     if (d % 30 === 25) for (const g of this.gilden) {
       if (g.secret || g.kind === "kollegium" && this.kolleg?.bau || g.kasse < 60) continue;
       const ms = this.membersOf(g); if (!ms.length) continue;
@@ -446,14 +440,14 @@ export class Gilden {
       const dead = g.members.filter((id) => !this.ag(id));
       if (dead.length) { g.members = g.members.filter((id) => this.ag(id)); for (const id of dead) delete g.since[id]; if (g.bribed) g.bribed = g.bribed.filter((id) => this.ag(id)); this.dirty(); }
       // members that no longer fit their trade-based guild leave quietly (job change)
-      for (const a of this.membersOf(g)) if ((g.kind === "handwerk" || g.kind === "haendler" || g.kind === "nachtwache") && this.fit(g.kind, a) < 0 && g.master !== a.info.id) this.leave(g, a, "anderer Beruf");
+      for (const a of this.membersOf(g)) if ((g.kind === "handwerk" || g.kind === "haendler" || g.kind === "nachtwache") && this.fit(g.kind, a) < 0 && g.master !== a.info.id) this.leave(g, a, T.why.otherJob);
       if (g.master && !this.ag(g.master)) this.succession(g);
-      if (g.dissolved === undefined && !g.members.length) this.dissolve(g, "keine Mitglieder mehr", false);
+      if (g.dissolved === undefined && !g.members.length) this.dissolve(g, T.why.noMembers, false);
     }
     this.contracts = this.contracts.filter((c) => this.ag(c.client) && this.ag(c.target));
   }
 
-  /** join / leave decisions (Jeff for the person, rules as fallback) */
+  /** join / leave decisions (LLM for the person, rules as fallback) */
   private memberships() {
     const r = this.r;
     for (const g of this.gilden) {
@@ -466,13 +460,13 @@ export class Gilden {
         if (cands.length) {
           const { a, f } = r.weighted(cands, (x) => x.f);
           const m = this.masterOf(g);
-          const rufTxt = g.secret ? "" : ` Ihr Ruf im Dorf ist ${g.ruf > 0.25 ? "gut" : g.ruf < -0.25 ? "schlecht" : "gemischt"}.`;
-          const lage = `${m ? `${this.name(m)} (${this.title(g, m)})` : "Jemand"} lädt ${this.name(a)} ein, der ${DEF[k].name} beizutreten (${DEF[k].art}, ${g.members.length} Mitglieder).${rufTxt}${k === "kollegium" ? " Abends wird im Turm geforscht und gezaubert; der Pfarrer hält das für Teufelswerk." : k === "handwerk" ? " Dafür gibt es gemeinsame Preise, ein Zunftzeichen und Hilfe mit Lehrlingen, aber Beiträge." : ""}`;
+          const rufTxt = g.secret ? "" : T.rufTxt(g.ruf > 0.25 ? "good" : g.ruf < -0.25 ? "bad" : "mixed");
+          const lage = `${T.invite(m ? `${this.name(m)} (${this.title(g, m)})` : undefined, this.name(a), DEF[k].name, DEF[k].art, g.members.length)}${rufTxt}${k === "kollegium" ? T.inviteExtra.kollegium : k === "handwerk" ? T.inviteExtra.handwerk : ""}`;
           if (k === "diebe") {
             const resist = clamp(0.3 + a.info.conscience * 1.2 - a.numbness * 0.5 - (a.coins < 15 ? 0.15 : 0), 0.05, 0.95);
-            this.yesNo(a, m ? [m] : [], lage + " Diebe teilen die Beute, stehen Schmiere füreinander und verkaufen Gestohlenes über einen Hehler.", `Widersteht ${this.name(a)} der Versuchung, der Diebesbande beizutreten?`, "bleibt ehrlich", "tritt bei", resist, (yes) => { if (!yes && a.alive && this.g("diebe") === g) this.join(g, a); }, clamp(1 - a.coins / 60));
+            this.yesNo(a, m ? [m] : [], lage + T.inviteExtra.diebe, T.joinThiefAsk(this.name(a)), T.joinThiefYes, T.joinThiefNo, resist, (yes) => { if (!yes && a.alive && this.g("diebe") === g) this.join(g, a); }, clamp(1 - a.coins / 60));
           } else {
-            this.yesNo(a, m ? [m] : [], lage, `Tritt ${this.name(a)} der ${DEF[k].name} bei?`, "tritt bei", "bleibt draußen", clamp(f * 0.55 + g.ruf * 0.15, 0.05, 0.9), (yes) => { if (yes && a.alive && this.g(k) === g) this.join(g, a); });
+            this.yesNo(a, m ? [m] : [], lage, T.joinAsk(this.name(a), DEF[k].name), T.joinYes, T.joinNo, clamp(f * 0.55 + g.ruf * 0.15, 0.05, 0.9), (yes) => { if (yes && a.alive && this.g(k) === g) this.join(g, a); });
           }
         }
       }
@@ -481,26 +475,26 @@ export class Gilden {
       if (ms.length && r.chance(0.25)) {
         const a = r.pick(ms), f = this.fit(k, a), m = this.masterOf(g);
         const bad = m ? (a.rel[m.info.id] ?? 0) < -0.4 : false;
-        if (k === "diebe" && (a.info.conscience > 0.42 || a.needs.faith > 0.75) && r.chance(0.3)) { this.leave(g, a, "das Gewissen plagt"); if (r.chance(0.25 + a.info.conscience * 0.3)) this.betray(g, a); }
-        else if ((f < 0.3 || bad) && r.chance(0.3)) this.leave(g, a, bad ? `Streit mit ${m ? this.first(m) : "dem Meister"}` : "passt nicht mehr dazu");
+        if (k === "diebe" && (a.info.conscience > 0.42 || a.needs.faith > 0.75) && r.chance(0.3)) { this.leave(g, a, T.why.conscience); if (r.chance(0.25 + a.info.conscience * 0.3)) this.betray(g, a); }
+        else if ((f < 0.3 || bad) && r.chance(0.3)) this.leave(g, a, bad ? T.why.quarrel(m ? this.first(m) : undefined) : T.why.noFit);
       }
     }
   }
 
-  // ================================================================== Handwerksgilde
+  // ================================================================== Craft guild
   private giveSign(a: Agent) {
     const key = SIGN[a.info.job];
     const h = this.s.bById.get(a.info.homeId);
     if (!key || !h || h.kind !== "house" || !h.look || h.look.sign === key) return;
     h.look.sign = key;
     const t = this.s.time();
-    h.look.log = [{ y: t.year, d: t.day, t: "Zunftzeichen der Handwerksgilde über die Tür gehängt" }, ...(h.look.log ?? [])].slice(0, 12);
+    h.look.log = [{ y: t.year, d: t.day, t: T.signLog }, ...(h.look.log ?? [])].slice(0, 12);
     this.s.outbox.push({ type: "houseLook", id: h.id, look: h.look });
     this.c("zunftzeichen");
   }
   private dailyHandwerk(g: Gilde, d: number) {
     const s = this.s, r = this.r, members = this.membersOf(g);
-    // quality: members learn from each other; apprentices of members learn faster and are freigesprochen into the guild
+    // quality: members learn from each other; apprentices of members learn faster and are released into the guild
     for (const a of members) if (a.life) a.life.skill = clamp(a.life.skill + 0.0008);
     g.lehr ??= {};
     for (const a of s.living()) {
@@ -511,13 +505,13 @@ export class Gilden {
         delete g.lehr[a.info.id];
         if (this.fit("handwerk", a) > 0 && !g.members.includes(a.info.id)) {
           this.join(g, a, true);
-          this.addLog("handwerk", `${this.name(a)} wird nach der Lehre ${m ? `bei ${this.name(m)} ` : ""}in die Zunft aufgenommen.`, true);
-          this.tell(`zunft_frei:${a.info.id}`, 1, "misc", `${this.name(a)} wird von der ${DEF.handwerk.name} freigesprochen und als Geselle aufgenommen${m ? ` – ${this.name(m)} ist stolz` : ""}.`, [a.info.id, ...(m ? [m.info.id] : [])]);
+          this.addLog("handwerk", T.apprenticeLog(this.name(a), m ? this.name(m) : undefined), true);
+          this.tell(`zunft_frei:${a.info.id}`, 1, "misc", T.apprenticeTell(this.name(a), DEF.handwerk.name, m ? this.name(m) : undefined), [a.info.id, ...(m ? [m.info.id] : [])]);
         }
       }
     }
     for (const [id, until] of Object.entries(g.pfuscher ?? {})) if (until <= d || !this.ag(id)) delete g.pfuscher![id];
-    // weekly: Zunftpreis – members earn a little more from their customers
+    // weekly: guild price – members earn a little more from their customers
     if (d % 7 === 2) {
       const price = this.hoechstpreis > d ? Math.min(g.price ?? 0.08, 0.05) : (g.price ?? 0.08);
       const customers = s.living().filter((x) => s.age(x) >= 18 && x.coins > 30 && !g.members.includes(x.info.id));
@@ -528,10 +522,10 @@ export class Gilden {
         c.coins -= amt; a.coins += amt; this.c("zunftpreis", amt);
         if ((c.beliefs.Teilen ?? 0) > 0.3 && price > 0.1 && g.master) { const m = this.ag(g.master); if (m) this.addRel(c, m, -0.01); }
       }
-      // barred Pfuscher lose customers
+      // barred botchers lose customers
       for (const id of Object.keys(g.pfuscher ?? {})) { const x = this.ag(id); if (x) x.coins = Math.max(0, x.coins - 2); }
     }
-    // monthly Zunftabend at the smithy: the master sets the price, maybe a Pfuscher is barred
+    // monthly guild evening at the smithy: the master sets the price, maybe a botcher is barred
     if (d % 28 === 10) this.zunftAt = d * DAY + 19 * 60;
     if (d % 28 === 11) this.zunftabend(g);
   }
@@ -539,16 +533,16 @@ export class Gilden {
     const s = this.s, r = this.r, m = this.masterOf(g), d = this.day();
     if (!m) return;
     const members = this.membersOf(g);
-    const opts = { massvoll: "maßvolle Preise, damit die Leute zufrieden bleiben", hoch: "hohe Preise – gute Arbeit hat ihren Preis", streng: "maßvolle Preise, aber strenge Prüfung der Arbeit und Kampf gegen Pfuscher" };
+    const opts = T.zunftOpts;
     const rule = () => (m.beliefs.Teilen ?? 0) > 0.3 ? "massvoll" : m.info.temperament.stubbornness > 0.6 ? "streng" : m.coins < 60 ? "hoch" : "massvoll";
-    this.choose(m, `${this.name(m)} leitet den Zunftabend der ${DEF.handwerk.name} (${members.length} Mitglieder). Die Händler klagen über Preise, ${this.s.land.ration ? "das Dorf rationiert gerade das Essen" : "die Vorräte reichen"}.`,
-      `Welche Zunftordnung schlägt ${this.name(m)} vor?`, opts, rule, (k) => {
+    this.choose(m, T.zunftLage(this.name(m), DEF.handwerk.name, members.length, !!this.s.land.ration),
+      T.zunftAsk(this.name(m)), opts, rule, (k) => {
         if (this.g("handwerk") !== g) return;
         const old = g.price ?? 0.08;
         g.price = k === "hoch" ? 0.15 : 0.06;
         if (k !== "streng" && Math.abs(old - g.price) > 0.05) {
-          this.addLog("handwerk", `Zunftabend: ${k === "hoch" ? "Die Preise werden erhöht" : "Die Preise bleiben maßvoll"}.`, true);
-          if (k === "hoch") this.tell("zunft_preis", 40, "event", `Zunftabend in der Schmiede: Die ${DEF.handwerk.name} beschließt höhere Preise. ${this.r.chance(0.5) ? "Am Brunnen wird gemurrt." : "Die Händler schäumen."}`, [m.info.id]);
+          this.addLog("handwerk", T.zunftLog(k === "hoch"), true);
+          if (k === "hoch") this.tell("zunft_preis", 40, "event", T.zunftTell(DEF.handwerk.name, this.r.chance(0.5)), [m.info.id]);
         }
         if (k === "streng" || r.chance(0.35)) this.maybePfuscher(g, m);
       });
@@ -563,16 +557,16 @@ export class Gilden {
     g.pfuscher![x.info.id] = this.day() + 180;
     this.dr().addRep?.(x, -0.08);
     this.addRel(x, m, -0.2);
-    this.dr().onDispute?.(x, m, 0.7, " wegen der Zunftordnung");
+    this.dr().onDispute?.(x, m, 0.7, T.disputeGuildOrder);
     this.s.setEmotion(x, "anger", 0.6);
-    this.s.remember(x, `Die ${DEF.handwerk.name} hat mich zum Pfuscher erklärt. ${this.name(m)} steckt dahinter!`);
+    this.s.remember(x, T.pfuscherMem(DEF.handwerk.name, this.name(m)));
     this.c("pfuscher");
-    this.addLog("handwerk", `${this.name(x)} wird als Pfuscher verrufen (ein halbes Jahr).`, true);
-    this.tell(`pfuscher:${x.info.id}`, 60, "conflict", `Die ${DEF.handwerk.name} erklärt ${this.name(x)} zum Pfuscher: Wer bei ${this.ihn(x)} kauft, kauft schlechte Arbeit. ${this.name(x)} ist außer sich.`, [x.info.id, m.info.id], 2);
+    this.addLog("handwerk", T.pfuscherLog(this.name(x)), true);
+    this.tell(`pfuscher:${x.info.id}`, 60, "conflict", T.pfuscherTell(DEF.handwerk.name, this.name(x), x.info.sex), [x.info.id, m.info.id], 2);
   }
 
-  // ================================================================== Händlergilde
-  /** [Gilden] land.ts: the grain cart arrives – the merchants negotiated a better deal (extra rations) and take a commission */
+  // ================================================================== Merchants' guild
+  /** [Guilds] land.ts: the grain cart arrives – the merchants negotiated a better deal (extra rations) and take a commission */
   grainExtra(amount: number, cost: number): number {
     if (!this.enabled) return 0;
     const g = this.g("haendler");
@@ -582,9 +576,9 @@ export class Gilden {
     this.s.treasury -= fee; g.kasse += fee;
     g.ruf = clamp(g.ruf + 0.03, -1, 1);
     this.c("korn_vermittelt"); this.c("korn_extra", extra);
-    this.addLog("haendler", `Kornwagen vermittelt: ${extra} Rationen mehr, ${fee} Taler Provision.`, true);
+    this.addLog("haendler", T.grainLog(extra, fee), true);
     const m = this.masterOf(g);
-    if (m) this.tell("haendler_korn", 30, "event", `${this.name(m)} hat für die ${DEF.haendler.name} den Kornwagen verhandelt: ${extra} Rationen mehr fürs gleiche Geld – und ${fee} Taler Provision.`, [m.info.id]);
+    if (m) this.tell("haendler_korn", 30, "event", T.grainTell(this.name(m), DEF.haendler.name, extra, fee), [m.info.id]);
     return extra;
   }
   private dailyHaendler(g: Gilde, d: number) {
@@ -596,10 +590,10 @@ export class Gilden {
       for (const x of r.shuffle(s.living().filter((x) => s.age(x) >= 8)).slice(0, 10)) s.setEmotion(x, "joy", 0.3);
       g.ruf = clamp(g.ruf + 0.04, -1, 1);
       this.c("markttag");
-      this.addLog("haendler", "Markttag ausgerichtet.", true);
-      this.tell("markttag", 45, "festival", `Die ${DEF.haendler.name} richtet einen Markttag aus: Stände, Waagen, Geschrei. ${this.name(m)} ist zufrieden.`, [m.info.id]);
+      this.addLog("haendler", T.marketLog, true);
+      this.tell("markttag", 45, "festival", T.marketTell(DEF.haendler.name, this.name(m)), [m.info.id]);
     }
-    // scarcity: the merchants profit ("Kornwucher") – unless the Dorfrat set a Höchstpreis
+    // scarcity: the merchants profit (grain profiteering) – unless the village council set a maximum price
     if (d % 7 === 5) {
       const reserve = (s.land as unknown as { reserve?: number }).reserve ?? 99;
       const scarce = s.land.ration > 0 || reserve < 14;
@@ -608,16 +602,16 @@ export class Gilden {
         let sum = 0;
         for (const p of payers) {
           const amt = r.int(1, 3); p.coins -= amt; sum += amt;
-          if ((p.beliefs.Teilen ?? 0) > 0.3) { this.addRel(p, m, -0.05); if (r.chance(0.12)) this.dr().onDispute?.(p, m, 0.5, " wegen der Kornpreise"); }
+          if ((p.beliefs.Teilen ?? 0) > 0.3) { this.addRel(p, m, -0.05); if (r.chance(0.12)) this.dr().onDispute?.(p, m, 0.5, T.disputeGrain); }
         }
         for (const a of members) a.coins += sum * 0.7 / Math.max(1, members.length);
         g.kasse += sum * 0.3;
         g.ruf = clamp(g.ruf - 0.06, -1, 1);
         this.c("wucher"); this.c("wucher_taler", sum);
         this.addSt("haendler", "handwerk", -0.03);
-        this.addLog("haendler", `Kornwucher: ${sum} Taler Aufschlag in knapper Zeit.`, true, "minus");
-        this.tell("wucher", 25, "conflict", `Das Korn ist knapp, und die ${DEF.haendler.name} verlangt Aufschläge. Wer an das Teilen glaubt, nennt ${this.name(m)} einen Wucherer.`, [m.info.id], 2);
-        // the Dorfrat may set a maximum price
+        this.addLog("haendler", T.wucherLog(sum), true, "minus");
+        this.tell("wucher", 25, "conflict", T.wucherTell(DEF.haendler.name, this.name(m)), [m.info.id], 2);
+        // the village council may set a maximum price
         if (g.ruf < -0.2 && !this.dr().hasMotion?.("gilde_hoechstpreis") && d - (this.motionDay["hoechstpreis"] ?? -999) > 90) {
           this.motionDay["hoechstpreis"] = d;
           this.dr().motion?.({ kind: "ext", ext: "gilde_hoechstpreis", prio: 3 });
@@ -626,7 +620,7 @@ export class Gilden {
     }
   }
 
-  // ================================================================== Nachtwache
+  // ================================================================== Night watch
   private nachtwacheMotion() {
     const s = this.s, d = this.day();
     const watchmen = this.adults(16).filter((a) => this.fit("nachtwache", a) > 0);
@@ -642,7 +636,7 @@ export class Gilden {
     if (d % 7 === 0) {
       const due = (g.pay ?? 4) * members.length;
       if (s.treasury >= due) { s.treasury -= due; for (const a of members) a.coins += g.pay ?? 4; g.unpaid = 0; this.c("wache_lohn", due); }
-      else { g.unpaid = (g.unpaid ?? 0) + 1; for (const a of members) { a.mood = clamp(a.mood - 0.05, -1, 1); s.remember(a, "Der Dorfrat hat uns Nachtwächter diese Woche nicht bezahlt."); } if (g.unpaid === 2) this.tell("wache_unbezahlt", 40, "conflict", `Die ${DEF.nachtwache.name} wartet seit zwei Wochen auf ihren Lohn – die Gemeinschaftskasse ist leer.`, members.map((a) => a.info.id).slice(0, 3)); }
+      else { g.unpaid = (g.unpaid ?? 0) + 1; for (const a of members) { a.mood = clamp(a.mood - 0.05, -1, 1); s.remember(a, T.unpaidMem); } if (g.unpaid === 2) this.tell("wache_unbezahlt", 40, "conflict", T.unpaidTell(DEF.nachtwache.name), members.map((a) => a.info.id).slice(0, 3)); }
     }
     // investigations against the thieves (bribed watchmen look away)
     const diebe = this.g("diebe");
@@ -680,9 +674,9 @@ export class Gilden {
     return w && w.members.length ? ((w.unpaid ?? 0) >= 2 ? 0.05 : 0.15) : 0;
   }
 
-  // ================================================================== Diebesgilde
+  // ================================================================== Thieves' guild
   private theftYear() { const y = String(this.s.year()); return (this.theftYears[y] ??= [0, 0]); }
-  /** [Gilden] drama.ts: a thief was caught */
+  /** [Guilds] drama.ts: a thief was caught */
   onCaught(a: Agent, _victim: Agent) {
     if (!this.enabled) return;
     this.theftYear()[0]++;
@@ -691,7 +685,7 @@ export class Gilden {
     g.suspicion = (g.suspicion ?? 0) + 0.3;
     if (this.r.chance(0.2 + a.info.conscience * 0.35)) this.expose(g, "gefasst", undefined, a);
   }
-  /** [Gilden] drama.ts: a theft went unnoticed – guild members hand in a share of the loot */
+  /** [Guilds] drama.ts: a theft went unnoticed – guild members hand in a share of the loot */
   onLoot(a: Agent, amount: number) {
     if (!this.enabled) return;
     this.theftYear()[0]++;
@@ -713,7 +707,7 @@ export class Gilden {
       if (r.chance(0.0015 * (a.info.conscience + a.needs.faith) * (this.g("nachtwache") ? 1.5 : 1))) { this.betray(g, a); break; }
     }
   }
-  /** the secret meeting in the tavern cellar is over: share out, plan a break-in, Schutzgeld, bribes, Hehlerei */
+  /** the secret meeting in the tavern cellar is over: share out, plan a break-in, protection money, bribes, fencing */
   private cellarMeeting(g: Gilde) {
     const s = this.s, r = this.r, d = this.day();
     const tavern = s.buildings.find((b) => b.kind === "tavern");
@@ -721,14 +715,14 @@ export class Gilden {
     this.c("keller_treffen");
     const m = this.masterOf(g);
     if (!m || present.length < 1) return;
-    // Hehlerei: goods from the village store disappear and turn into coins
+    // fencing: goods from the village store disappear and turn into coins
     if (r.chance(0.5)) {
       const eco = this.eco();
       const opts: [string, number, number][] = [["werkzeug", 1, 9], ["tuch", 2, 6], ["naegel", 20, 4], ["kaese", 4, 3]];
       const o = r.pick(opts);
-      if (eco.has(o[0], o[1] + 1) && eco.take(o[0], o[1])) { g.kasse += o[2]; this.c("hehlerei"); this.c("hehlerei_taler", o[2]); this.addLog("diebe", `Hehlerei: ${o[1]} ${o[0]} aus dem Lager verschwinden, ${o[2]} Taler in die Kasse.`, false); }
+      if (eco.has(o[0], o[1] + 1) && eco.take(o[0], o[1])) { g.kasse += o[2]; this.c("hehlerei"); this.c("hehlerei_taler", o[2]); this.addLog("diebe", T.fenceLog(o[1], T.goodsFenced[o[0]] ?? o[0], o[2]), false); }
     }
-    // share out: the master keeps the Kasse, members get pocket money
+    // share out: the master keeps the treasury, members get pocket money
     if (g.kasse > 30) { const each = Math.min(5, g.kasse * 0.25 / present.length); for (const a of present) { a.coins += each; g.kasse -= each; } }
     // plan a break-in tonight (01:00–03:00); at most 6 organised break-ins per village year (keeps it a story, not a plague)
     if (r.chance(0.3) && this.theftYear()[1] < 6) {
@@ -741,7 +735,7 @@ export class Gilden {
         if (victim) this.plans.push({ at: (d + 1) * DAY + r.range(60, 180), kind: "einbruch", thief: th.info.id, victim: victim.info.id });
       }
     }
-    // Schutzgeld from the merchants (once a month)
+    // protection money from the merchants (once a month)
     if (d % 28 < 7) this.schutzgeld(g, m);
     // bribe a watchman
     const w = this.g("nachtwache");
@@ -749,7 +743,7 @@ export class Gilden {
       const cands = this.membersOf(w).filter((x) => !(g.bribed ?? []).includes(x.info.id));
       if (cands.length) this.bribe(g, m, r.pick(cands), w);
     }
-    // steal the Kollegium's secrets
+    // steal the Collegium's secrets
     const k = this.kolleg;
     if (k?.built && d % 30 >= 20 && d % 30 < 27 && r.chance(0.25)) this.plans.push({ at: (d + 1) * DAY + r.range(90, 200), kind: "turm", thief: r.pick(present).info.id });
   }
@@ -759,17 +753,17 @@ export class Gilden {
     for (const v of marks.slice(0, 3)) {
       const amt = r.int(4, 8);
       const ruleP = clamp(0.3 + v.info.temperament.anxiety * 0.5 - v.info.temperament.stubbornness * 0.3 + (this.g("nachtwache") ? -0.15 : 0.1), 0.05, 0.9);
-      this.yesNo(v, [], `Ein maskierter Fremder flüstert ${this.name(v)} zu: „${amt} Taler im Monat, und deinem Laden passiert nichts.“ ${this.g("nachtwache") ? "Es gibt eine Nachtwache im Dorf." : "Eine Nachtwache gibt es nicht."}`,
-        `Zahlt ${this.name(v)} das Schutzgeld?`, "zahlt", "weigert sich", ruleP, (pay) => {
+      this.yesNo(v, [], T.schutzLage(this.name(v), amt, !!this.g("nachtwache")),
+        T.schutzAsk(this.name(v)), T.schutzYes, T.schutzNo, ruleP, (pay) => {
           const gg = this.g("diebe");
           if (!gg || gg !== g || !v.alive) return;
-          if (pay && v.coins >= amt) { v.coins -= amt; g.kasse += amt; this.c("schutzgeld", amt); s.setEmotion(v, "fear", 0.4); s.remember(v, "Ich zahle Schutzgeld. Ich weiß nicht einmal, an wen."); this.addSt("diebe", "haendler", -0.02); this.addLog("diebe", `${this.name(v)} zahlt ${amt} Taler Schutzgeld.`, false); }
+          if (pay && v.coins >= amt) { v.coins -= amt; g.kasse += amt; this.c("schutzgeld", amt); s.setEmotion(v, "fear", 0.4); s.remember(v, T.schutzPaidMem); this.addSt("diebe", "haendler", -0.02); this.addLog("diebe", T.schutzPaidLog(this.name(v), amt), false); }
           else {
             g.refused![v.info.id] = this.day() + 30;
             this.addSt("diebe", "haendler", -0.05);
-            this.addLog("diebe", `${this.name(v)} weigert sich, Schutzgeld zu zahlen.`, false);
-            s.remember(v, "Jemand wollte Schutzgeld von mir. Ich habe nicht gezahlt.");
-            if (this.g("nachtwache") && r.chance(0.35)) { g.suspicion = (g.suspicion ?? 0) + 0.4; this.addLog("nachtwache", `${this.name(v)} meldet einen Schutzgeld-Erpresser.`, false); }
+            this.addLog("diebe", T.schutzRefusedLog(this.name(v)), false);
+            s.remember(v, T.schutzRefusedMem);
+            if (this.g("nachtwache") && r.chance(0.35)) { g.suspicion = (g.suspicion ?? 0) + 0.4; this.addLog("nachtwache", T.schutzReportLog(this.name(v)), false); }
           }
         });
     }
@@ -777,18 +771,18 @@ export class Gilden {
   private bribe(g: Gilde, m: Agent, w: Agent, wg: Gilde) {
     const s = this.s, amt = this.r.int(10, 18);
     const resist = clamp(0.25 + w.info.conscience * 0.8 + Math.max(0, w.beliefs.Obrigkeit ?? 0) * 0.2 - ((wg.unpaid ?? 0) >= 1 ? 0.2 : 0) - w.numbness * 0.3, 0.05, 0.95);
-    this.yesNo(w, [m], `Ein Fremder bietet ${this.name(w)} ${amt} Taler, wenn ${this.er(w)} nachts in der Gasse hinter dem Gasthaus nicht so genau hinsieht. ${(wg.unpaid ?? 0) >= 1 ? "Der Lohn der Nachtwache ist ausgeblieben." : ""}`,
-      `Bleibt ${this.name(w)} standhaft und lehnt die Bestechung ab?`, "lehnt ab", "nimmt das Geld", resist, (yes) => {
+    this.yesNo(w, [m], T.bribeLage(this.name(w), w.info.sex, amt, (wg.unpaid ?? 0) >= 1),
+      T.bribeAsk(this.name(w)), T.bribeYes, T.bribeNo, resist, (yes) => {
         if (this.g("diebe") !== g || !w.alive) return;
         if (!yes && g.kasse >= amt) {
           g.kasse -= amt; w.coins += amt; g.bribed = [...(g.bribed ?? []), w.info.id];
           w.numbness = clamp(w.numbness + 0.1); w.needs.faith = clamp(w.needs.faith + 0.2 * w.info.conscience);
           this.c("bestechung"); this.addSt("diebe", "nachtwache", 0.1);
-          this.addLog("diebe", `${this.name(w)} (Nachtwache) lässt sich mit ${amt} Talern bestechen.`, false);
-          s.remember(w, `Habe ${amt} Taler genommen, um wegzusehen. Hoffentlich merkt es niemand.`);
+          this.addLog("diebe", T.bribeTakenLog(this.name(w), amt), false);
+          s.remember(w, T.bribeTakenMem(amt));
         } else {
           g.suspicion = (g.suspicion ?? 0) + 0.5; this.c("bestechung_abgelehnt"); this.addSt("diebe", "nachtwache", -0.1);
-          this.addLog("nachtwache", `${this.name(w)} weist einen Bestechungsversuch zurück.`, false);
+          this.addLog("nachtwache", T.bribeRefusedLog(this.name(w)), false);
           if (this.r.chance(0.3)) this.expose(g, "bestechung", w);
         }
       }, 0.3);
@@ -806,13 +800,13 @@ export class Gilden {
       if (!k?.built || !kg) return;
       this.c("turm_einbruch");
       const caught = r.chance(clamp(0.2 + watch * 0.5 - nebel));
-      if (caught) { this.caughtOrg(g, th, undefined, "beim Einbruch in den Turm des Kollegiums"); return; }
+      if (caught) { this.caughtOrg(g, th, undefined, T.caughtTower); return; }
       const nb = k.spells.nebel;
-      if (nb?.known && !nb.stolen) { nb.stolen = true; this.nebelUntil = this.day() + 40; this.addLog("diebe", `${this.name(th)} stiehlt aus dem Turm die Aufzeichnungen zum Nebelschleier.`, false); }
-      else { const loot = Math.round(kg.kasse * 0.3); kg.kasse -= loot; g.kasse += loot; this.addLog("diebe", `${this.name(th)} bricht in den Turm ein und erbeutet ${loot} Taler.`, false); }
+      if (nb?.known && !nb.stolen) { nb.stolen = true; this.nebelUntil = this.day() + 40; this.addLog("diebe", T.towerNebelLog(this.name(th)), false); }
+      else { const loot = Math.round(kg.kasse * 0.3); kg.kasse -= loot; g.kasse += loot; this.addLog("diebe", T.towerLootLog(this.name(th), loot), false); }
       this.addSt("diebe", "kollegium", -0.1);
-      this.addLog("kollegium", "Einbruch im Turm – Aufzeichnungen fehlen.", true, "minus");
-      this.tell("turm_einbruch", 60, "conflict", `Einbruch im Turm des ${DEF.kollegium.name}: Aufzeichnungen und Geld fehlen. Die Adepten sind empört; vom Dieb fehlt jede Spur.`, this.membersOf(kg).slice(0, 2).map((a) => a.info.id), 2);
+      this.addLog("kollegium", T.towerBreakLog, true, "minus");
+      this.tell("turm_einbruch", 60, "conflict", T.towerBreakTell(DEF.kollegium.name), this.membersOf(kg).slice(0, 2).map((a) => a.info.id), 2);
       return;
     }
     const v = this.ag(p.victim);
@@ -820,15 +814,15 @@ export class Gilden {
     this.c("org_diebstahl");
     const hh = s.living().filter((x) => x.info.homeId === v.info.homeId && s.age(x) >= 8).length;
     const pDisc = clamp(0.1 + watch * 0.4 + hh * 0.03 - 0.1 - nebel, 0.03, 0.7);
-    if (r.chance(pDisc)) { this.caughtOrg(g, th, v, `beim Einbruch bei ${this.name(v)}`); return; }
+    if (r.chance(pDisc)) { this.caughtOrg(g, th, v, T.caughtAt(this.name(v))); return; }
     const loot = Math.round(Math.min(v.coins * 0.12, r.int(6, 22)));
     v.coins -= loot; th.coins += loot * 0.6; g.kasse += loot * 0.4;
     this.theftYear()[1]++;
     th.numbness = clamp(th.numbness + 0.06);
     s.setEmotion(v, r.chance(0.5) ? "anger" : "fear", 0.6);
-    s.remember(v, `In der Nacht wurde bei uns eingebrochen – ${loot} Taler sind fort.`);
-    this.addLog("diebe", `Einbruch bei ${this.name(v)}: ${loot} Taler (Dieb: ${this.first(th)}).`, false);
-    this.tell(`einbruch:${v.info.id}`, 20, "conflict", `Einbruch in der Nacht: Bei ${this.name(v)} fehlen ${loot} Taler. Schloss und Fensterladen sind fachmännisch geöffnet – das war kein Gelegenheitsdieb.`, [v.info.id], 1, 0);
+    s.remember(v, T.burgledMem(loot));
+    this.addLog("diebe", T.burgledLog(this.name(v), loot, this.first(th)), false);
+    this.tell(`einbruch:${v.info.id}`, 20, "conflict", T.burgledTell(this.name(v), loot), [v.info.id], 1, 0);
   }
   private caughtOrg(g: Gilde, th: Agent, v: Agent | undefined, where: string) {
     const s = this.s, dr = this.dr();
@@ -838,8 +832,8 @@ export class Gilden {
     s.setEmotion(th, "shame", 0.8);
     const w = this.g("nachtwache");
     const catcher = w ? this.membersOf(w).find((x) => x.task?.kind === "patrol") : undefined;
-    this.chron("conflict", `${catcher ? `${this.name(catcher)} von der Nachtwache` : "Nachbarn"} ${catcher ? "erwischt" : "erwischen"} ${this.name(th)} ${where}.`, [th.info.id, ...(v ? [v.info.id] : []), ...(catcher ? [catcher.info.id] : [])], true);
-    if (v) { this.dr().onDispute?.(th, v, 2, " wegen des Einbruchs"); try { dr.timer?.call(this.s.drama, { at: (this.day() + 1) * DAY + 600, kind: "court", a: th.info.id, b: v.info.id, s: "theft", n: 8 }); } catch { /* optional */ } }
+    this.chron("conflict", T.caughtChron(catcher ? this.name(catcher) : undefined, this.name(th), where), [th.info.id, ...(v ? [v.info.id] : []), ...(catcher ? [catcher.info.id] : [])], true);
+    if (v) { this.dr().onDispute?.(th, v, 2, T.disputeBreakIn); try { dr.timer?.call(this.s.drama, { at: (this.day() + 1) * DAY + 600, kind: "court", a: th.info.id, b: v.info.id, s: "theft", n: 8 }); } catch { /* optional */ } }
     if (w) { w.ruf = clamp(w.ruf + 0.08, -1, 1); this.addSt("diebe", "nachtwache", -0.1); }
     g.suspicion = (g.suspicion ?? 0) + 0.5;
     if (this.r.chance(0.2 + th.info.conscience * 0.3)) this.expose(g, "gefasst", catcher, th);
@@ -851,19 +845,19 @@ export class Gilden {
     const w = this.g("nachtwache"), wm = w ? this.masterOf(w) : undefined, pr = this.dr().priest?.();
     const to = wm ?? pr;
     a.needs.faith = 0.1; a.numbness = Math.max(0, a.numbness - 0.15);
-    this.s.remember(a, `Ich habe die ${DEF[g.kind].name} verraten${to ? ` – an ${this.name(to)}` : ""}.`);
+    this.s.remember(a, T.betrayMem(DEF[g.kind].name, to ? this.name(to) : undefined));
     this.expose(g, "verrat", to, a);
   }
-  /** a secret guild is exposed: names, Dorfgericht / banishment, the guild is smashed */
-  expose(g: Gilde, how: "gefasst" | "verrat" | "nachtwache" | "bestechung" | "gott" | "mord", by?: Agent, who?: Agent) {
+  /** a secret guild is exposed: names, village court / banishment, the guild is smashed */
+  expose(g: Gilde, how: HowExposed, by?: Agent, who?: Agent) {
     const s = this.s, dr = this.dr();
     if (g.exposed || g.dissolved !== undefined) return;
     g.exposed = true; g.secret = false; g.exposedDay = this.day();
     this.c("aufgeflogen:" + g.kind);
     const m = this.masterOf(g), members = this.membersOf(g);
     const names = members.map((a) => this.name(a));
-    for (const a of members) { dr.addRep?.(a, a === m ? -0.4 : -0.22); s.setEmotion(a, "shame", 0.8); s.remember(a, `Die ${DEF[g.kind].name} ist aufgeflogen. Jeder kennt jetzt meinen Namen.`); }
-    const how_de = { gefasst: who ? `Als ${this.name(who)} gefasst wird, packt ${this.er(who)} aus` : "Ein Gefasster packt aus", verrat: who ? `${this.name(who)} hat ausgepackt${by ? ` – bei ${this.name(by)}` : ""}` : "Ein Mitglied hat ausgepackt", nachtwache: `${by ? `${this.name(by)} und die Nachtwache` : "Die Nachtwache"} hat die Treffen im Keller beobachtet`, bestechung: `${by ? this.name(by) : "Ein Nachtwächter"} hat einen Bestechungsversuch gemeldet`, gott: "Durch eine Fügung kommt alles ans Licht", mord: "Der Mord kommt ans Licht" }[how];
+    for (const a of members) { dr.addRep?.(a, a === m ? -0.4 : -0.22); s.setEmotion(a, "shame", 0.8); s.remember(a, T.exposedMem(DEF[g.kind].name)); }
+    const how_de = T.exposeHow[how](who ? this.name(who) : undefined, who?.info.sex, by ? this.name(by) : undefined);
     if (g.kind === "diebe") {
       const w = this.g("nachtwache");
       const bribed = (g.bribed ?? []).map((id) => this.ag(id)).filter((x): x is Agent => !!x);
@@ -871,30 +865,30 @@ export class Gilden {
       g.ruf = -0.7;
       if (w) { w.ruf = clamp(w.ruf + (bribed.length ? -0.1 : 0.15), -1, 1); }
       for (const v of s.living()) if (s.age(v) >= 14 && !g.members.includes(v.info.id) && m) this.addRel(v, m, -0.1);
-      this.chron("conflict", `Die Diebesgilde fliegt auf! ${how_de}: Im Keller des Gasthauses traf sich eine Bande – ${names.join(", ")}${m ? `, angeführt von ${this.name(m)}, „${this.title(g, m)}“ genannt` : ""}.${bribed.length ? ` Auch ${bribed.map((b) => this.name(b)).join(" und ")} von der Nachtwache steckte mit drin.` : ""} Die Beute in der Kasse (${Math.round(g.kasse)} Taler) geht an die Gemeinschaftskasse.`, members.map((a) => a.info.id).slice(0, 6), true);
+      this.chron("conflict", T.exposeDiebeChron(how_de, names, m ? this.name(m) : undefined, m ? this.title(g, m) : "", bribed.map((b) => this.name(b)), Math.round(g.kasse)), members.map((a) => a.info.id).slice(0, 6), true);
       if (m) { dr.motion?.({ kind: "banish", subject: m.info.id, prio: 5 }); try { dr.timer?.call(s.drama, { at: (this.day() + 1) * DAY + 600, kind: "court", a: m.info.id, s: "theft", n: 10 }); } catch { /* optional */ } }
-      this.addLog("diebe", `Aufgeflogen (${how}). Mitglieder: ${names.join(", ")}.`, true, "weg");
-      this.dissolve(g, "aufgeflogen", true, 200);
+      this.addLog("diebe", T.exposeDiebeLog(T.exposeWord[how], names), true, "weg");
+      this.dissolve(g, T.why.exposed, true, 200);
     } else if (g.kind === "witwen") {
       const unsolved = this.murders.filter((x) => !x.solved);
       for (const x of unsolved) x.solved = true;
       const clients = [...new Set([...unsolved.map((x) => x.client), ...this.contracts.map((c) => c.client)])].map((id) => this.ag(id)).filter((x): x is Agent => !!x);
       for (const c of clients) { dr.addRep?.(c, -0.6); s.setEmotion(c, "shame", 0.9); }
       const victims = unsolved.map((x) => s.agents.get(x.victim)).filter((x): x is Agent => !!x);
-      this.chron("conflict", `Entsetzen im Dorf: ${how_de}. ${m ? `${this.name(m)} war der „Witwenmacher“ – ${this.er(m)} hat für Geld getötet` : "Es gab einen Witwenmacher im Dorf"}${victims.length ? `. Der Tod von ${victims.map((v) => this.name(v)).join(" und ")} war kein Unfall` : ""}${clients.length ? `. Den Auftrag gab ${clients.map((c) => this.name(c)).join(" und ")}` : ""}. Die Assassinengilde ist zerschlagen.`, [...(m ? [m.info.id] : []), ...clients.map((c) => c.info.id)], true);
+      this.chron("conflict", T.exposeWitwenChron(how_de, m ? this.name(m) : undefined, m?.info.sex ?? "m", victims.map((v) => this.name(v)), clients.map((c) => this.name(c))), [...(m ? [m.info.id] : []), ...clients.map((c) => c.info.id)], true);
       if (m) {
-        if (this.r.chance(0.3)) dr.depart?.(m, "geflohen", `${this.name(m)} flieht in der Nacht aus dem Dorf, bevor das Dorfgericht zusammentritt.`, "conflict");
+        if (this.r.chance(0.3)) dr.depart?.(m, T.fled, T.fledText(this.name(m)), "conflict");
         else dr.motion?.({ kind: "banish", subject: m.info.id, prio: 6 });
       }
       for (const c of clients) if (unsolved.some((x) => x.client === c.info.id)) dr.motion?.({ kind: "banish", subject: c.info.id, prio: 5 });
       for (const a of s.living()) if (s.age(a) >= 14) { s.setEmotion(a, "fear", 0.4 + a.info.temperament.anxiety * 0.3); }
       this.contracts = [];
-      this.addLog("witwen", `Aufgeflogen (${how}).`, true, "weg");
-      this.dissolve(g, "aufgeflogen", true, 400);
+      this.addLog("witwen", T.exposeWitwenLog(T.exposeWord[how]), true, "weg");
+      this.dissolve(g, T.why.exposed, true, 400);
     }
   }
 
-  // ================================================================== Assassinengilde
+  // ================================================================== Assassins' guild
   private murderOk(target?: Agent): boolean {
     const s = this.s;
     if (s.living().length < MURDER_MIN_POP) return false;
@@ -911,18 +905,18 @@ export class Gilden {
       const cl = this.ag(x.client);
       if (r.chance(0.002 * (1 + (w ? this.membersOf(w).length : 0))) || (cl && cl.needs.faith > 0.7 && r.chance(0.01 * cl.info.conscience + 0.002))) { this.expose(g, "mord", w ? this.masterOf(w) : undefined); return; }
     }
-    if (this.contracts.length || !this.murderOk() || !r.chance(0.2)) return; // [mutiger] was 0.08
+    if (this.contracts.length || !this.murderOk() || !r.chance(0.2)) return; // [bolder] was 0.08
     // a deep feud, money and a weak conscience
     const dr = this.dr();
     const pairs: { client: Agent; target: Agent; f: { g: number; st: number } }[] = [];
     for (const [k, f] of Object.entries(dr.feuds ?? {})) {
-      if (f.st < 1 || f.g < 0.25) continue; // [mutiger] was st 3 / g 0.55 (live feuds rarely exceed g 0.4)
+      if (f.st < 1 || f.g < 0.25) continue; // [bolder] was st 3 / g 0.55 (live feuds rarely exceed g 0.4)
       const [ia, ib] = k.split("+");
       const a = this.ag(ia), b = this.ag(ib);
       if (!a || !b) continue;
       for (const [cl, tg] of [[a, b], [b, a]] as const) {
         if (cl === m || tg === m || g.members.includes(tg.info.id)) continue;
-        if (s.age(cl) < 20 || cl.coins < 60 || cl.info.conscience >= 0.5 || !this.murderOk(tg)) continue; // [mutiger] was 90 / 0.4
+        if (s.age(cl) < 20 || cl.coins < 60 || cl.info.conscience >= 0.5 || !this.murderOk(tg)) continue; // [bolder] was 90 / 0.4
         pairs.push({ client: cl, target: tg, f });
       }
     }
@@ -932,24 +926,24 @@ export class Gilden {
   }
   private offerContract(g: Gilde, m: Agent, cl: Agent, tg: Agent, forced = false) {
     const s = this.s, r = this.r;
-    const price = Math.round(clamp(cl.coins * 0.4, 50, 200)); // [mutiger] min was 60
+    const price = Math.round(clamp(cl.coins * 0.4, 50, 200)); // [bolder] min was 60
     this.c("auftrag_angeboten");
-    this.addLog("witwen", `Der Witwenmacher (${this.name(m)}) bietet ${this.name(cl)} an, ${this.name(tg)} „verunglücken“ zu lassen – für ${price} Taler.`, false);
+    this.addLog("witwen", T.offerLog(this.name(m), this.name(cl), this.name(tg), price), false);
     const accept = () => {
       if (this.g("witwen") !== g || !cl.alive || !tg.alive || this.contracts.length || !this.murderOk(tg)) return;
       cl.coins -= Math.min(cl.coins, price); g.kasse += price;
       cl.numbness = clamp(cl.numbness + 0.15); cl.needs.faith = clamp(cl.needs.faith + 0.3 * cl.info.conscience);
       s.setEmotion(cl, "fear", 0.5);
-      s.remember(cl, `Ich habe dem Witwenmacher ${price} Taler gegeben. Gott vergib mir – oder auch nicht.`);
+      s.remember(cl, T.acceptMem(price));
       this.contracts.push({ client: cl.info.id, target: tg.info.id, price, day: this.day(), at: (this.day() + (forced ? 1 : r.int(3, 9))) * DAY + r.range(60, 200) });
       this.c("auftrag");
-      this.addLog("witwen", `${this.name(cl)} nimmt an: Auftrag gegen ${this.name(tg)} (${price} Taler).`, false);
+      this.addLog("witwen", T.acceptLog(this.name(cl), this.name(tg), price), false);
     };
     if (forced) { accept(); return; }
-    const resist = clamp(0.45 + cl.info.conscience * 0.8 - cl.numbness * 0.4, 0.1, 0.95); // [mutiger] was 0.52 + 0.9c
-    this.yesNo(cl, [tg, m], `${this.name(cl)} liegt in bitterer Fehde mit ${this.name(tg)}. Nachts flüstert ein Fremder im Dunkeln: Für ${price} Taler könnte ${this.name(tg)} einen „Unfall“ haben. Niemand würde es je erfahren.`,
-      `Schreckt ${this.name(cl)} davor zurück, den Tod von ${this.name(tg)} in Auftrag zu geben?`, "schreckt zurück", "gibt den Auftrag", resist, (yes) => {
-        if (yes) { this.c("auftrag_abgelehnt"); s.remember(cl, `Ein Fremder bot mir an, ${this.name(tg)} aus dem Weg zu räumen. Ich habe nein gesagt.`); s.setEmotion(cl, "fear", 0.5); this.addLog("witwen", `${this.name(cl)} lehnt ab.`, false); return; }
+    const resist = clamp(0.45 + cl.info.conscience * 0.8 - cl.numbness * 0.4, 0.1, 0.95); // [bolder] was 0.52 + 0.9c
+    this.yesNo(cl, [tg, m], T.offerLage(this.name(cl), this.name(tg), price),
+      T.offerAsk(this.name(cl), this.name(tg)), T.offerYes, T.offerNo, resist, (yes) => {
+        if (yes) { this.c("auftrag_abgelehnt"); s.remember(cl, T.declineMem(this.name(tg))); s.setEmotion(cl, "fear", 0.5); this.addLog("witwen", T.declineLog(this.name(cl)), false); return; }
         accept();
       }, 0.9);
   }
@@ -958,42 +952,42 @@ export class Gilden {
     const s = this.s, r = this.r, g = this.g("witwen");
     const cl = this.ag(c.client), tg = this.ag(c.target), m = g ? this.masterOf(g) : undefined;
     if (!g || !m || !tg) return;
-    if (!this.murderOk(tg)) { if (cl) cl.coins += c.price * 0.5; g.kasse -= c.price * 0.5; this.addLog("witwen", `Der Auftrag gegen ${this.name(tg)} ruht – die Grenzen erlauben es nicht.`, false); this.c("auftrag_grenze"); return; }
-    if (cl && r.chance(cl.info.conscience * 0.35)) { // [mutiger] was 0.6
+    if (!this.murderOk(tg)) { if (cl) cl.coins += c.price * 0.5; g.kasse -= c.price * 0.5; this.addLog("witwen", T.limitLog(this.name(tg)), false); this.c("auftrag_grenze"); return; }
+    if (cl && r.chance(cl.info.conscience * 0.35)) { // [bolder] was 0.6
       this.c("auftrag_zurueck");
-      s.remember(cl, `Ich habe den Auftrag gegen ${this.name(tg)} zurückgezogen. Das Geld ist weg, aber ich kann wieder schlafen.`);
+      s.remember(cl, T.withdrawMem(this.name(tg)));
       cl.needs.faith = clamp(cl.needs.faith - 0.2);
-      this.addLog("witwen", `${this.name(cl)} zieht den Auftrag in letzter Minute zurück.`, false);
+      this.addLog("witwen", T.withdrawLog(this.name(cl)), false);
       return;
     }
     const watch = this.watchOn();
     const hh = s.living().filter((x) => x.info.homeId === tg.info.homeId && s.age(x) >= 14).length;
-    const pOk = clamp(0.72 - watch * 0.2 - hh * 0.03 + (1 - tg.info.temperament.anxiety) * 0.05, 0.2, 0.75); // [mutiger] was 0.42 - 0.25w, max 0.5
+    const pOk = clamp(0.72 - watch * 0.2 - hh * 0.03 + (1 - tg.info.temperament.anxiety) * 0.05, 0.2, 0.75); // [bolder] was 0.42 - 0.25w, max 0.5
     if (r.chance(pOk)) {
       this.lastMurderYear = s.year();
-      const cause = r.pick(["im Fluss ertrunken", "von der Leiter gestürzt", "im Wald verunglückt", "an einer verdorbenen Mahlzeit gestorben"]);
+      const cause = r.pick(T.murderCauses);
       this.murders.push({ day: this.day(), year: s.year(), victim: tg.info.id, client: c.client, by: m.info.id });
       this.c("mord");
-      this.addLog("witwen", `${this.name(tg)} stirbt – angeblich ${cause}. In Wahrheit war es der Witwenmacher (${this.name(m)}).`, false);
+      this.addLog("witwen", T.murderLog(this.name(tg), cause, this.name(m)), false);
       m.numbness = clamp(m.numbness + 0.1);
       if (cl) { cl.needs.faith = clamp(cl.needs.faith + 0.4 * (0.3 + cl.info.conscience)); s.setEmotion(cl, "shame", 0.7); }
       s.die(tg, cause);
-      if (r.chance(0.5)) this.tell(`geruecht:${tg.info.id}`, 60, "misc", `Am Brunnen wird getuschelt: War der Tod von ${this.name(tg)} wirklich ein Unfall?`, [tg.info.id], 2, 0);
+      if (r.chance(0.5)) this.tell(`geruecht:${tg.info.id}`, 60, "misc", T.rumourTell(this.name(tg)), [tg.info.id], 2, 0);
       if (r.chance(0.12 + watch * 0.3)) this.expose(g, "mord", undefined);
     } else {
       this.c("anschlag_misslungen");
       try { this.dr().injured[tg.info.id] = s.T + r.int(4, 8) * DAY; } catch { /* optional */ }
       s.setEmotion(tg, "fear", 0.95);
-      s.remember(tg, "Jemand hat mich in der Nacht überfallen und wollte mich töten. Ich konnte mich losreißen.");
-      this.chron("conflict", `In der Nacht wird ${this.name(tg)} von einer vermummten Gestalt überfallen und kann sich nur mit knapper Not losreißen. Das Dorf ist in Aufruhr.`, [tg.info.id], true);
-      this.addLog("witwen", `Der Anschlag auf ${this.name(tg)} misslingt.`, false);
+      s.remember(tg, T.attackMem);
+      this.chron("conflict", T.attackChron(this.name(tg)), [tg.info.id], true);
+      this.addLog("witwen", T.attackLog(this.name(tg)), false);
       const seen = r.chance(clamp(0.3 + watch * 0.4));
       if (seen) this.expose(g, "mord", undefined);
-      else if (cl) this.dr().onDispute?.(tg, cl, 1, " – man verdächtigt einander");
+      else if (cl) this.dr().onDispute?.(tg, cl, 1, T.disputeSuspect);
     }
   }
 
-  // ================================================================== Kollegium im Nebel
+  // ================================================================== Collegium in the Mist
   private startKolleg(founder: Agent) {
     this.kolleg ??= { built: false, book: [], bookDay: {}, debunked: [], tally: {}, spells: {}, incidents: 0, nextSession: this.day() + 2, fx: [], lastMagicDeathYear: -99 };
     const k = this.kolleg;
@@ -1065,12 +1059,12 @@ export class Gilden {
         if (miss <= 0) continue;
         const n = Math.min(miss, 8);
         if (eco.has(gd, n + 5) && eco.take(gd, n)) bau.got[gd] = (bau.got[gd] ?? 0) + n;
-        else bau.wait = `wartet auf ${gd === "stein" ? "Stein" : gd === "bretter" ? "Bretter" : "Holz"}`;
+        else bau.wait = T.waitFor(gd);
       }
       if (bau.moneyGot < bau.money) {
         for (const a of this.membersOf(g)) if (a.coins > 40) { const x = Math.min(4, bau.money - bau.moneyGot); a.coins -= x; bau.moneyGot += x; }
         if (g.kasse > 0) { const x = Math.min(g.kasse, bau.money - bau.moneyGot); g.kasse -= x; bau.moneyGot += x; }
-        if (bau.moneyGot < bau.money) bau.wait = bau.wait ?? "es fehlt Geld";
+        if (bau.moneyGot < bau.money) bau.wait = bau.wait ?? T.waitMoney;
         if (!bau.asked && d - bau.started > 15 && bau.moneyGot < bau.money * 0.8 && !this.dr().hasMotion?.("gilde_kollegium")) { bau.asked = true; this.dr().motion?.({ kind: "ext", ext: "gilde_kollegium", prio: 2 }); }
       }
       if (d % 5 === 0 || this.bauProgress() !== before) this.sendTower();
@@ -1078,8 +1072,8 @@ export class Gilden {
         k.built = true; k.builtDay = d; k.bau = undefined;
         this.sendTower();
         const m = this.masterOf(g);
-        this.chron("event", `Der Turm des ${DEF.kollegium.name} ist fertig: schmal, aus grauem Stein, mit einem Fenster ganz oben, um das abends der Nebel aus den Wiesen kriecht. ${m ? `${this.name(m)} hängt den Schlüssel an den Gürtel.` : ""}`, this.membersOf(g).slice(0, 4).map((a) => a.info.id), true);
-        this.addLog("kollegium", "Der Turm ist fertig.", true, "neu");
+        this.chron("event", T.towerDoneChron(DEF.kollegium.name, m ? this.name(m) : undefined), this.membersOf(g).slice(0, 4).map((a) => a.info.id), true);
+        this.addLog("kollegium", T.towerDoneLog, true, "neu");
         for (const a of this.membersOf(g)) s.setEmotion(a, "joy", 0.7);
       }
     }
@@ -1091,8 +1085,8 @@ export class Gilden {
       if (!reader || !h) continue;
       reader.ideas[id] = { conf: 0.92, tests: 0, successes: 0, heard: 4, since: s.T };
       this.c("buch_gelesen");
-      this.addLog("kollegium", `${this.name(reader)} liest im Buch nach: „${h.short}“.`, true, "plus");
-      this.tell(`buch:${id}`, 120, "discovery", `Fast wäre es vergessen gewesen – doch ${this.name(reader)} liest es im Buch des ${DEF.kollegium.name} nach: ${h.text}`, [reader.info.id], 2);
+      this.addLog("kollegium", T.bookLog(this.name(reader), h.short), true, "plus");
+      this.tell(`buch:${id}`, 120, "discovery", T.bookTell(this.name(reader), DEF.kollegium.name, h.text), [reader.info.id], 2);
     }
     // sessions every few evenings (sometimes at dawn); a full-moon session if someone suspects the moon
     if (k.built && !k.session && d >= k.nextSession && this.membersOf(g).length >= 1) {
@@ -1100,7 +1094,7 @@ export class Gilden {
       k.session = { at: d * DAY + (dawn ? 5 * 60 + 10 : 20 * 60 + 40), dawn };
     }
     if (k.grudge && k.grudge < d) k.grudge = undefined;
-    // the priest preaches against magic (Sunday), the Wesen dislikes competition, merchants want to buy knowledge
+    // the priest preaches against magic (Sunday), the Being dislikes competition, merchants want to buy knowledge
     const knownMagic = Object.entries(k.spells).filter(([id, sp]) => sp.known && SPELLS[id]!.real).length;
     if (s.isSunday() && (knownMagic || k.incidents >= 2)) this.priestSermon(g, k);
     if (d % 30 === 8) this.buyKnowledge(g, k);
@@ -1121,8 +1115,8 @@ export class Gilden {
       for (const m of this.membersOf(g)) this.addRel(a, m, -0.02);
     }
     for (const m of this.membersOf(g)) { s.setEmotion(m, "anger", 0.3); this.addRel(m, pr, -0.04); }
-    this.addLog("kollegium", `Pfarrer ${this.name(pr)} predigt gegen die Zauberei im Turm.`, true, "minus");
-    this.tell("predigt_magie", 45, "conflict", `Pfarrer ${this.name(pr)} predigt gegen das ${DEF.kollegium.name}: „Wer mit dem Mond und dem Nebel buhlt, treibt Teufelswerk!“ Einige Kirchgänger meiden seither die Adepten.`, [pr.info.id], 2);
+    this.addLog("kollegium", T.sermonLog(this.name(pr)), true, "minus");
+    this.tell("predigt_magie", 45, "conflict", T.sermonTell(this.name(pr), DEF.kollegium.name), [pr.info.id], 2);
   }
   private buyKnowledge(g: Gilde, k: Kolleg) {
     const s = this.s, h = this.g("haendler");
@@ -1133,23 +1127,23 @@ export class Gilden {
     if (!law) return;
     const price = this.r.int(25, 50);
     this.c("wissen_angebot");
-    const opts = { verkaufen: `das Wissen für ${price} Taler an die Händler verkaufen`, verschenken: "das Wissen umsonst öffentlich aushängen, damit alle davon haben", ablehnen: "das Wissen für sich behalten" };
+    const opts = { verkaufen: T.sellOpts.verkaufen(price), verschenken: T.sellOpts.verschenken, ablehnen: T.sellOpts.ablehnen };
     const rule = () => (km.beliefs.Teilen ?? 0) > 0.35 ? "verschenken" : g.kasse < 30 || km.coins < 40 ? "verkaufen" : "ablehnen";
-    this.choose(km, `${this.name(hm)} (${DEF.haendler.name}) will dem ${DEF.kollegium.name} das Wissen „${law.short}“ abkaufen, für ${price} Taler. Das Kollegium braucht Geld für Versuche.`, `Was macht ${this.name(km)} mit dem Angebot?`, opts, rule, (c) => {
+    this.choose(km, T.sellLage(this.name(hm), DEF.haendler.name, DEF.kollegium.name, law.short, price), T.sellAsk(this.name(km)), opts, rule, (c) => {
       if (this.g("kollegium") !== g || !hm.alive) return;
       if (c === "verkaufen" && h.kasse + hm.coins >= price) {
         const fromK = Math.min(h.kasse, price); h.kasse -= fromK; hm.coins -= price - fromK; g.kasse += price;
         for (const a of this.membersOf(h)) a.ideas[law.id] = { conf: 0.92, tests: 0, successes: 0, heard: 4, since: s.T };
         this.addSt("kollegium", "haendler", 0.1); this.c("wissen_verkauft");
-        this.addLog("kollegium", `Verkauft „${law.short}“ an die Händler (${price} Taler).`, true);
-        this.tell("wissen_verkauft", 60, "event", `Das ${DEF.kollegium.name} verkauft der ${DEF.haendler.name} sein Wissen über „${law.short}“ für ${price} Taler. Manche finden, Wissen gehöre allen.`, [km.info.id, hm.info.id]);
+        this.addLog("kollegium", T.soldLog(law.short, price), true);
+        this.tell("wissen_verkauft", 60, "event", T.soldTell(DEF.kollegium.name, DEF.haendler.name, law.short, price), [km.info.id, hm.info.id]);
       } else if (c === "verschenken") {
         let n = 0;
         for (const a of this.r.shuffle(s.living().filter((x) => s.age(x) >= 14)).slice(0, 12)) { const i = a.ideas[law.id]; if (!i) { a.ideas[law.id] = { conf: 0.6, tests: 0, successes: 0, heard: 2, since: s.T }; n++; } }
         g.ruf = clamp(g.ruf + 0.1, -1, 1); this.addSt("kollegium", "haendler", -0.1); this.c("wissen_verschenkt");
-        this.addLog("kollegium", `Hängt „${law.short}“ öffentlich aus statt zu verkaufen.`, true, "plus");
-        this.tell("wissen_aushang", 60, "discovery", `Statt es den Händlern zu verkaufen, schlägt ${this.name(km)} das Wissen „${law.short}“ am Brunnen an. ${n} Leute lesen es noch am selben Tag. ${this.name(hm)} ist verärgert.`, [km.info.id, hm.info.id]);
-      } else { this.addSt("kollegium", "haendler", -0.05); this.addLog("kollegium", `Weist das Kaufangebot der Händler ab.`, true); }
+        this.addLog("kollegium", T.postedLog(law.short), true, "plus");
+        this.tell("wissen_aushang", 60, "discovery", T.postedTell(this.name(km), this.name(hm), law.short, n), [km.info.id, hm.info.id]);
+      } else { this.addSt("kollegium", "haendler", -0.05); this.addLog("kollegium", T.declinedLog, true); }
     });
   }
   private shareWithCraft(g: Gilde, k: Kolleg) {
@@ -1159,8 +1153,8 @@ export class Gilden {
     if (!smiths.length) return;
     for (const a of smiths) a.ideas.eichenrinde = { conf: 0.9, tests: 0, successes: 0, heard: 4, since: this.s.T };
     this.addSt("kollegium", "handwerk", 0.15);
-    this.addLog("kollegium", "Teilt das Wissen über Eichenrinde mit den Schmieden der Zunft.", true, "plus");
-    this.tell("kolleg_zunft", 90, "event", `Das ${DEF.kollegium.name} und die ${DEF.handwerk.name} rücken zusammen: Die Schmiede lernen aus dem Buch, wie Eichenrinde das Eisen härtet.`, smiths.slice(0, 3).map((a) => a.info.id));
+    this.addLog("kollegium", T.shareLog, true, "plus");
+    this.tell("kolleg_zunft", 90, "event", T.shareTell(DEF.kollegium.name, DEF.handwerk.name), smiths.slice(0, 3).map((a) => a.info.id));
   }
   /** a session in the tower is over: systematic experiments and magic */
   private runSession() {
@@ -1178,7 +1172,7 @@ export class Gilden {
     const ctx = (a: Agent): Ctx => ({ night: this.nightNow(), dawn: sess.dawn, full: this.moonFull(), season: s.season(), fasting: a.needs.hunger >= 0.5, group: present.length });
     const banned = !!(k.banned && k.banned > this.day());
     // at most one systematic experiment and up to two spell attempts per session: the village has only a few
-    // dozen open questions, the Kollegium should need years (not months) to work through them
+    // dozen open questions, the Collegium should need years (not months) to work through them
     let actions = 0, researched = false;
     for (const a of r.shuffle([...present])) {
       if (actions >= 3) break;
@@ -1192,7 +1186,7 @@ export class Gilden {
   /** a systematic experiment on a natural law / a superstition */
   private research(g: Gilde, k: Kolleg, a: Agent, present: Agent[], math: boolean) {
     const s = this.s, r = this.r;
-    // questions somebody in the village has raised, not yet settled by the Kollegium
+    // questions somebody in the village has raised, not yet settled by the Collegium
     const open = HYPS.filter((h) => !k.book.includes(h.id) && !k.debunked.includes(h.id) && s.living().some((x) => (x.ideas[h.id]?.conf ?? 0) > 0.15));
     if (!open.length) return;
     const h = r.weighted(open, (x) => 1 + (a.ideas[x.id] ? 1.5 : 0) + s.living().filter((y) => convinced(y.ideas[x.id])).length * 0.2 + (k.tally[x.id] ? 1.5 : 0));
@@ -1210,8 +1204,8 @@ export class Gilden {
       if (!s.discovered.includes(h.id)) s.discovered.push(h.id);
       g.ruf = clamp(g.ruf + 0.08, -1, 1);
       this.c("bewiesen");
-      this.addLog("kollegium", `Bewiesen und ins Buch geschrieben: „${h.short}“ (${t[1]}/${t[0]} Versuche).`, true, "neu");
-      this.chron("discovery", `Das ${DEF.kollegium.name} hat es nach ${t[0]} sauberen Versuchen bewiesen und ins Buch geschrieben: ${h.text}`, present.slice(0, 3).map((x) => x.info.id), true);
+      this.addLog("kollegium", T.provenLog(h.short, t[1], t[0]), true, "neu");
+      this.chron("discovery", T.provenChron(DEF.kollegium.name, t[0], h.text), present.slice(0, 3).map((x) => x.info.id), true);
     } else if (rate <= 0.25) {
       k.debunked.push(h.id); delete k.tally[h.id];
       let moved = 0;
@@ -1224,8 +1218,8 @@ export class Gilden {
         else if (hut && i.conf > 0) i.conf = clamp(i.conf + 0.05, -1, 1);
       }
       this.c("widerlegt");
-      this.addLog("kollegium", `Widerlegt: „${h.short}“ (${t[1]}/${t[0]}) – ${moved} Leute zweifeln nun.`, true, "plus");
-      if (!h.truth) this.chron("discovery", `Das ${DEF.kollegium.name} widerlegt einen alten Glauben: Dass ${h.clause}, hat sich in ${t[0]} Versuchen nicht gezeigt. ${moved ? `${moved} Leute werden nachdenklich` : "Kaum einer will es hören"}${s.living().some((x) => s.know.haltung(x) === "hueter") ? ", die Hüter des alten Wissens schimpfen" : ""}.`, present.slice(0, 2).map((x) => x.info.id), true);
+      this.addLog("kollegium", T.refutedLog(h.short, t[1], t[0], moved), true, "plus");
+      if (!h.truth) this.chron("discovery", T.refutedChron(DEF.kollegium.name, h.clause, t[0], moved, s.living().some((x) => s.know.haltung(x) === "hueter")), present.slice(0, 2).map((x) => x.info.id), true);
     } else if (t[0] >= 8) delete k.tally[h.id]; // inconclusive, start over later
   }
   /** a magic attempt; false = nothing sensible to try (do research instead) */
@@ -1250,22 +1244,22 @@ export class Gilden {
       sp.succ++;
       this.c("zauber_ok");
       this.spellEffect(g, k, id, a, present);
-      // the Wesen does not like competition
+      // the Being does not like competition
       const w = s.wesen as unknown as { phase?: string; macht?: number };
       if (w?.phase === "verehrt" && (w.macht ?? 0) > 0.4 && r.chance(0.2)) {
         k.grudge = this.day() + r.int(10, 25);
         this.c("wesen_groll");
-        this.addLog("kollegium", "Das Wesen grollt: die nächsten Zauber misslingen.", false, "minus");
-        this.tell("wesen_groll", 90, "wesen", `Am Waldrand flackern die Kerzen am Altar unruhig, als im Turm des ${DEF.kollegium.name} ein Zauber gelingt. Die Gläubigen murmeln: Das Wesen duldet keine anderen Mächte.`, [], 2, 0);
+        this.addLog("kollegium", T.wesenGrollLog, false, "minus");
+        this.tell("wesen_groll", 90, "wesen", T.wesenGrollTell(DEF.kollegium.name), [], 2, 0);
         const bel = s.living().filter((x) => ((s.wesen as unknown as { glaube?: Record<string, number> }).glaube?.[x.info.id] ?? 0) >= 0.4 && x !== a);
-        if (bel.length && r.chance(0.5)) this.dr().onDispute?.(r.pick(bel), a, 0.5, " wegen der Zauberei");
+        if (bel.length && r.chance(0.5)) this.dr().onDispute?.(r.pick(bel), a, 0.5, T.disputeMagic);
       }
       // finding the rule
       if (!sp.known && sp.succ >= 2 && sp.tries >= 4 && r.chance(0.4 + (present.some((x) => x.info.job === "mathematician" || x.info.job === "philosopher") ? 0.3 : 0))) this.ruleFound(g, k, id, a);
     } else {
       sp.fail = (sp.fail ?? 0) + 1;
-      if (!def.real && sp.tries >= 8 && !sp.known) { sp.known = true; sp.found = this.day(); this.c("zauber_verworfen"); this.addLog("kollegium", `Gibt auf: ${def.name} wirkt ${def.rule}.`, true); this.tell(`zauber_aufgegeben:${id}`, 365, "discovery", `Nach ${sp.tries} vergeblichen Versuchen gibt das ${DEF.kollegium.name} das ${def.name} auf: Es wirkt ${def.rule}.`, [a.info.id], 2); }
-      if (def.real && !sp.known && sp.fail >= 6 && def.hint === "Vollmond" && !k.fullMoonWish) { k.fullMoonWish = true; this.addLog("kollegium", `${this.first(a)} vermutet, der ${def.name} hänge am Mond.`, false); }
+      if (!def.real && sp.tries >= 8 && !sp.known) { sp.known = true; sp.found = this.day(); this.c("zauber_verworfen"); this.addLog("kollegium", T.giveUpLog(def.name, def.rule), true); this.tell(`zauber_aufgegeben:${id}`, 365, "discovery", T.giveUpTell(DEF.kollegium.name, sp.tries, def.name, def.rule), [a.info.id], 2); }
+      if (def.real && !sp.known && sp.fail >= 6 && def.hint === "fullmoon" && !k.fullMoonWish) { k.fullMoonWish = true; this.addLog("kollegium", T.moonLog(this.first(a), def.name), false); }
       const pBack = (sp.known ? 0.08 : 0.22) + (grudge ? 0.3 : 0);
       if (r.chance(pBack)) this.backfire(g, k, id, a, banned);
     }
@@ -1279,20 +1273,20 @@ export class Gilden {
     g.ruf = clamp(g.ruf + 0.03, -1, 1);
     this.c("regel_gefunden");
     this.s.setEmotion(a, "joy", 0.9);
-    this.s.remember(a, `Ich habe die Regel gefunden: Der ${def.name} wirkt ${def.rule}.`);
-    this.addLog("kollegium", `Regel gefunden: ${def.name} wirkt ${def.rule}.`, true, "neu");
-    this.chron("discovery", `Durchbruch im Turm: ${this.name(a)} vom ${DEF.kollegium.name} hat eine Regel der Magie gefunden – der Zauber „${def.name}“ wirkt ${def.rule}. Er kostet Kraft.`, [a.info.id], false);
+    this.s.remember(a, T.ruleMem(def.name, def.rule));
+    this.addLog("kollegium", T.ruleLog(def.name, def.rule), true, "neu");
+    this.chron("discovery", T.ruleChron(this.name(a), DEF.kollegium.name, def.name, def.rule), [a.info.id], false);
   }
   private spellEffect(g: Gilde, k: Kolleg, id: string, a: Agent, present: Agent[]) {
     const s = this.s, r = this.r, eco = this.eco();
     const addFx = (kind: Kolleg["fx"][number]["kind"], min: number) => { k.fx.push({ kind, until: s.T + min }); if (k.fx.length > 6) k.fx.shift(); };
     for (const x of present) s.setEmotion(x, "joy", 0.5);
     switch (id) {
-      case "irrlicht": addFx("irrlicht", 120); for (const x of s.living().filter((x) => !x.inside && s.age(x) >= 6).slice(0, 6)) s.setEmotion(x, "curious", 0.5); this.tell("irrlicht", 40, "misc", `Über dem Turm des ${DEF.kollegium.name} schwebt in der Nacht ein bläuliches Licht. ${this.name(a)} lächelt geheimnisvoll.`, [a.info.id]); break;
-      case "wachstum": { let n = 0; for (const p of eco.plots ?? []) if (p.st === 2 && n < 12) { p.bonus = Math.min(1.3, (p.bonus ?? 1) * 1.04); n++; } this.c("wachstum_felder", n); this.tell("wachstum", 40, "misc", `${this.name(a)} spricht bei Vollmond einen Spruch über die Felder. Ob es daran liegt? Das Korn steht kräftiger.`, [a.info.id]); break; }
-      case "heilhand": { const inj = Object.keys(this.dr().injured ?? {}).map((x) => this.ag(x)).filter((x): x is Agent => !!x); const v = inj[0]; if (v) { delete this.dr().injured[v.info.id]; this.addRel(v, a, 0.15); s.setEmotion(v, "joy", 0.6); this.c("geheilt"); this.tell(`heilhand:${v.info.id}`, 30, "misc", `${this.name(a)} legt ${this.name(v)} die Hände auf – die Wunde schließt sich über Nacht. Der Pfarrer runzelt die Stirn.`, [a.info.id, v.info.id], 2); } break; }
+      case "irrlicht": addFx("irrlicht", 120); for (const x of s.living().filter((x) => !x.inside && s.age(x) >= 6).slice(0, 6)) s.setEmotion(x, "curious", 0.5); this.tell("irrlicht", 40, "misc", T.fxIrrlicht(DEF.kollegium.name, this.name(a)), [a.info.id]); break;
+      case "wachstum": { let n = 0; for (const p of eco.plots ?? []) if (p.st === 2 && n < 12) { p.bonus = Math.min(1.3, (p.bonus ?? 1) * 1.04); n++; } this.c("wachstum_felder", n); this.tell("wachstum", 40, "misc", T.fxWachstum(this.name(a)), [a.info.id]); break; }
+      case "heilhand": { const inj = Object.keys(this.dr().injured ?? {}).map((x) => this.ag(x)).filter((x): x is Agent => !!x); const v = inj[0]; if (v) { delete this.dr().injured[v.info.id]; this.addRel(v, a, 0.15); s.setEmotion(v, "joy", 0.6); this.c("geheilt"); this.tell(`heilhand:${v.info.id}`, 30, "misc", T.fxHeilhand(this.name(a), this.name(v)), [a.info.id, v.info.id], 2); } break; }
       case "nebel": addFx("nebel", 240); break;
-      case "regen": eco.weather = Math.min(1.22, eco.weather + 0.04); this.c("regen"); this.tell("regenruf", 60, "misc", `Drei Adepten rufen bei Vollmond auf dem Turm den Regen – zwei Tage später regnet es. Zufall, sagen die einen.`, present.slice(0, 3).map((x) => x.info.id), 2); break;
+      case "regen": eco.weather = Math.min(1.22, eco.weather + 0.04); this.c("regen"); this.tell("regenruf", 60, "misc", T.fxRegen, present.slice(0, 3).map((x) => x.info.id), 2); break;
     }
   }
   private backfire(g: Gilde, k: Kolleg, id: string, a: Agent, banned: boolean) {
@@ -1304,7 +1298,7 @@ export class Gilden {
       const txt = r.pick(HARMLESS).replace(/\{n\}/g, this.first(a));
       s.setEmotion(a, "shame", 0.4); a.mood = clamp(a.mood - 0.05, -1, 1);
       this.c("rueckschlag_harmlos");
-      this.addLog("kollegium", `Fehlschlag (${SPELLS[id]!.name}): ${txt}`, true);
+      this.addLog("kollegium", T.mishapLog(SPELLS[id]!.name, txt), true);
       this.tell(`rueckschlag:${a.info.id}`, 20, "misc", txt, [a.info.id], 1, 0);
       return;
     }
@@ -1315,32 +1309,32 @@ export class Gilden {
       // severe: hurt for a long time; a death only in extremely rare cases
       if (pop >= MURDER_MIN_POP && yr - k.lastMagicDeathYear >= 3 && r.chance(0.04)) {
         k.lastMagicDeathYear = yr; this.c("magie_tod");
-        this.addLog("kollegium", `${this.name(a)} stirbt bei einem missglückten Zauber.`, true, "minus");
-        s.die(a, "bei einem missglückten Zauber");
+        this.addLog("kollegium", T.deathLog(this.name(a)), true, "minus");
+        s.die(a, T.deathCause);
         return;
       }
       this.c("rueckschlag_schwer");
       try { this.dr().injured[a.info.id] = s.T + r.int(6, 10) * DAY; } catch { /* optional */ }
       s.setEmotion(a, "fear", 0.8);
-      this.addLog("kollegium", `Schwerer Fehlschlag: ${this.name(a)} ist verletzt.`, true, "minus");
-      this.chron("conflict", `Ein Knall erschüttert den Turm des ${DEF.kollegium.name}: Der Zauber „${SPELLS[id]!.name}“ ist ${this.name(a)} um die Ohren geflogen. ${this.er(a) === "sie" ? "Sie" : "Er"} wird tagelang das Bett hüten müssen.`, [a.info.id], true);
+      this.addLog("kollegium", T.severeLog(this.name(a)), true, "minus");
+      this.chron("conflict", T.severeChron(DEF.kollegium.name, SPELLS[id]!.name, this.name(a), a.info.sex), [a.info.id], true);
     } else {
       this.c("rueckschlag_mittel");
       const what = id === "regen" ? "storm" : id === "wachstum" ? "welk" : "hurt";
-      if (what === "storm" && s.stormUntil < s.T) { s.stormUntil = s.T + 90; this.tell("hagel", 40, "event", `Statt Regen ruft der missglückte Regenruf des ${DEF.kollegium.name} einen kurzen Hagelsturm herbei. Alle rennen in Deckung.`, [a.info.id], 2); }
-      else if (what === "welk") { let n = 0; for (const p of this.eco().plots ?? []) if (p.st === 2 && n < 6) { p.bonus = Math.max(0.8, (p.bonus ?? 1) * 0.97); n++; } this.tell("welk", 40, "misc", `Nach dem missglückten Spruch von ${this.name(a)} lassen ein paar Ähren die Köpfe hängen.`, [a.info.id], 1); }
-      else { try { this.dr().injured[a.info.id] = s.T + r.int(2, 5) * DAY; } catch { /* optional */ } this.tell(`verbrannt:${a.info.id}`, 30, "misc", `${this.name(a)} hat sich bei einem Versuch im Turm die Hände verbrannt.`, [a.info.id], 1); }
-      this.addLog("kollegium", `Fehlschlag (${SPELLS[id]!.name}) mit Folgen.`, true, "minus");
+      if (what === "storm" && s.stormUntil < s.T) { s.stormUntil = s.T + 90; this.tell("hagel", 40, "event", T.hailTell(DEF.kollegium.name), [a.info.id], 2); }
+      else if (what === "welk") { let n = 0; for (const p of this.eco().plots ?? []) if (p.st === 2 && n < 6) { p.bonus = Math.max(0.8, (p.bonus ?? 1) * 0.97); n++; } this.tell("welk", 40, "misc", T.witherTell(this.name(a)), [a.info.id], 1); }
+      else { try { this.dr().injured[a.info.id] = s.T + r.int(2, 5) * DAY; } catch { /* optional */ } this.tell(`verbrannt:${a.info.id}`, 30, "misc", T.burnedTell(this.name(a)), [a.info.id], 1); }
+      this.addLog("kollegium", T.mishapMildLog(SPELLS[id]!.name), true, "minus");
     }
     if (banned) {
       const fine = 10;
       for (const m of this.membersOf(g)) { const x = Math.min(m.coins, fine); m.coins -= x; s.treasury += x; }
       this.c("verbot_strafe");
-      this.addLog("kollegium", "Trotz Zauberverbot erwischt: Strafe für alle Adepten.", true, "minus");
-      this.tell("verbot_strafe", 60, "conflict", `Trotz des Zauberverbots knallt es im Turm. Der Dorfrat verhängt eine Buße von ${fine} Talern für jedes Mitglied des ${DEF.kollegium.name}.`, [a.info.id], 2);
+      this.addLog("kollegium", T.banLog, true, "minus");
+      this.tell("verbot_strafe", 60, "conflict", T.banTell(fine, DEF.kollegium.name), [a.info.id], 2);
     }
   }
-  /** [Gilden] knowledge.ts onDeath: is this law kept in the Kollegium's book? */
+  /** [Guilds] knowledge.ts onDeath: is this law kept in the Collegium's book? */
   inBook(id: string): boolean { return this.enabled && !!this.kolleg?.book.includes(id); }
 
   // ================================================================== weekly conflicts between guilds
@@ -1351,10 +1345,10 @@ export class Gilden {
       const a = this.membersOf(hw), b = this.membersOf(ha);
       if (a.length && b.length) {
         const x = r.pick(a), y = r.pick(b);
-        this.dr().onDispute?.(x, y, 0.5, " über die Preise");
+        this.dr().onDispute?.(x, y, 0.5, T.disputePrices);
         this.addSt("handwerk", "haendler", -0.04);
         this.c("preisstreit");
-        if (this.st("handwerk", "haendler") < -0.4) this.tell("zunft_haendler", 45, "conflict", `Zank zwischen Zunft und Händlern: ${this.name(x)} wirft ${this.name(y)} vor, die Handwerker zu drücken, ${this.name(y)} schimpft über die Zunftpreise.`, [x.info.id, y.info.id], 1);
+        if (this.st("handwerk", "haendler") < -0.4) this.tell("zunft_haendler", 45, "conflict", T.zunftHaendlerTell(this.name(x), this.name(y)), [x.info.id, y.info.id], 1);
       }
     }
     // alliance: the merchants pay the watch extra to guard the market
@@ -1364,8 +1358,8 @@ export class Gilden {
       this.c("schutzgeld_wache");
       if (this.st("haendler", "nachtwache") >= 0.4 && !this.alliance["haendler+nachtwache"]) {
         this.alliance["haendler+nachtwache"] = true;
-        this.addLog("haendler", "Bündnis mit der Nachtwache: Die Händler zahlen für Wachen am Markt.", true, "plus");
-        this.tell("buendnis_markt", 120, "event", `Bündnis: Die ${DEF.haendler.name} zahlt der ${DEF.nachtwache.name} einen Zuschlag, damit nachts eine Laterne am Markt steht.`, [], 2);
+        this.addLog("haendler", T.allianceLog, true, "plus");
+        this.tell("buendnis_markt", 120, "event", T.allianceTell(DEF.haendler.name, DEF.nachtwache.name), [], 2);
       }
     }
     void s; void d;
@@ -1379,65 +1373,65 @@ export class Gilden {
     const G = this;
     dr.extMotions["gilde_nachtwache"] = {
       text: () => ({
-        title: "Soll die Gemeinde eine Nachtwache aufstellen und die Nachtwächter aus der Gemeinschaftskasse bezahlen?",
-        yes: "Eine bezahlte Nachtwache zieht nachts mit Laternen durchs Dorf", no: "Keine Nachtwache auf Kosten der Kasse",
-        lage: `Im Dorf gibt es ${G.adults(16).filter((a) => G.fit("nachtwache", a) > 0).length} Nachtwächter. Diebstähle in diesem Jahr: ${G.theftYear()[0] + G.theftYear()[1]}. Die Kasse hat ${Math.round(G.s.treasury)} Taler; die Wache kostet etwa 4 Taler pro Wächter und Woche.`,
+        title: T.motions.nachtwache.title,
+        yes: T.motions.nachtwache.yes, no: T.motions.nachtwache.no,
+        lage: T.motions.nachtwache.lage(G.adults(16).filter((a) => G.fit("nachtwache", a) > 0).length, G.theftYear()[0] + G.theftYear()[1], Math.round(G.s.treasury)),
       }),
-      lean: (a: Agent) => -0.05 + (a.beliefs.Obrigkeit ?? 0) * 0.35 + a.info.temperament.anxiety * 0.35 + (a.memories.slice(0, 12).some((m) => /bestohlen|eingebrochen|Diebstahl|stehlen/.test(m)) ? 0.4 : 0) - (a.coins > 200 ? 0.05 : 0) - (G.isMember("diebe", a) ? 1 : 0) + (a.info.job === "watchman" ? 1 : 0),
+      lean: (a: Agent) => -0.05 + (a.beliefs.Obrigkeit ?? 0) * 0.35 + a.info.temperament.anxiety * 0.35 + (a.memories.slice(0, 12).some((m) => T.theftMemory.test(m)) ? 0.4 : 0) - (a.coins > 200 ? 0.05 : 0) - (G.isMember("diebe", a) ? 1 : 0) + (a.info.job === "watchman" ? 1 : 0),
       apply: (_q: unknown, pass: boolean) => {
-        if (!pass) { G.next.nachtwache = G.day() + 90; G.c("nachtwache_abgelehnt"); return "Die Nachtwächter gehen weiter unbezahlt ihre Runden."; }
+        if (!pass) { G.next.nachtwache = G.day() + 90; G.c("nachtwache_abgelehnt"); return T.motions.nachtwache.rejected; }
         if (G.g("nachtwache")) return "";
         const ws = G.adults(16).filter((a) => G.fit("nachtwache", a) > 0);
         if (!ws.length) return "";
         const head = ws.sort((x, y) => G.leader(y) - G.leader(x))[0]!;
-        G.found("nachtwache", head, ws, "Beschluss des Dorfrats.");
-        return `${G.name(head)} wird Wachhauptmann.`.replace("Wachhauptmann", G.title(G.g("nachtwache")!, head));
+        G.found("nachtwache", head, ws, T.whyCouncil);
+        return T.motions.nachtwache.becomes(G.name(head), G.title(G.g("nachtwache")!, head));
       },
     };
     dr.extMotions["gilde_hoechstpreis"] = {
       text: () => ({
-        title: "Soll der Dorfrat der Händlergilde einen Höchstpreis für Korn und Brot vorschreiben?",
-        yes: "Ein Höchstpreis gilt – kein Wucher in Notzeiten", no: "Die Händler bestimmen ihre Preise selbst",
-        lage: `Das Korn ist knapp, und die ${DEF.haendler.name} nimmt Aufschläge. Viele, die ans Teilen glauben, sind empört.`,
+        title: T.motions.hoechstpreis.title(DEF.haendler.name),
+        yes: T.motions.hoechstpreis.yes, no: T.motions.hoechstpreis.no,
+        lage: T.motions.hoechstpreis.lage(DEF.haendler.name),
       }),
       lean: (a: Agent) => -0.1 + (a.beliefs.Teilen ?? 0) * 0.6 + (a.coins < 40 ? 0.2 : 0) - (G.isMember("haendler", a) ? 1.2 : 0),
       apply: (_q: unknown, pass: boolean) => {
         const h = G.g("haendler");
-        if (!pass) { if (h) h.ruf = clamp(h.ruf - 0.05, -1, 1); return "Die Händler atmen auf."; }
+        if (!pass) { if (h) h.ruf = clamp(h.ruf - 0.05, -1, 1); return T.motions.hoechstpreis.rejected; }
         G.hoechstpreis = G.day() + 150; G.c("hoechstpreis");
-        if (h) { for (const m of G.membersOf(h)) G.s.setEmotion(m, "anger", 0.5); h.ruf = clamp(h.ruf + 0.1, -1, 1); G.addLog("haendler", "Der Dorfrat setzt einen Höchstpreis fest.", true, "minus"); }
-        return "Für ein knappes halbes Jahr gilt ein Höchstpreis.";
+        if (h) { for (const m of G.membersOf(h)) G.s.setEmotion(m, "anger", 0.5); h.ruf = clamp(h.ruf + 0.1, -1, 1); G.addLog("haendler", T.motions.hoechstpreis.log, true, "minus"); }
+        return T.motions.hoechstpreis.passed;
       },
     };
     dr.extMotions["gilde_kollegium"] = {
       text: () => ({
-        title: `Soll die Gemeinschaftskasse den Bau des Turms für das ${DEF.kollegium.name} bezuschussen?`,
-        yes: "Ein Zuschuss aus der Kasse für den Turm", no: "Das Kollegium soll selbst sehen, wie es zurechtkommt",
-        lage: `Das ${DEF.kollegium.name} will Naturgesetze sauber prüfen und Wissen in Bücher schreiben. Es fehlen noch ${Math.round((G.kolleg?.bau?.money ?? 0) - (G.kolleg?.bau?.moneyGot ?? 0))} Taler. Der Pfarrer warnt vor Zauberei.`,
+        title: T.motions.kollegium.title(DEF.kollegium.name),
+        yes: T.motions.kollegium.yes, no: T.motions.kollegium.no,
+        lage: T.motions.kollegium.lage(DEF.kollegium.name, Math.round((G.kolleg?.bau?.money ?? 0) - (G.kolleg?.bau?.moneyGot ?? 0))),
       }),
       lean: (a: Agent) => -0.1 + (a.beliefs.Neues ?? 0) * 0.5 + a.info.temperament.curiosity * 0.3 - Math.max(0, a.beliefs.Glaube ?? 0) * 0.35 - (a.info.job === "priest" ? 1.2 : 0) + (G.isMember("kollegium", a) ? 1.2 : 0),
       apply: (_q: unknown, pass: boolean) => {
         const bau = G.kolleg?.bau;
-        if (!pass || !bau) return pass ? "" : "Die Adepten sammeln weiter selbst.";
+        if (!pass || !bau) return pass ? "" : T.motions.kollegium.rejected;
         const x = Math.min(G.s.treasury, bau.money - bau.moneyGot, 80);
         G.s.treasury -= x; bau.moneyGot += x; G.c("kollegium_zuschuss", x);
-        G.addLog("kollegium", `Der Dorfrat gibt ${Math.round(x)} Taler Zuschuss für den Turm.`, true, "plus");
-        return `${Math.round(x)} Taler gehen an den Turmbau.`;
+        G.addLog("kollegium", T.motions.kollegium.log(Math.round(x)), true, "plus");
+        return T.motions.kollegium.passed(Math.round(x));
       },
     };
     dr.extMotions["gilde_zauberverbot"] = {
       text: () => ({
-        title: `Soll der Dorfrat dem ${DEF.kollegium.name} das Zaubern verbieten?`,
-        yes: "Zauberei ist verboten – nur noch ehrliche Versuche", no: "Das Kollegium darf weiter zaubern",
-        lage: `Im Turm ist es schon ${G.kolleg?.incidents ?? 0}-mal zu missglückten Zaubern gekommen. Der Pfarrer nennt es Teufelswerk; die Adepten sagen, es seien nur Naturgesetze, die man noch nicht kennt.`,
+        title: T.motions.zauberverbot.title(DEF.kollegium.name),
+        yes: T.motions.zauberverbot.yes, no: T.motions.zauberverbot.no,
+        lage: T.motions.zauberverbot.lage(G.kolleg?.incidents ?? 0),
       }),
       lean: (a: Agent) => -0.15 + Math.max(0, a.beliefs.Glaube ?? 0) * 0.55 + a.info.temperament.anxiety * 0.3 - (a.beliefs.Neues ?? 0) * 0.4 - a.info.temperament.curiosity * 0.2 + (a.info.job === "priest" ? 1.5 : 0) - (G.isMember("kollegium", a) ? 1.5 : 0),
       apply: (_q: unknown, pass: boolean) => {
         const k = G.kolleg, g = G.g("kollegium");
-        if (!pass || !k) { if (g) g.ruf = clamp(g.ruf + 0.05, -1, 1); return pass ? "" : "Die Adepten dürfen weiter ihre Abende im Turm verbringen."; }
+        if (!pass || !k) { if (g) g.ruf = clamp(g.ruf + 0.05, -1, 1); return pass ? "" : T.motions.zauberverbot.rejected; }
         k.banned = G.day() + 240; G.c("zauberverbot");
-        if (g) { for (const m of G.membersOf(g)) G.s.setEmotion(m, "anger", 0.6); G.addLog("kollegium", "Der Dorfrat verbietet das Zaubern (8 Monate).", true, "minus"); }
-        return "Wer im Turm beim Zaubern erwischt wird, zahlt Buße.";
+        if (g) { for (const m of G.membersOf(g)) G.s.setEmotion(m, "anger", 0.6); G.addLog("kollegium", T.motions.zauberverbot.log, true, "minus"); }
+        return T.motions.zauberverbot.passed;
       },
     };
   }
@@ -1445,26 +1439,26 @@ export class Gilden {
   // ================================================================== step + decisions
   step() {
     if (!this.enabled) return;
-    const T = this.s.T;
+    const now = this.s.T;
     // secret cellar meeting: gather at 22:30, over at 23:50
-    if (this.meetAt > 0 && T >= this.meetAt && this.meetDone !== this.meetAt) {
+    if (this.meetAt > 0 && now >= this.meetAt && this.meetDone !== this.meetAt) {
       const g = this.g("diebe");
       if (!g || g.exposed) { this.meetAt = -1; }
-      else if (T < this.meetAt + 6) { for (const a of this.membersOf(g)) this.callTo(a); this.meetDone = this.meetAt; }
+      else if (now < this.meetAt + 6) { for (const a of this.membersOf(g)) this.callTo(a); this.meetDone = this.meetAt; }
     }
-    if (this.meetAt > 0 && T >= this.meetAt + 80) { const g = this.g("diebe"); this.meetAt = -1; this.attending.clear(); if (g) this.cellarMeeting(g); }
-    // Kollegium session
+    if (this.meetAt > 0 && now >= this.meetAt + 80) { const g = this.g("diebe"); this.meetAt = -1; this.attending.clear(); if (g) this.cellarMeeting(g); }
+    // Collegium session
     const k = this.kolleg;
     if (k?.session) {
       const sess = k.session;
-      if (!sess.done && T >= sess.at) { sess.done = true; const g = this.g("kollegium"); if (g) for (const a of this.membersOf(g)) if (!this.dr().injured?.[a.info.id]) this.callTo(a); }
-      if (T >= sess.at + 150) this.runSession();
+      if (!sess.done && now >= sess.at) { sess.done = true; const g = this.g("kollegium"); if (g) for (const a of this.membersOf(g)) if (!this.dr().injured?.[a.info.id]) this.callTo(a); }
+      if (now >= sess.at + 150) this.runSession();
     }
-    // Zunftabend
-    if (this.zunftAt > 0 && T >= this.zunftAt) { const g = this.g("handwerk"); if (g) for (const a of this.membersOf(g).slice(0, 12)) if (a.task?.kind !== "sleep") this.callTo(a); this.zunftAt = -1; }
+    // guild evening
+    if (this.zunftAt > 0 && now >= this.zunftAt) { const g = this.g("handwerk"); if (g) for (const a of this.membersOf(g).slice(0, 12)) if (a.task?.kind !== "sleep") this.callTo(a); this.zunftAt = -1; }
     // planned break-ins, contracts
-    if (this.plans.length) for (const p of [...this.plans]) if (T >= p.at) { this.plans.splice(this.plans.indexOf(p), 1); try { this.runPlan(p); } catch (e) { console.error("[gilden] plan", e); } }
-    if (this.contracts.length) for (const c of [...this.contracts]) if (T >= c.at) { this.contracts.splice(this.contracts.indexOf(c), 1); try { this.execute(c); } catch (e) { console.error("[gilden] auftrag", e); } }
+    if (this.plans.length) for (const p of [...this.plans]) if (now >= p.at) { this.plans.splice(this.plans.indexOf(p), 1); try { this.runPlan(p); } catch (e) { console.error("[gilden] plan", e); } }
+    if (this.contracts.length) for (const c of [...this.contracts]) if (now >= c.at) { this.contracts.splice(this.contracts.indexOf(c), 1); try { this.execute(c); } catch (e) { console.error("[gilden] auftrag", e); } }
   }
   /** interrupt the current activity so the next decide() reaches preDecide */
   private callTo(a: Agent) {
@@ -1476,22 +1470,22 @@ export class Gilden {
   /** before the sleep check in decide(): meetings and sessions */
   preDecide(a: Agent): boolean {
     if (!this.enabled || !this.attending.has(a.info.id)) return false;
-    const s = this.s, T = s.T, r = this.r;
+    const s = this.s, now = s.T, r = this.r;
     const { inside } = s.taskHelpers(a);
     const k = this.kolleg;
-    if (k?.session && T >= k.session.at && T < k.session.at + 150 && this.isMember("kollegium", a)) {
+    if (k?.session && now >= k.session.at && now < k.session.at + 150 && this.isMember("kollegium", a)) {
       const tw = this.tower();
       if (tw) {
         this.attending.delete(a.info.id);
-        s.assign(a, inside(tw, "learning", Math.max(20, k.session.at + 150 - T), k.session.dawn ? "steht vor Tau und Tag auf und eilt zum Turm" : "geht zum Turm des Kollegiums", r.chance(0.5) ? "forscht im Turm des Kollegiums" : "beugt sich im Turm über Kolben und Bücher", { kind: "kolleg_sitzung" }));
+        s.assign(a, inside(tw, "learning", Math.max(20, k.session.at + 150 - now), k.session.dawn ? T.sessionWalkDawn : T.sessionWalk, r.chance(0.5) ? T.sessionDo1 : T.sessionDo2, { kind: "kolleg_sitzung" }));
         return true;
       }
     }
-    if (this.meetAt > 0 && T >= this.meetAt && T < this.meetAt + 80 && this.isMember("diebe", a)) {
+    if (this.meetAt > 0 && now >= this.meetAt && now < this.meetAt + 80 && this.isMember("diebe", a)) {
       const tav = s.buildings.find((b) => b.kind === "tavern");
       if (tav) {
         this.attending.delete(a.info.id);
-        s.assign(a, inside(tav, "drinking", Math.max(15, this.meetAt + 80 - T), "schlüpft spät noch ins Gasthaus", "steigt heimlich in den Gasthauskeller", { kind: "gilde_keller", noTalk: true }));
+        s.assign(a, inside(tav, "drinking", Math.max(15, this.meetAt + 80 - now), T.cellarWalk, T.cellarDo, { kind: "gilde_keller", noTalk: true }));
         return true;
       }
     }
@@ -1500,7 +1494,7 @@ export class Gilden {
       const h = s.hour();
       if (sm && h >= 18.5 && h < 21.5) {
         this.attending.delete(a.info.id);
-        s.assign(a, inside(sm, "talking", r.range(70, 110), "geht zum Zunftabend in der Schmiede", "sitzt beim Zunftabend der Handwerksgilde", { kind: "zunftabend" }));
+        s.assign(a, inside(sm, "talking", r.range(70, 110), T.zunftWalk, T.zunftDo, { kind: "zunftabend" }));
         return true;
       }
     }
@@ -1516,7 +1510,7 @@ export class Gilden {
     if (!tw) return false;
     const s = this.s, dur = this.r.range(60, 120);
     const { outside } = s.taskHelpers(a);
-    s.assign(a, outside(s.neighbourTiles(tw.door, 2), "working", dur, "geht zur Baustelle des Turms", "mauert am Turm des Kollegiums", { kind: "kolleg_bau", onDone: () => { if (this.kolleg?.bau) this.kolleg.bau.work += dur; } }));
+    s.assign(a, outside(s.neighbourTiles(tw.door, 2), "working", dur, T.buildWalk, T.buildDo, { kind: "kolleg_bau", onDone: () => { if (this.kolleg?.bau) this.kolleg.bau.work += dur; } }));
     return true;
   }
 
@@ -1535,12 +1529,12 @@ export class Gilden {
           if (k === "nachtwache") {
             const ws = this.adults(16).filter((a) => this.fit("nachtwache", a) > 0);
             if (!ws.length) continue;
-            this.found("nachtwache", ws.sort((x, y) => this.leader(y) - this.leader(x))[0]!, ws, "Durch göttliche Fügung.");
+            this.found("nachtwache", ws.sort((x, y) => this.leader(y) - this.leader(x))[0]!, ws, T.whyGod);
             return true;
           }
           if (this.tryFound(k, true)) return true;
         }
-        this.addLog("handwerk", "Gott-Modus: Es gibt keine Gilde mehr, die gegründet werden könnte.", false);
+        this.addLog("handwerk", T.godNone, false);
         return true;
       }
       case "gilde_diebe": {
@@ -1553,8 +1547,8 @@ export class Gilden {
         let g = this.g("witwen");
         if (!g && s.living().length >= MURDER_MIN_POP) { this.tryFound("witwen", true); g = this.g("witwen"); }
         const m = g ? this.masterOf(g) : undefined;
-        if (!g || !m) { this.addLog("witwen", "Gott-Modus: Kein Witwenmacher – die Gilde ist zerschlagen, es fehlt jemand, der dazu fähig wäre, oder das Dorf ist zu klein.", false); return true; }
-        if (!this.murderOk()) { this.addLog("witwen", `Gott-Modus: Der Witwenmacher lehnt ab – ${s.living().length < MURDER_MIN_POP ? "das Dorf ist zu klein" : "in diesem Jahr ist schon Blut geflossen"}.`, false); return true; }
+        if (!g || !m) { this.addLog("witwen", T.godNoWidow, false); return true; }
+        if (!this.murderOk()) { this.addLog("witwen", T.godWidowRefuses(s.living().length < MURDER_MIN_POP), false); return true; }
         if (this.contracts.length) { this.contracts[0]!.at = Math.min(this.contracts[0]!.at, s.T + 60); return true; }
         // the deepest feud (any stage) between adults
         let best: { cl: Agent; tg: Agent; v: number } | undefined;
@@ -1563,7 +1557,7 @@ export class Gilden {
           if (!a || !b || a === m || b === m) continue;
           for (const [cl, tg] of [[a, b], [b, a]] as const) { const v = f.g + f.st * 0.2 + (1 - cl.info.conscience) * 0.5; if (s.age(cl) >= 20 && cl.info.job !== "priest" && this.murderOk(tg) && (!best || v > best.v)) best = { cl, tg, v }; }
         }
-        if (!best) { this.addLog("witwen", "Gott-Modus: Niemand im Dorf hasst einen anderen genug.", false); return true; }
+        if (!best) { this.addLog("witwen", T.godNoHate, false); return true; }
         if (best.cl.coins < 60) best.cl.coins = 60;
         this.offerContract(g, m, best.cl, best.tg, true);
         return true;
@@ -1578,8 +1572,8 @@ export class Gilden {
         if (!a) return true;
         const sp = Object.keys(SPELLS).find((id) => SPELLS[id]!.real && !k.spells[id]?.known);
         if (sp) { k.spells[sp] ??= { tries: 0, succ: 0, known: false }; k.spells[sp]!.tries = Math.max(4, k.spells[sp]!.tries); k.spells[sp]!.succ = Math.max(2, k.spells[sp]!.succ); this.ruleFound(g, k, sp, a); return true; }
-        const law = HYPS.find((h) => h.truth && !k.book.includes(h.id) && prereqsMet(h, this.s.discovered)); // [Entwicklung] Wissensbaum order
-        if (law) { k.tally[law.id] = [6, 6]; k.book.push(law.id); k.bookDay[law.id] = this.day(); delete k.tally[law.id]; this.chron("discovery", `Durchbruch im Turm des ${DEF.kollegium.name}: ${this.name(a)} schreibt ins Buch: ${law.text}`, [a.info.id], true); this.addLog("kollegium", `Durchbruch: „${law.short}“ ins Buch geschrieben.`, true, "neu"); }
+        const law = HYPS.find((h) => h.truth && !k.book.includes(h.id) && prereqsMet(h, this.s.discovered)); // [Development] knowledge tree order
+        if (law) { k.tally[law.id] = [6, 6]; k.book.push(law.id); k.bookDay[law.id] = this.day(); delete k.tally[law.id]; this.chron("discovery", T.godBreakChron(DEF.kollegium.name, this.name(a), law.text), [a.info.id], true); this.addLog("kollegium", T.godBreakLog(law.short), true, "neu"); }
         return true;
       }
     }
@@ -1597,30 +1591,26 @@ export class Gilden {
       since: this.when(g.since[a.info.id] ?? g.founded),
     }));
     const pf = this.g("handwerk")?.pfuscher?.[a.info.id];
-    if (pf && pf > this.day()) list.push({ kind: "handwerk", name: "von der Handwerksgilde als Pfuscher verrufen", since: this.when(pf - 180) } as typeof list[number]);
+    if (pf && pf > this.day()) list.push({ kind: "handwerk", name: T.pfuscherDetail, since: this.when(pf - 180) } as typeof list[number]);
     return list.length ? { gilden: list } : {};
   }
   personaLine(a: Agent): string | undefined {
     if (!this.enabled) return undefined;
     const gs = this.guildsOf(a);
     if (!gs.length) return undefined;
-    return "Gilden: " + gs.map((g) => `${g.secret ? "heimlich " : ""}${g.master === a.info.id ? `${this.title(g, a)} der ` : "Mitglied der "}${DEF[g.kind].name}`).join("; ") + ".";
+    return T.personaLine(gs.map((g) => T.personaItem(g.secret, g.master === a.info.id ? this.title(g, a) : undefined, DEF[g.kind].name)));
   }
-  /** [Gilden] newspaper.ts: headline for a guild entry */
+  /** [Guilds] newspaper.ts: headline for a guild entry */
   headline(text: string): string | undefined {
     if (!this.enabled) return undefined;
-    if (text.includes(DEF.kollegium.name) || /im Turm/.test(text)) return "Aus dem Kollegium im Nebel";
-    if (/Witwenmacher|Assassinengilde/.test(text)) return "Mord im Dorf";
-    if (/Diebesgilde|Einbruch/.test(text)) return "Die Diebe";
-    if (/Gilde|Zunft|Nachtwache/.test(text)) return "Aus den Gilden";
-    return undefined;
+    return T.headline(text);
   }
-  /** [Gilden] yearly report (monatsbericht.ts, section "volk") */
+  /** [Guilds] yearly report (monatsbericht.ts, section "volk") */
   berichtItems(fromDay: number, toDay: number): { text: string; tag: BerichtItem["tag"]; prio?: number; short?: string }[] {
     if (!this.enabled) return [];
     const out: { text: string; tag: BerichtItem["tag"]; prio?: number; short?: string }[] = [];
     const pubG = this.gilden.filter((g) => !g.secret);
-    if (pubG.length) out.push({ text: `Gilden: ${pubG.map((g) => `${DEF[g.kind].name} (${g.members.length}${this.masterOf(g) ? `, ${this.title(g, this.masterOf(g)!)} ${this.name(this.masterOf(g)!)}` : ""})`).join("; ")}`, tag: "info" });
+    if (pubG.length) out.push({ text: T.report.guilds(pubG.map((g) => `${DEF[g.kind].name} (${g.members.length}${this.masterOf(g) ? `, ${this.title(g, this.masterOf(g)!)} ${this.name(this.masterOf(g)!)}` : ""})`).join("; ")), tag: "info" });
     for (const e of this.log.filter((e) => e.pub && e.day >= fromDay && e.day <= toDay && (e.tag === "neu" || e.tag === "weg"))) {
       out.push({ text: `${DEF[e.kind].name}: ${e.text}`, tag: e.tag!, prio: e.tag === "neu" ? 3 : 2, short: `${DEF[e.kind].name}: ${e.text.split(/[.(]/)[0]}` });
     }
@@ -1628,39 +1618,39 @@ export class Gilden {
     if (k) {
       const nb = k.book.filter((id) => (k.bookDay[id] ?? -1) >= fromDay && (k.bookDay[id] ?? -1) <= toDay).length;
       const sp = Object.entries(k.spells).filter(([, s]) => s.found !== undefined && s.found >= fromDay && s.found <= toDay).map(([id]) => SPELLS[id]!.name);
-      if (nb || sp.length) out.push({ text: `Kollegium im Nebel: ${nb} Gesetz${nb === 1 ? "" : "e"} ins Buch geschrieben${sp.length ? `; Zauberregeln gefunden: ${sp.join(", ")}` : ""}`, tag: "plus", prio: 2 });
+      if (nb || sp.length) out.push({ text: T.report.kolleg(DEF.kollegium.name, nb, sp), tag: "plus", prio: 2 });
     }
     const y = Math.floor(toDay / DAYS_PER_YEAR) + 1, ty = this.theftYears[String(y)];
-    if (ty && ty[0] + ty[1]) out.push({ text: `Diebstähle in diesem Jahr: ${ty[0] + ty[1]}${this.g("nachtwache") ? " (eine bezahlte Nachtwache geht um)" : ""}`, tag: "info" });
+    if (ty && ty[0] + ty[1]) out.push({ text: T.report.thefts(ty[0] + ty[1], !!this.g("nachtwache")), tag: "info" });
     return out;
   }
   view(): GildenView | undefined {
     if (!this.enabled) return undefined;
-    const s = this.s, T = s.T;
+    const s = this.s, now = s.T;
     if (!this.gilden.length && !this.past.length) return undefined;
-    if (this.viewCache && T - this.viewAt < 20) return this.viewCache;
-    this.viewAt = T;
+    if (this.viewCache && now - this.viewAt < 20) return this.viewCache;
+    this.viewAt = now;
     const toV = (g: Gilde): GildeView => {
       const m = this.masterOf(g);
-      const note = g.kind === "handwerk" ? `Zunftpreis ${(g.price ?? 0.08) > 0.1 ? "hoch" : "maßvoll"}${Object.keys(g.pfuscher ?? {}).length ? ` · ${Object.keys(g.pfuscher!).length} Pfuscher verrufen` : ""}${this.hoechstpreis > this.day() ? " · Höchstpreis des Dorfrats" : ""}`
-        : g.kind === "nachtwache" ? `${g.pay ?? 4} Taler pro Wächter und Woche aus der Gemeinschaftskasse${(g.unpaid ?? 0) ? ` · ${g.unpaid} Wochen unbezahlt` : ""}`
-        : g.kind === "diebe" ? `${(g.bribed ?? []).length} bestochene Nachtwächter · Verdacht der Wache ${r2(g.suspicion ?? 0)}${Object.keys(g.refused ?? {}).length ? ` · ${Object.keys(g.refused!).length} Händler zahlen nicht` : ""}`
-        : g.kind === "witwen" ? `${this.contracts.length ? "ein Auftrag ist offen" : "kein offener Auftrag"} · Grenzen: höchstens ein Mord pro Jahr, nie unter ${MURDER_MIN_POP} Einwohnern, nie gegen Kinder`
-        : g.kind === "haendler" ? `${this.hoechstpreis > this.day() ? "Höchstpreis gilt" : "Preise frei"}${this.alliance["haendler+nachtwache"] ? " · Bündnis mit der Nachtwache" : ""}`
-        : g.kind === "kollegium" ? (this.kolleg?.built ? "Turm steht" : "Turm im Bau") + (this.kolleg?.banned && this.kolleg.banned > this.day() ? " · Zauberverbot" : "") : undefined;
-      const place = g.kind === "kollegium" ? (this.tower() ? { name: this.kolleg?.built ? "Turm des Kollegiums" : "Baustelle des Turms", id: KOLLEG_ID } : { name: "Schule", id: s.buildings.find((b) => b.kind === "school")?.id })
-        : g.kind === "diebe" ? { name: "Keller des Gasthauses", id: s.buildings.find((b) => b.kind === "tavern")?.id }
-        : g.kind === "handwerk" ? { name: "Zunftstube in der Schmiede", id: s.buildings.find((b) => b.kind === "smithy")?.id }
-        : g.kind === "haendler" ? { name: "Kontor am Markt", id: s.buildings.find((b) => b.kind === "market")?.id }
-        : g.kind === "nachtwache" ? { name: "Wachstube am Brunnen", id: s.buildings.find((b) => b.kind === "well")?.id }
-        : { name: "nachts auf dem Friedhof", id: s.buildings.find((b) => b.kind === "graveyard")?.id };
+      const note = g.kind === "handwerk" ? T.note.handwerk((g.price ?? 0.08) > 0.1, Object.keys(g.pfuscher ?? {}).length, this.hoechstpreis > this.day())
+        : g.kind === "nachtwache" ? T.note.nachtwache(g.pay ?? 4, g.unpaid ?? 0)
+        : g.kind === "diebe" ? T.note.diebe((g.bribed ?? []).length, r2(g.suspicion ?? 0), Object.keys(g.refused ?? {}).length)
+        : g.kind === "witwen" ? T.note.witwen(!!this.contracts.length, MURDER_MIN_POP)
+        : g.kind === "haendler" ? T.note.haendler(this.hoechstpreis > this.day(), !!this.alliance["haendler+nachtwache"])
+        : g.kind === "kollegium" ? T.note.kollegium(!!this.kolleg?.built, !!(this.kolleg?.banned && this.kolleg.banned > this.day())) : undefined;
+      const place = g.kind === "kollegium" ? (this.tower() ? { name: this.kolleg?.built ? T.place.towerBuilt : T.place.towerSite, id: KOLLEG_ID } : { name: T.place.school, id: s.buildings.find((b) => b.kind === "school")?.id })
+        : g.kind === "diebe" ? { name: T.place.diebe, id: s.buildings.find((b) => b.kind === "tavern")?.id }
+        : g.kind === "handwerk" ? { name: T.place.handwerk, id: s.buildings.find((b) => b.kind === "smithy")?.id }
+        : g.kind === "haendler" ? { name: T.place.haendler, id: s.buildings.find((b) => b.kind === "market")?.id }
+        : g.kind === "nachtwache" ? { name: T.place.nachtwache, id: s.buildings.find((b) => b.kind === "well")?.id }
+        : { name: T.place.witwen, id: s.buildings.find((b) => b.kind === "graveyard")?.id };
       return {
         kind: g.kind, name: DEF[g.kind].name, title: m ? this.title(g, m) : DEF[g.kind].title[0],
         ...(m ? { master: m.info.name, masterId: m.info.id } : {}),
         members: g.members.length,
         memberNames: this.membersOf(g).slice(0, 14).map((a) => ({ id: a.info.id, name: a.info.name })),
         kasse: Math.round(g.kasse), ruf: r2(g.ruf), secret: g.secret, exposed: g.exposed,
-        ...(g.dissolved !== undefined ? { dissolved: `zerschlagen/aufgelöst ${this.when(g.dissolved)}` } : {}),
+        ...(g.dissolved !== undefined ? { dissolved: T.dissolvedView(this.when(g.dissolved)) } : {}),
         place: place.name, ...(place.id ? { placeId: place.id } : {}),
         founded: this.when(g.founded), ...(note ? { note } : {}),
         events: [...g.events].reverse().slice(0, 6).map((e) => ({ when: this.when(e.day), text: e.text })),
@@ -1671,7 +1661,7 @@ export class Gilden {
     for (const [key, v] of Object.entries(this.stance)) {
       if (Math.abs(v) < 0.1) continue;
       const [a, b] = key.split("+") as [GKind, GKind];
-      rel.push({ a: DEF[a].name, b: DEF[b].name, v: r2(v), label: v >= 0.4 ? "Bündnis" : v > 0 ? "gutes Verhältnis" : v <= -0.4 ? "Feindschaft" : "Spannungen" });
+      rel.push({ a: DEF[a].name, b: DEF[b].name, v: r2(v), label: T.relLabel(v) });
     }
     const v: GildenView = {
       guilds: [...this.gilden.map(toV), ...this.past.slice(-3).reverse().map(toV)],
@@ -1679,12 +1669,12 @@ export class Gilden {
       ...(k ? { kollegium: {
         book: k.book.map((id) => HYP.get(id)?.short ?? id), debunked: k.debunked.map((id) => HYP.get(id)?.short ?? id),
         spells: Object.entries(k.spells).map(([id, sp]) => ({ name: SPELLS[id]?.name ?? id, known: sp.known, tries: sp.tries, ...(sp.known ? { rule: SPELLS[id]?.rule } : {}) })),
-        ...(k.bau ? { bau: { progress: r2(this.bauProgress()), mat: [...Object.entries(k.bau.mat).map(([gd, need]) => ({ good: gd === "stein" ? "Stein" : gd === "bretter" ? "Bretter" : "Holz", need, got: Math.round(k.bau!.got[gd] ?? 0) })), { good: "Taler", need: k.bau.money, got: Math.round(k.bau.moneyGot) }], ...(k.bau.wait ? { wait: k.bau.wait } : {}) } } : {}),
+        ...(k.bau ? { bau: { progress: r2(this.bauProgress()), mat: [...Object.entries(k.bau.mat).map(([gd, need]) => ({ good: T.goods[gd] ?? gd, need, got: Math.round(k.bau!.got[gd] ?? 0) })), { good: T.coins, need: k.bau.money, got: Math.round(k.bau.moneyGot) }], ...(k.bau.wait ? { wait: k.bau.wait } : {}) } } : {}),
         ...(k.banned && k.banned > this.day() ? { banned: true } : {}),
       } } : {}),
       thefts: Object.entries(this.theftYears).map(([y, [n, o]]) => ({ year: Number(y), n: n + o, org: o })).sort((a, b) => a.year - b.year).slice(-4),
       murders: this.murders.length,
-      ...(k?.fx.length ? { fx: k.fx.filter((f) => f.until > T).map((f) => ({ kind: f.kind, left: Math.round(f.until - T) })) } : {}),
+      ...(k?.fx.length ? { fx: k.fx.filter((f) => f.until > now).map((f) => ({ kind: f.kind, left: Math.round(f.until - now) })) } : {}),
     };
     this.viewCache = v;
     return v;

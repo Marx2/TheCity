@@ -7,30 +7,32 @@ import {
   type ChronicleEntry, type Emotion, type GodEvent, type Job, type Needs, type Season, type ServerMsg,
   type Stats, type Temperament, type WorldMap, type WorldTime,
 } from "../shared/protocol.ts";
+import { LANG, type Lang } from "../shared/i18n.ts";
 import { Rng, clamp, r2, r3 } from "./rng.ts";
 import { astar } from "./astar.ts";
-import { generateWorld, PLAZA, SURNAMES } from "./world.ts";
+import { generateWorld, houseFamily, PLAZA, SURNAMES } from "./world.ts";
 import { conscienceCurve, DIALOGUE_WAIT_MS, type AIBrain, type Script } from "./ai/brain.ts";
 import { Knowledge, type Idea } from "./knowledge.ts";
-import { Monatsbericht, type BerichtSave } from "./monatsbericht.ts"; // [Monatsbericht] monthly report of innovations
-import { Life, type LifeAgent } from "./life.ts"; // [Leben] goals, migration, apprenticeship, festivals, money flows
+import { Monatsbericht, type BerichtSave } from "./monatsbericht.ts"; // [Monthly report] monthly report of innovations
+import { Life, type LifeAgent } from "./life.ts"; // [Life] goals, migration, apprenticeship, festivals, money flows
 import { Drama, type DramaSave } from "./drama.ts";
-import { Chronik, type ChronikSave } from "./newspaper.ts"; // [Wissen & Chronik] novelty chronicle + Dorfzeitung
+import { Chronik, type ChronikSave } from "./newspaper.ts"; // [Knowledge & Chronicle] novelty chronicle + village gazette
 import { Land, type LandSave } from "./land.ts"; // [Land] bigger world, exploration, fields, food economy
-import { Smithy, type SmithySave } from "./smithy.ts"; // [Schmiede] Köhler, Erzgrube, Eisen, Werkzeug, Nägel, Spieße
-import { Economy, type EconomySave } from "./economy.ts"; // [Wirtschaft] goods store, fields, mill/bakery, labour market
-import { Figures, type FiguresSave } from "./figures.ts"; // [Figuren] special figures (Chaot, Philosoph, Mathematiker, Esoterikerin)
-import { Houses, type HousesSave } from "./houses.ts"; // [Häuser] individual houses, renovations by the inhabitants
-import { Seelen, type SeelenSave } from "./seelen.ts"; // [Engel/Dämon] Raffael & Bartimäus, Seelenwaage
+import { Smithy, type SmithySave } from "./smithy.ts"; // [Smithy] charcoal burner, ore mine, iron, tools, nails, spears
+import { Economy, type EconomySave } from "./economy.ts"; // [Economy] goods store, fields, mill/bakery, labour market
+import { Figures, type FiguresSave } from "./figures.ts"; // [Figures] special figures (jester, philosopher, mathematician, mystic)
+import { Houses, type HousesSave } from "./houses.ts"; // [Houses] individual houses, renovations by the inhabitants
+import { Seelen, type SeelenSave } from "./seelen.ts"; // [Angel/Demon] Raffael & Bartimäus, scales of souls
 import { Transport } from "./transport.ts"; // [Transport] work sites as buildings, carts
 import { Naehe } from "./naehe.ts"; // [Transport] quiet moments of married couples (hearts)
-import { Wohnen, type WohnenSave } from "./wohnen.ts"; // [Wohnen] housing tiers, households, construction sites, population
-import { Freizeit, type FreizeitAgent } from "./freizeit.ts"; // [Freizeit] Langeweile + leisure activities
-import { Wesen, type WesenSave } from "./wesen.ts"; // [Wesen] the higher being, its altar, wishes, miracles, oracle
-import { Gilden, type GildenSave } from "./gilden.ts"; // [Gilden] guilds + Kollegium im Nebel
-import { Entwicklung, type EntwSave } from "./entwicklung.ts"; // [Entwicklung] Wissensbaum, Großprojekte, Lehrlinge, Fremde, Stadtrecht
-import { Geld, type GeldSave } from "./geld.ts"; // [Geld] Unterhalt, Lehnsherr, Feste & Stiftungen, Verbrauchsgüter
-import { EMO_DE, FEMALE, JOB_DE, MALE, STRANGER_SURNAMES, SEASON_DE, speak, toneOf, type Topic } from "./speech.ts";
+import { Wohnen, type WohnenSave } from "./wohnen.ts"; // [Housing] housing tiers, households, construction sites, population
+import { Freizeit, type FreizeitAgent } from "./freizeit.ts"; // [Leisure] boredom + leisure activities
+import { Wesen, type WesenSave } from "./wesen.ts"; // [Being] the higher being, its altar, wishes, miracles, oracle
+import { Gilden, type GildenSave } from "./gilden.ts"; // [Guilds] guilds + the Collegium in the Mist
+import { Entwicklung, type EntwSave } from "./entwicklung.ts"; // [Development] knowledge tree, major projects, apprentices, strangers, town charter
+import { Geld, type GeldSave } from "./geld.ts"; // [Money] upkeep, liege lord, festivals & endowments, consumer goods
+import { EMOTION_LABEL, FEMALE, JOB_LABEL, MALE, STRANGER_SURNAMES, SEASON_LABEL, speak, toneOf, type Topic } from "./speech.ts";
+import { T, isDeparture } from "./text/sim.ts";
 
 // ---------------------------------------------------------------- types
 
@@ -52,6 +54,8 @@ interface Task {
   partner?: string;
   onDone?: (a: Agent) => void;
   noTalk?: boolean;
+  /** drinking away one's worries (told as a story on arrival) */
+  worry?: boolean;
 }
 
 export interface Agent {
@@ -80,9 +84,9 @@ export interface Agent {
   knows: number[];             // chronicle entry ids (news)
   /** hypotheses / knowledge: hypothesis id → idea (see knowledge.ts) */
   ideas: Record<string, Idea>;
-  /** [Leben] life goals, joy/bitterness, craft skill, apprenticeship (server/life.ts) */
+  /** [Life] life goals, joy/bitterness, craft skill, apprenticeship (server/life.ts) */
   life?: LifeAgent;
-  /** [Freizeit] Langeweile + recent leisure activities (server/freizeit.ts) */
+  /** [Leisure] boredom + recent leisure activities (server/freizeit.ts) */
   freizeit?: FreizeitAgent;
   numbness: number;            // conscience desensitisation
   chrono: number;              // -1 early bird .. +1 night owl
@@ -114,23 +118,12 @@ interface Conv {
   ideaDone?: string[];
 }
 
-const BELIEF_DE: Record<string, string> = {
-  Glaube: "den Glauben", Teilen: "das Teilen", Fremde: "die Fremden", Neues: "Neuerungen", Obrigkeit: "die Obrigkeit",
-};
 /** max. everyday stories per village day (big events are not limited) */
 const STORIES_PER_DAY = 6;
 /** some everyday story kinds only every n days at most */
 const STORY_CAT_EVERY: Record<string, number> = { probe: 2, erkundet: 3, gottesdienst: 1, gasthaus: 2, rat: 2, froh: 2, freund: 1 };
 
-interface Law { id: string; text: string; short: string; effect: "health" | "food" | "wealth" }
-const LAWS: Law[] = [
-  { id: "fieberkraut", text: "Fieberkraut vom Waldrand senkt das Fieber – aber nur, wenn man es nach Regen pflückt.", short: "Fieberkraut hilft nur nach Regen", effect: "health" },
-  { id: "brache", text: "Ein Feld, das ein Jahr ruht, trägt danach fast doppelt.", short: "Ruhende Felder tragen doppelt", effect: "food" },
-  { id: "blaupilz", text: "Die blauen Pilze am Bachufer lindern den Husten.", short: "Blaupilze lindern Husten", effect: "health" },
-  { id: "eichenrinde", text: "In Eichenrindensud gehärtetes Eisen bricht nicht.", short: "Eichenrinde härtet Eisen", effect: "wealth" },
-  { id: "mondsaat", text: "Bei zunehmendem Mond gesätes Korn keimt schneller.", short: "Mondsaat keimt schneller", effect: "food" },
-  { id: "quellwasser", text: "Wasser aus der Bergquelle macht Kinder kräftiger.", short: "Bergquellwasser stärkt Kinder", effect: "health" },
-];
+interface Law { id: string; effect: "health" | "food" | "wealth" }
 
 const BELIEFS = ["Glaube", "Teilen", "Fremde", "Neues", "Obrigkeit"] as const;
 type Belief = (typeof BELIEFS)[number];
@@ -150,6 +143,7 @@ const WALK_SPEED = 1.5; // tiles per village minute on road
 
 export interface SaveState {
   version: 1;
+  lang?: Lang; // language of the world; absent in saves from before multilingual support (German)
   T: number; speed: number; rngState: number; seed: number;
   map: WorldMap; buildings: Building[];
   agents: Omit<Agent, "task" | "phase" | "path" | "pathIdx" | "convId">[];
@@ -157,25 +151,25 @@ export interface SaveState {
   food: number; births: number; deaths: number;
   discovered: string[];
   knowAnnounced?: Record<string, number>;
-  life?: ReturnType<Life["save"]>; // [Leben]
-  /** [Wissen & Chronik] newspaper issues + chronicle novelty state */
+  life?: ReturnType<Life["save"]>; // [Life]
+  /** [Knowledge & Chronicle] newspaper issues + chronicle novelty state */
   chronik?: ChronikSave;
-  figures?: FiguresSave; // [Figuren]
+  figures?: FiguresSave; // [Figures]
   land?: LandSave; // [Land]
-  smithy?: SmithySave; // [Schmiede]
-  economy?: EconomySave; // [Wirtschaft]
-  houses?: HousesSave; // [Häuser]
-  seelen?: SeelenSave; // [Engel/Dämon]
-  wohnen?: WohnenSave; // [Wohnen]
-  monatsbericht?: BerichtSave; // [Monatsbericht] last monthly snapshot
-  wesen?: WesenSave; // [Wesen]
-  gilden?: GildenSave; // [Gilden]
-  entw?: EntwSave; // [Entwicklung]
-  geld?: GeldSave; // [Geld]
+  smithy?: SmithySave; // [Smithy]
+  economy?: EconomySave; // [Economy]
+  houses?: HousesSave; // [Houses]
+  seelen?: SeelenSave; // [Angel/Demon]
+  wohnen?: WohnenSave; // [Housing]
+  monatsbericht?: BerichtSave; // [Monthly report] last monthly snapshot
+  wesen?: WesenSave; // [Being]
+  gilden?: GildenSave; // [Guilds]
+  entw?: EntwSave; // [Development]
+  geld?: GeldSave; // [Money]
   stormUntil: number; festivalUntil: number; plagueUntil: number;
   funerals: { at: number; deadId: string }[];
   nextAgentId: number;
-  /** drama.ts: Gemeinschaftskasse + Schicksal/Dorfrat/Fehden state (optional: old saves) */
+  /** drama.ts: village treasury + fate/village council/feuds state (optional: old saves) */
   treasury?: number;
   drama?: DramaSave;
 }
@@ -197,32 +191,34 @@ export class Sim {
   stormUntil = 0; festivalUntil = 0; plagueUntil = 0;
   funerals: { at: number; deadId: string }[] = [];
   nextAgentId = 0;
+  /** family name per house building id (fresh worlds); old saves derive it from the building name */
+  families = new Map<string, string>();
   outbox: ServerMsg[] = [];
   convs = new Map<number, Conv>();
   /** optional AI (JEV decisions + LLM dialogues); undefined = rules and templates only */
   ai?: AIBrain;
   know = new Knowledge(this);
-  life = new Life(this); // [Leben]
-  /** Gemeinschaftskasse (village treasury, Taler) — filled by the Abgabe (drama.ts), usable by other modules */
+  life = new Life(this); // [Life]
+  /** village treasury (coins) — filled by the levy (drama.ts), usable by other modules */
   treasury = 0;
-  /** drama.ts: Schicksal, Dorfrat, Fehden, Ruf, Diebstahl, neuer Pfarrer */
+  /** drama.ts: fate, village council, feuds, reputation, theft, new priest */
   drama = new Drama(this);
-  chronik = new Chronik(this); // [Wissen & Chronik]
-  figures = new Figures(this); // [Figuren] (after drama: registers council motions)
+  chronik = new Chronik(this); // [Knowledge & Chronicle]
+  figures = new Figures(this); // [Figures] (after drama: registers council motions)
   land = new Land(this); // [Land] exploration, places, fields, rations, grain purchase
-  smithy = new Smithy(this); // [Schmiede] production chain: charcoal, ore, iron, tools, nails, spears
-  economy = new Economy(this); // [Wirtschaft] the one goods store (smithy goods included), fields, food as goods, labour market
-  houses = new Houses(this); // [Häuser] house looks + renovations (server/houses.ts)
-  seelen = new Seelen(this); // [Engel/Dämon] angel & demon in disguise (server/seelen.ts)
-  transport = new Transport(this); // [Transport] Grubenhaus/Köhlerei/Schmelzofen + cart trips (server/transport.ts)
+  smithy = new Smithy(this); // [Smithy] production chain: charcoal, ore, iron, tools, nails, spears
+  economy = new Economy(this); // [Economy] the one goods store (smithy goods included), fields, food as goods, labour market
+  houses = new Houses(this); // [Houses] house looks + renovations (server/houses.ts)
+  seelen = new Seelen(this); // [Angel/Demon] angel & demon in disguise (server/seelen.ts)
+  transport = new Transport(this); // [Transport] pit house/charcoal kiln/smelting furnace + cart trips (server/transport.ts)
   naehe = new Naehe(this); // [Transport] hearts above houses (server/naehe.ts)
-  wohnen = new Wohnen(this); // [Wohnen] housing tiers, construction sites, population (server/wohnen.ts)
-  freizeit = new Freizeit(this); // [Freizeit] boredom + leisure (server/freizeit.ts)
-  bericht = new Monatsbericht(this); // [Monatsbericht] monthly report (server/monatsbericht.ts)
-  wesen = new Wesen(this); // [Wesen] the higher being and its altar (server/wesen.ts)
-  gilden = new Gilden(this); // [Gilden] guilds and the Kollegium im Nebel (server/gilden.ts)
-  entw = new Entwicklung(this); // [Entwicklung] server/entwicklung.ts
-  geld = new Geld(this); // [Geld] server/geld.ts
+  wohnen = new Wohnen(this); // [Housing] housing tiers, construction sites, population (server/wohnen.ts)
+  freizeit = new Freizeit(this); // [Leisure] boredom + leisure (server/freizeit.ts)
+  bericht = new Monatsbericht(this); // [Monthly report] monthly report (server/monatsbericht.ts)
+  wesen = new Wesen(this); // [Being] the higher being and its altar (server/wesen.ts)
+  gilden = new Gilden(this); // [Guilds] guilds and the Collegium in the Mist (server/gilden.ts)
+  entw = new Entwicklung(this); // [Development] server/entwicklung.ts
+  geld = new Geld(this); // [Money] server/geld.ts
   nextConv = 1;
   lastDay = -1;
   // derived map data
@@ -240,11 +236,12 @@ export class Sim {
     this.map = w.map;
     this.buildings = w.buildings;
     this.land.load(); // [Land] grow the board to the full world (old tiles keep their coordinates)
+    this.families = w.families;
     this.indexWorld();
     this.populate();
-    this.wohnen.load(); // [Wohnen] stufen + looks for the new houses
+    this.wohnen.load(); // [Housing] tiers + looks for the new houses
     this.lastDay = Math.floor(this.T / MINUTES_PER_DAY);
-    this.addChron("event", `Das Dorf erwacht an einem ${SEASON_DE.spring}smorgen. ${this.living().length} Menschen leben hier.`, []);
+    this.addChron("event", T.wakes(SEASON_LABEL.spring, this.living().length), []);
   }
 
   indexWorld() {
@@ -276,7 +273,7 @@ export class Sim {
     if (gy) for (let y = gy.y; y < gy.y + gy.h; y++) for (let x = gy.x; x < gy.x + gy.w; x++) t.graveyard.push({ x, y });
     for (let y = 0; y < H; y++) { if (terrain[y * W + W - 1] === "road") t.eastEdge = { x: W - 1, y }; if (terrain[y * W] === "road") t.westEdge = { x: 0, y }; }
     this.tiles = t;
-    this.economy?.onWorldChanged(); // [Wirtschaft] fields may have changed
+    this.economy?.onWorldChanged(); // [Economy] fields may have changed
   }
 
   walkable(i: number) { return !this.blocked[i] && this.map.terrain[i] !== "water"; }
@@ -293,7 +290,7 @@ export class Sim {
   };
   speedAt(x: number, y: number) {
     const t = this.map.terrain[Math.floor(y) * this.map.width + Math.floor(x)];
-    return t === "road" || t === "plaza" ? 1 * this.entw.mult("weg") /* [Entwicklung] Steinwege */ : t === "forest" ? 0.65 : t === "rock" ? 0.55 : 0.85;
+    return t === "road" || t === "plaza" ? 1 * this.entw.mult("weg") /* [Development] stone roads */ : t === "forest" ? 0.65 : t === "rock" ? 0.55 : 0.85;
   }
 
   newId() { return `a${this.nextAgentId++}`; }
@@ -307,14 +304,14 @@ export class Sim {
       baker: ["#f2eee2"], smith: ["#4a4a4a", "#5a3d2b"], priest: ["#1d1d22"], innkeeper: ["#8b2f2f"],
       merchant: ["#3b4f8f", "#6e3b8f"], teacher: ["#3d5f5a"], scholar: ["#5a4a8f"],
       child: ["#d9a441", "#c45a5a", "#5a8fc4", "#6fb36f", "#c47ab8"], elder: ["#6e6258", "#55504a", "#5f5a70"],
-      healer: ["#5f7f4a", "#6a8a5a"], hunter: ["#4a5a2e", "#5b4a2e"], weaver: ["#8f5a7a", "#7a6a9f", "#b07a4a"], watchman: ["#2f3a4f", "#3d3d46"], // [Leben]
-      juggler: ["#c8402a"], philosopher: ["#5a5a66"], mathematician: ["#2e3e5e"], mystic: ["#5a2a6a"], // [Figuren]
-      charcoaler: ["#3a3530", "#4a4038"], miner: ["#5a4a3a", "#4a4a40"], // [Schmiede]
-      carpenter: ["#8a6a3a", "#6a5a3a"], brickmaker: ["#9a4a32", "#8a5a42"], limeburner: ["#d8d4c8", "#bdb8aa"], glassmaker: ["#3a6a7a", "#4a5a6a"], // [Wirtschaft]
-      pilgrim: ["#e6e0d2"], peddler: ["#5a1a1e"], // [Engel/Dämon]
-      tanner: ["#6a4a2a", "#7a5a3a"], // [Entwicklung]
+      healer: ["#5f7f4a", "#6a8a5a"], hunter: ["#4a5a2e", "#5b4a2e"], weaver: ["#8f5a7a", "#7a6a9f", "#b07a4a"], watchman: ["#2f3a4f", "#3d3d46"], // [Life]
+      juggler: ["#c8402a"], philosopher: ["#5a5a66"], mathematician: ["#2e3e5e"], mystic: ["#5a2a6a"], // [Figures]
+      charcoaler: ["#3a3530", "#4a4038"], miner: ["#5a4a3a", "#4a4a40"], // [Smithy]
+      carpenter: ["#8a6a3a", "#6a5a3a"], brickmaker: ["#9a4a32", "#8a5a42"], limeburner: ["#d8d4c8", "#bdb8aa"], glassmaker: ["#3a6a7a", "#4a5a6a"], // [Economy]
+      pilgrim: ["#e6e0d2"], peddler: ["#5a1a1e"], // [Angel/Demon]
+      tanner: ["#6a4a2a", "#7a5a3a"], // [Development]
     };
-    const hats: Partial<Record<Job, string>> = { farmer: "#d8c07a", woodcutter: "#5a3d2b", baker: "#ffffff", miller: "#ffffff", merchant: "#2e2a40", hunter: "#3f5a2a", watchman: "#1f2430", healer: "#7a9a5a", weaver: "#c9a0b8" /* [Leben] */, charcoaler: "#2a2622", miner: "#6a5a40" /* [Schmiede] */, carpenter: "#6a4a2a", brickmaker: "#7a3a2a", limeburner: "#e8e4d8" /* [Wirtschaft] */ };
+    const hats: Partial<Record<Job, string>> = { farmer: "#d8c07a", woodcutter: "#5a3d2b", baker: "#ffffff", miller: "#ffffff", merchant: "#2e2a40", hunter: "#3f5a2a", watchman: "#1f2430", healer: "#7a9a5a", weaver: "#c9a0b8" /* [Life] */, charcoaler: "#2a2622", miner: "#6a5a40" /* [Smithy] */, carpenter: "#6a4a2a", brickmaker: "#7a3a2a", limeburner: "#e8e4d8" /* [Economy] */ };
     const skin = parents.length ? r.pick(parents).info.look.skin : r.weighted(skins, (s) => (s === "#b9845c" ? 0.3 : 1));
     const hair = job === "elder" ? r.pick(["#c8c8c8", "#a9a9a9", "#e0ddd5"]) : parents.length && r.chance(0.8) ? r.pick(parents).info.look.hair : r.pick(hairs);
     const look: AgentInfo["look"] = {
@@ -405,10 +402,10 @@ export class Sim {
       farmer: "farm", woodcutter: "woodcutter", miller: "mill", baker: "bakery", smith: "smithy", priest: "church",
       innkeeper: "tavern", merchant: "market", teacher: "school", scholar: "school", child: "school",
     };
-    const lw = this.life.workplaceFor(job, a); if (lw) return lw; // [Leben] new trades
-    const ew = this.economy.workplaceFor(job, a); if (ew) return ew; // [Wirtschaft] Zimmermann, Ziegler, Kalkbrenner, Glasmacher
-    const sw = this.smithy.workplaceFor(job, a); if (sw) return sw; // [Schmiede] Köhler, Bergleute
-    const nw = this.entw.workplaceFor(job); if (nw) return nw; // [Entwicklung] Gerber
+    const lw = this.life.workplaceFor(job, a); if (lw) return lw; // [Life] new trades
+    const ew = this.economy.workplaceFor(job, a); if (ew) return ew; // [Economy] carpenter, brickmaker, lime burner, glassmaker
+    const sw = this.smithy.workplaceFor(job, a); if (sw) return sw; // [Smithy] charcoal burner, miners
+    const nw = this.entw.workplaceFor(job); if (nw) return nw; // [Development] tanner
     const k = kind[job];
     if (!k) return undefined;
     const cands = this.buildings.filter((b) => b.kind === k);
@@ -429,7 +426,7 @@ export class Sim {
     houses.sort((a, b) => Math.hypot(a.x - church.x, a.y - church.y) - Math.hypot(b.x - church.x, b.y - church.y));
     const surnames = [...SURNAMES];
     const adults: Agent[] = [];
-    const famOf = (h: Building) => h.name.replace("Haus ", "");
+    const famOf = (h: Building) => this.families.get(h.id) ?? houseFamily(h.name);
     // parsonage
     const priest = this.createAgent({ surname: famOf(houses[0]!), sex: "m", age: r.int(48, 62), job: "priest", homeId: houses[0]!.id });
     priest.beliefs.Glaube = clamp(0.75 + r.range(0, 0.2), -1, 1);
@@ -485,11 +482,11 @@ export class Sim {
       ["smith", (a) => (a.info.sex === "m" ? 1 : 0) + a.info.temperament.stubbornness],
       ["miller", (a) => a.info.temperament.stubbornness + 0.5 - a.info.temperament.sociability * 0.3],
       ["baker", (a) => a.info.temperament.sociability + r.next()],
-      ["hunter", (a) => (1 - a.info.temperament.anxiety) + r.next() * 0.5], // [Wirtschaft] meat instead of a second baker
+      ["hunter", (a) => (1 - a.info.temperament.anxiety) + r.next() * 0.5], // [Economy] meat instead of a second baker
       ["woodcutter", (a) => (1 - a.info.temperament.sociability) + (a.info.sex === "m" ? 0.6 : 0)],
       ["woodcutter", (a) => (1 - a.info.temperament.sociability) + (a.info.sex === "m" ? 0.6 : 0)],
       ["merchant", (a) => a.info.temperament.sociability + a.info.temperament.curiosity - a.info.conscience * 0.5],
-      ["carpenter", (a) => a.info.temperament.stubbornness + r.next() * 0.5], // [Wirtschaft] Bretter for houses instead of a second merchant
+      ["carpenter", (a) => a.info.temperament.stubbornness + r.next() * 0.5], // [Economy] planks for houses instead of a second merchant
     ];
     const free = new Set(adults);
     for (const [job, score] of need) {
@@ -509,7 +506,7 @@ export class Sim {
     }
     // breakfast at home, staggered start into the day
     for (const a of all) {
-      a.task = this.mkTask({ kind: "breakfast", activity: "eating", intentWalk: "", intentDo: "frühstückt zu Hause", duration: r.range(0, 15), enter: a.info.homeId, dest: this.bById.get(a.info.homeId)!.door });
+      a.task = this.mkTask({ kind: "breakfast", activity: "eating", intentWalk: "", intentDo: T.i.breakfast, duration: r.range(0, 15), enter: a.info.homeId, dest: this.bById.get(a.info.homeId)!.door });
       a.phase = "do"; a.task.until = this.T + a.task.duration;
     }
   }
@@ -527,10 +524,10 @@ export class Sim {
     this.setRel(m, f, Math.max(m.rel[f.info.id] ?? 0, this.rng.range(0.45, 0.95)));
     this.setRel(f, m, Math.max(f.rel[m.info.id] ?? 0, this.rng.range(0.45, 0.95)));
     if (announce) {
-      this.addChron("festival", `Hochzeit! ${m.info.name} und ${f.info.name} haben sich das Jawort gegeben.`, [m.info.id, f.info.id]);
+      this.addChron("festival", T.wedding(m.info.name, f.info.name), [m.info.id, f.info.id]);
       this.setEmotion(m, "love", 0.9); this.setEmotion(f, "love", 0.9);
-      this.life.onMarry(m, f); // [Leben] wedding feast, dowry
-      this.houses.onMarry(m, f); // [Häuser] Hochzeitskranz
+      this.life.onMarry(m, f); // [Life] wedding feast, dowry
+      this.houses.onMarry(m, f); // [Houses] wedding wreath
     }
   }
 
@@ -549,7 +546,7 @@ export class Sim {
     return { year: this.year(), day: (dAbs % DAYS_PER_YEAR) + 1, minute: Math.floor(this.T % MINUTES_PER_DAY), season: this.season(), speed: this.speed, ...(fast > this.speed ? { fast } : {}) };
   }
 
-  // [Nachtraffer] quiet nights run fast: 22:30–05:00, almost everyone asleep, no fire, no vigil at the altar
+  // [Night fast-forward] quiet nights run fast: 22:30–05:00, almost everyone asleep, no fire, no vigil at the altar
   nightFast = true;
   static NIGHT_SPEED = 60;
   private nightCache = { at: -1, v: 0 };
@@ -574,9 +571,9 @@ export class Sim {
   }
   living() { return [...this.agents.values()].filter((a) => a.alive); }
   first(a: Agent) { return a.info.name.split(" ")[0]!; }
-  firstById(id?: string) { const a = id ? this.agents.get(id) : undefined; return a ? this.first(a) : "jemand"; }
+  firstById(id?: string) { const a = id ? this.agents.get(id) : undefined; return a ? this.first(a) : T.someone; }
 
-  // ------------------------------------------------------------ everyday stories (Alltagsgeschichten)
+  // ------------------------------------------------------------ everyday stories
   storyDay = -1; storyCount = 0; storyCatDay = -1;
   storyCat = new Set<string>();
   /** key → absolute minute until which the same story is not told again (not persisted) */
@@ -594,7 +591,7 @@ export class Sim {
     if (this.storyCat.has(cat)) return false;
     const every = STORY_CAT_EVERY[cat] ?? 1;
     if (every > 1 && (this.storyCool.get("cat:" + cat) ?? -1) > this.T) return false;
-    // [Wissen & Chronik] novelty filter: frequent kinds fade unless notable; may enrich the text (newspaper.ts)
+    // [Knowledge & Chronicle] novelty filter: frequent kinds fade unless notable; may enrich the text (newspaper.ts)
     const nt = this.chronik.filter(key, kind, text, ids);
     if (nt === null) return false;
     text = nt;
@@ -611,7 +608,7 @@ export class Sim {
   /** effects of an LLM dialogue's outcome (tagged by the LLM, strength from JEV "persuade") */
   dialogueOutcome(a: Agent, b: Agent, s: Script) {
     const bk = ({ faith: "Glaube", food: "Teilen", stranger: "Fremde", discovery: "Neues", work: "Obrigkeit" } as Partial<Record<Topic, string>>)[s.topic];
-    const about = bk ? BELIEF_DE[bk] : s.topic === "grief" ? "einen Verlust" : "dies und das";
+    const about = bk ? T.belief[bk]! : s.topic === "grief" ? T.aboutLoss : T.aboutMisc;
     const k = s.persuade ?? 0.4;
     if (s.outcome === "einigung") {
       this.setRel(a, b, (a.rel[b.info.id] ?? 0) + 0.05); this.setRel(b, a, (b.rel[a.info.id] ?? 0) + 0.05);
@@ -619,7 +616,7 @@ export class Sim {
         const d = (a.beliefs[bk]! - b.beliefs[bk]!) * 0.08 * k * (1 - b.info.temperament.stubbornness * 0.5);
         b.beliefs[bk] = clamp(b.beliefs[bk]! + d, -1, 1);
         this.drama.onAmity(a, b); // drama: grudges melt
-        this.story(`einig:${this.pair(a, b)}:${bk}`, 15, "misc", `${a.info.name} und ${b.info.name} sind sich ${this.placeOf(a)} über ${about} einig geworden.`, [a.info.id, b.info.id]);
+        this.story(`einig:${this.pair(a, b)}:${bk}`, 15, "misc", T.agreed(a.info.name, b.info.name, this.placeOf(a), about), [a.info.id, b.info.id]);
       }
     } else if (s.outcome === "streit") {
       this.setRel(a, b, (a.rel[b.info.id] ?? 0) - 0.08); this.setRel(b, a, (b.rel[a.info.id] ?? 0) - 0.08);
@@ -628,33 +625,28 @@ export class Sim {
         b.beliefs[bk] = clamp(b.beliefs[bk]! + d, -1, 1);
       }
       this.setEmotion(a, "anger", 0.4); this.setEmotion(b, "anger", 0.4);
-      this.drama.onDispute(a, b, 1, bk ? ` über ${BELIEF_DE[bk]}` : undefined); // drama: grudge / feud
-      this.story(`disput:${this.pair(a, b)}:${bk ?? s.topic}`, 12, "conflict", `${a.info.name} und ${b.info.name} geraten ${this.placeOf(a)} über ${about} in Streit.`, [a.info.id, b.info.id]);
+      this.drama.onDispute(a, b, 1, bk ? T.disputeWhy(T.belief[bk]!) : undefined); // drama: grudge / feud
+      this.story(`disput:${this.pair(a, b)}:${bk ?? s.topic}`, 12, "conflict", T.quarrel(a.info.name, b.info.name, this.placeOf(a), about), [a.info.id, b.info.id]);
     } else if (s.outcome === "trost") {
       this.setRel(b, a, (b.rel[a.info.id] ?? 0) + 0.06); this.setRel(a, b, (a.rel[b.info.id] ?? 0) + 0.06);
       const sad = a.mournUntil > this.T || NEG.includes(a.emotion) ? a : b, other = sad === a ? b : a;
       sad.mood = Math.min(1, sad.mood + 0.1);
       this.drama.onAmity(a, b); // drama
-      this.story(`trost:${other.info.id}:${sad.info.id}`, 20, "misc", `${other.info.name} spendet ${sad.info.name} Trost.`, [other.info.id, sad.info.id]);
+      this.story(`trost:${other.info.id}:${sad.info.id}`, 20, "misc", T.comforts(other.info.name, sad.info.name), [other.info.id, sad.info.id]);
     }
     const first = s.lines.find((l) => l.who === "a")?.text;
-    const label = ({ einigung: "wir waren uns einig", streit: "es gab Streit", trost: "ein tröstendes Gespräch", neutral: "ein Gespräch" } as const)[s.outcome];
-    this.remember(a, `Mit ${b.info.name} über ${about} geredet – ${label}${first ? `. Ich sagte: „${first}“` : ""}`);
-    this.remember(b, `Mit ${a.info.name} über ${about} geredet – ${label}.`);
+    const label = T.outcome[s.outcome]!;
+    this.remember(a, T.talkedA(b.info.name, about, label, first));
+    this.remember(b, T.talkedB(a.info.name, about, label));
   }
-  /** short German place phrase for where an agent is ("auf dem Markt", "im Gasthaus Zum Krug", …) */
+  /** short place phrase (in the world's language) for where an agent is ("at the market", "outside Berger House", …) */
   placeOf(a: Agent): string {
     const b = a.inside ? this.bById.get(a.inside) : this.buildings
       .map((x) => ({ x, d: Math.hypot(x.x + x.w / 2 - a.x, x.y + x.h / 2 - a.y) }))
       .filter((o) => o.d < Math.max(o.x.w, o.x.h) / 2 + 2.5).sort((p, q) => p.d - q.d)[0]?.x;
-    if (Math.hypot(PLAZA.x - a.x, PLAZA.y - a.y) < 4) return "auf dem Dorfplatz";
-    if (!b) return this.land.placeName(a) /* [Land] */ ?? (this.map.terrain[Math.floor(a.y) * this.map.width + Math.floor(a.x)] === "field" ? "auf dem Feld" : "unterwegs");
-    const at: Partial<Record<BuildingKind, string>> = {
-      market: "auf dem Markt", church: "vor der Kirche", tavern: "im Gasthaus", well: "am Brunnen", farm: "auf dem Hof",
-      mill: "an der Mühle", smithy: "in der Schmiede", bakery: "vor der Bäckerei", school: "vor der Schule", graveyard: "auf dem Friedhof",
-      woodcutter: "beim Holzfäller", house: `vor ${b.name.startsWith("Haus") ? "dem " + b.name : b.name}`,
-    };
-    return at[b.kind] ?? "im Dorf";
+    if (Math.hypot(PLAZA.x - a.x, PLAZA.y - a.y) < 4) return T.placePlaza;
+    if (!b) return this.land.placeName(a) /* [Land] */ ?? (this.map.terrain[Math.floor(a.y) * this.map.width + Math.floor(a.x)] === "field" ? T.placeField : T.placeUnderway);
+    return b.kind === "house" ? T.placeHouse(b.name) : T.placeAt[b.kind] ?? T.placeVillage;
   }
   insideCount(id: string) { let n = 0; for (const x of this.agents.values()) if (x.alive && x.inside === id) n++; return n; }
 
@@ -663,20 +655,20 @@ export class Sim {
     const b = t.enter ? this.bById.get(t.enter) : undefined;
     if (t.kind === "pray" && a.needs.faith > 0.6 && a.info.job !== "priest" && r.chance(0.5)) {
       const pr = this.priests[0];
-      this.story(`rat:${a.info.id}`, 6, "misc", `${name} sucht in der Kirche Rat${pr ? ` bei Pfarrer ${pr.info.name}` : ""}.`, [a.info.id, ...(pr ? [pr.info.id] : [])]);
-    } else if (t.kind === "drink" && t.intentDo.includes("Sorgen") && r.chance(0.5)) {
-      this.story(`sorgen:${a.info.id}`, 8, "misc", `${name} ertränkt im Gasthaus ${f ? "ihre" : "seine"} Sorgen.`, [a.info.id]);
+      this.story(`rat:${a.info.id}`, 6, "misc", T.seeksCounsel(name, pr?.info.name), [a.info.id, ...(pr ? [pr.info.id] : [])]);
+    } else if (t.kind === "drink" && t.worry && r.chance(0.5)) {
+      this.story(`sorgen:${a.info.id}`, 8, "misc", T.drownsSorrows(name, f), [a.info.id]);
     }
     if (b?.kind === "tavern") {
       const n = this.insideCount(b.id);
-      if (n >= 6) this.story("gasthaus", 1, "festival", `Volles Haus im ${b.name}: ${n} Leute sitzen beisammen.`, [a.info.id]);
+      if (n >= 6) this.story("gasthaus", 1, "festival", T.fullInn(b.name, n), [a.info.id]);
     }
     if (b?.kind === "church" && this.isSunday()) {
       const n = this.insideCount(b.id);
-      if (n >= 10) this.story("gottesdienst", 1, "event", `Sonntagsgottesdienst: ${n} Menschen hören die Predigt${this.priests[0] ? ` von ${this.priests[0].info.name}` : ""}.`, []);
+      if (n >= 10) this.story("gottesdienst", 1, "event", T.sundayService(n, this.priests[0]?.info.name), []);
     }
     if (t.activity === "exploring" && a.needs.curiosity > 0.4 && r.chance(0.2) && t.intentDo)
-      this.story(`erkundet:${a.info.id}`, 10, "misc", `${name} ${t.intentDo}.`, [a.info.id]);
+      this.story(`erkundet:${a.info.id}`, 10, "misc", T.explorerStory(name, t.intentDo), [a.info.id]);
   }
 
   dailyStories() {
@@ -684,24 +676,18 @@ export class Sim {
     const d = this.dayAbs();
     for (const [k, until] of this.storyCool) if (until < this.T) this.storyCool.delete(k);
     if (d > 0 && d % 90 === 0) {
-      const txt: Record<Season, string> = {
-        spring: "Der Frühling ist da – auf den Feldern beginnt die Aussaat.",
-        summer: "Der Sommer beginnt. Das Korn steht hoch, die Tage sind lang.",
-        autumn: "Herbst! Die Ernte beginnt, jede Hand wird auf den Feldern gebraucht.",
-        winter: "Der Winter ist da. Das Dorf rückt in den Stuben näher zusammen.",
-      };
-      this.story(`saison:${d}`, 1, "event", txt[this.season()], [], 0);
+      this.story(`saison:${d}`, 1, "event", T.season[this.season()], [], 0);
     }
     const adults = this.living().filter((a) => this.age(a) >= 14);
     r.shuffle(adults);
     for (const a of adults) {
       const f = a.info.sex === "f";
       if (a.mood < -0.55 && r.chance(0.3))
-        this.story(`truebsal:${a.info.id}`, 12, "misc", `${a.info.name} wirkt seit Tagen niedergeschlagen.`, [a.info.id]);
+        this.story(`truebsal:${a.info.id}`, 12, "misc", T.downcast(a.info.name), [a.info.id]);
       else if (a.mood > 0.75 && r.chance(0.12))
-        this.story(`froh:${a.info.id}`, 20, "misc", `${a.info.name} ist dieser Tage bester Laune.`, [a.info.id]);
+        this.story(`froh:${a.info.id}`, 20, "misc", T.happy(a.info.name), [a.info.id]);
       else if (a.shown !== a.emotion && NEG.includes(a.emotion) && a.intensity > 0.45 && r.chance(0.25))
-        this.story(`maske:${a.info.id}`, 20, "misc", `${a.info.name} gibt sich ${EMO_DE[a.shown]}, doch in Wahrheit ist ${f ? "sie" : "er"} ${EMO_DE[a.emotion]}.`, [a.info.id], 0);
+        this.story(`maske:${a.info.id}`, 20, "misc", T.masked(a.info.name, EMOTION_LABEL[a.shown], EMOTION_LABEL[a.emotion], f), [a.info.id], 0);
     }
   }
 
@@ -731,7 +717,7 @@ export class Sim {
   remember(a: Agent, text: string) {
     const t = this.time();
     if (a.memories[0]?.endsWith(text)) return; // no repetition
-    a.memories.unshift(`J${t.year} T${t.day}: ${text}`);
+    a.memories.unshift(T.memoryPrefix(t.year, t.day) + text);
     if (a.memories.length > 30) a.memories.pop();
   }
 
@@ -843,7 +829,7 @@ export class Sim {
     // babies and toddlers stay home
     if (age < 3) {
       const night = h >= 20 || h < 7;
-      return this.assign(a, inside(home, night ? "sleeping" : "idle", night ? minutesUntil(7) : r.range(40, 120), "", night ? "schläft in der Wiege" : "krabbelt zu Hause herum"));
+      return this.assign(a, inside(home, night ? "sleeping" : "idle", night ? minutesUntil(7) : r.range(40, 120), "", night ? T.i.cradle : T.i.crawl));
     }
 
     // storm: seek shelter
@@ -852,25 +838,25 @@ export class Sim {
       const shelter = homeD < 14 ? home : this.buildings.filter((b) => b.kind !== "graveyard" && b.kind !== "well" && b.kind !== "market")
         .sort((p, q) => Math.hypot(p.door.x - a.x, p.door.y - a.y) - Math.hypot(q.door.x - a.x, q.door.y - a.y))[0]!;
       if (t.anxiety > 0.5) this.setEmotion(a, "fear", 0.3 + t.anxiety * 0.5);
-      return this.assign(a, inside(shelter, "idle", Math.max(10, this.stormUntil - this.T), "rennt vor dem Sturm in Deckung", `wartet in ${shelter.name} das Unwetter ab`, { kind: "shelter", noTalk: true }));
+      return this.assign(a, inside(shelter, "idle", Math.max(10, this.stormUntil - this.T), T.i.stormWalk, T.i.stormDo(shelter.name), { kind: "shelter", noTalk: true }));
     }
 
-    if (this.life.preDecide(a)) return; // [Leben] feasts, festivals, night watch
-    if (this.smithy.preDecide(a)) return; // [Schmiede] night watch at the burning Kohlenmeiler
-    if (this.seelen.preDecide(a)) return; // [Engel/Dämon] the peddler avoids the Sunday service
-    if (this.gilden.preDecide(a)) return; // [Gilden] cellar meeting, Kollegium session, Zunftabend
+    if (this.life.preDecide(a)) return; // [Life] feasts, festivals, night watch
+    if (this.smithy.preDecide(a)) return; // [Smithy] night watch at the burning charcoal stack
+    if (this.seelen.preDecide(a)) return; // [Angel/Demon] the peddler avoids the Sunday service
+    if (this.gilden.preDecide(a)) return; // [Guilds] cellar meeting, Collegium session, guild evening
 
     // sleep
     const night = h >= sleepAt || h < wake;
     if (night || n.energy < 0.12) {
-      return this.assign(a, inside(home, "sleeping", night ? minutesUntil(wake) : 120, "geht nach Hause schlafen", "schläft", { kind: "sleep", noTalk: true }));
+      return this.assign(a, inside(home, "sleeping", night ? minutesUntil(wake) : 120, T.i.goSleep, T.i.sleep, { kind: "sleep", noTalk: true }));
     }
 
     // festival
     if (this.festivalUntil > this.T && (t.sociability > 0.25 || r.chance(0.5))) {
       const act: Activity = age >= 16 && r.chance(0.4) ? "drinking" : r.chance(0.5) ? "talking" : "idle";
       this.setEmotion(a, "joy", 0.5 + t.sociability * 0.4);
-      return this.assign(a, outside(this.tiles.plaza, act, r.range(30, 90), "eilt zum Fest auf den Dorfplatz", age < 15 ? "tobt beim Fest herum" : "feiert auf dem Dorfplatz", { kind: "festival" }));
+      return this.assign(a, outside(this.tiles.plaza, act, r.range(30, 90), T.i.festivalWalk, age < 15 ? T.i.festivalKid : T.i.festivalAdult, { kind: "festival" }));
     }
 
     // moral dilemma: found purse
@@ -878,7 +864,7 @@ export class Sim {
 
     // mourning
     if (a.mournUntil > this.T && r.chance(0.35) && this.tiles.graveyard.length) {
-      return this.assign(a, outside(this.tiles.graveyard, "mourning", r.range(30, 70), "geht zum Friedhof", `trauert um ${this.firstById(a.mournFor)}`, { kind: "mourn" }));
+      return this.assign(a, outside(this.tiles.graveyard, "mourning", r.range(30, 70), T.i.mournWalk, T.i.mourn(this.firstById(a.mournFor)), { kind: "mourn" }));
     }
 
     // hunger
@@ -886,9 +872,9 @@ export class Sim {
       const tavern = byKind("tavern");
       const lunch = (h > 11 && h < 14) || (h > 18 && h < 20.5);
       if (tavern && lunch && age >= 16 && a.coins >= 2 && r.chance(t.sociability * 0.6)) {
-        return this.assign(a, inside(tavern, "eating", r.range(35, 60), "geht ins Gasthaus essen", "isst im Gasthaus", { kind: "eat", onDone: (x) => { x.coins -= 2; this.eat(x); } }));
+        return this.assign(a, inside(tavern, "eating", r.range(35, 60), T.i.eatInnWalk, T.i.eatInnDo, { kind: "eat", onDone: (x) => { x.coins -= 2; this.eat(x); } }));
       }
-      return this.assign(a, inside(home, "eating", r.range(20, 40), "geht heim zum Essen", "isst zu Hause", { kind: "eat", onDone: (x) => this.eat(x) }));
+      return this.assign(a, inside(home, "eating", r.range(20, 40), T.i.eatHomeWalk, T.i.eatHomeDo, { kind: "eat", onDone: (x) => this.eat(x) }));
     }
 
     // conscience / faith unrest → church
@@ -896,15 +882,15 @@ export class Sim {
     if (church && n.faith > 0.65 && a.info.job !== "priest") {
       if (this.ai?.faith(a)) return;
       const toTavern = a.beliefs.Glaube! < -0.3 && byKind("tavern");
-      if (toTavern) return this.assign(a, inside(byKind("tavern")!, "drinking", r.range(40, 90), "sucht im Gasthaus Ablenkung", "ertränkt seine Sorgen im Wirtshaus", { kind: "drink", onDone: (x) => { x.needs.faith = clamp(x.needs.faith - 0.25); x.coins -= 1; } }));
-      return this.assign(a, inside(church, "praying", r.range(40, 80), "geht zur Kirche, sucht Rat", "betet in der Kirche", { kind: "pray" }));
+      if (toTavern) return this.assign(a, inside(byKind("tavern")!, "drinking", r.range(40, 90), T.i.distractWalk, T.i.drownRule(a.info.sex === "f"), { kind: "drink", worry: true, onDone: (x) => { x.needs.faith = clamp(x.needs.faith - 0.25); x.coins -= 1; } }));
+      return this.assign(a, inside(church, "praying", r.range(40, 80), T.i.counselWalk, T.i.prayDo, { kind: "pray" }));
     }
     // Sunday service
     if (church && this.isSunday() && h >= 8.5 && h < 10.5 && r.chance(0.25 + 0.6 * (a.beliefs.Glaube! + 1) / 2)) {
-      return this.assign(a, inside(church, "praying", Math.max(20, (11 - h) * 60), "geht zum Sonntagsgottesdienst", "hört die Sonntagspredigt", { kind: "pray" }));
+      return this.assign(a, inside(church, "praying", Math.max(20, (11 - h) * 60), T.i.sundayWalk, T.i.sundayDo, { kind: "pray" }));
     }
 
-    if (this.entw.preWork(a)) return; // [Entwicklung] young apprentices at school in the morning, Gemeinwerk, visiting scholars
+    if (this.entw.preWork(a)) return; // [Development] young apprentices at school in the morning, communal work, visiting scholars
     // work / school
     const job = a.info.job;
     const workday = !this.isSunday();
@@ -912,12 +898,12 @@ export class Sim {
     if (job === "child") {
       const school = byKind("school");
       if (school && workday && age >= 6 && h >= 7.8 && h < 13) {
-        return this.assign(a, inside(school, "learning", Math.max(15, (13 - h) * 60), "läuft zur Schule", "lernt in der Schule", { kind: "school" }));
+        return this.assign(a, inside(school, "learning", Math.max(15, (13 - h) * 60), T.i.schoolWalk, T.i.schoolDo, { kind: "school" }));
       }
-      if (this.freizeit.childPlay(a)) return; // [Freizeit] Fangen, Verstecken, Murmeln
+      if (this.freizeit.childPlay(a)) return; // [Leisure] tag, hide-and-seek, marbles
       const play = near(home.door, 5, [...this.tiles.plaza, ...this.tiles.meadow, ...this.tiles.river].concat(this.neighbourTiles(home.door, 3)));
-      if (r.chance(0.3 + t.curiosity * 0.4)) return this.assign(a, outside(play.length ? play : this.tiles.plaza, "idle", r.range(30, 80), "rennt zum Spielen", "spielt draußen", { kind: "play" }));
-      return this.assign(a, inside(home, "idle", r.range(30, 60), "geht nach Hause", "spielt zu Hause"));
+      if (r.chance(0.3 + t.curiosity * 0.4)) return this.assign(a, outside(play.length ? play : this.tiles.plaza, "idle", r.range(30, 80), T.i.playWalk, T.i.playDo, { kind: "play" }));
+      return this.assign(a, inside(home, "idle", r.range(30, 60), T.i.goHome, T.i.playHomeDo));
     }
     const workStart = job === "innkeeper" ? 10 : job === "baker" ? 5.5 : 7;
     const workEnd = job === "innkeeper" ? 23 : job === "teacher" ? 13.5 : job === "baker" ? 14 : 17;
@@ -927,16 +913,16 @@ export class Sim {
     }
 
     // free time: maybe test a hunch / practise a conviction (knowledge as a process)
-    if (this.figures.decide(a)) return; // [Figuren] everyday role of a special figure
+    if (this.figures.decide(a)) return; // [Figures] everyday role of a special figure
     if (this.know.maybeTest(a)) return;
     // the AI (JEV) may choose; otherwise rules
-    if (this.gilden.freeTime(a)) return; // [Gilden] build the Kollegium's tower
-    if (this.entw.freeTime(a)) return; // [Entwicklung] volunteer at the council's project
-    if (this.wesen.freeTime(a)) return; // [Wesen] pray / build at the altar
-    if (this.wohnen.freeTime(a)) return; // [Wohnen] lend a hand at a construction site
-    if (this.life.freeTime(a)) return; // [Leben] a step towards a life goal
+    if (this.gilden.freeTime(a)) return; // [Guilds] build the Collegium's tower
+    if (this.entw.freeTime(a)) return; // [Development] volunteer at the council's project
+    if (this.wesen.freeTime(a)) return; // [Being] pray / build at the altar
+    if (this.wohnen.freeTime(a)) return; // [Housing] lend a hand at a construction site
+    if (this.life.freeTime(a)) return; // [Life] a step towards a life goal
     if (this.land.freeTime(a)) return; // [Land] gathering / fishing trips
-    if (this.freizeit.freeTime(a)) return; // [Freizeit] varied leisure (Kegeln, Tanz, Erzählabend, …)
+    if (this.freizeit.freeTime(a)) return; // [Leisure] varied leisure (skittles, dancing, storytelling evenings, …)
     if (this.ai?.leisure(a)) return;
     return this.leisure(a);
   }
@@ -967,18 +953,19 @@ export class Sim {
     return { workEnd, inWork: !this.isSunday() && h >= workStart && h < workEnd && job !== "elder" && job !== "child" };
   }
 
-  /** free-time options for the decision model (key → German description) */
+  /** free-time options for the decision model (key → description in the world's language) */
   leisureOptions(a: Agent): Record<string, string> {
     const h = this.hour(), age = this.age(a);
+    const L = T.leisure;
     const o: Record<string, string> = {};
-    if (this.workHours(a).inWork && a.workId) o.work = "Weiterarbeiten";
-    if (h < 19) o.explore = "Hinaus in Wald, Flussufer oder Hügel – etwas Neues entdecken";
-    if (age >= 16 && a.coins > 0 && h >= 11) o.tavern = "Ins Gasthaus, auf ein Bier und Gesellschaft";
-    o.church = "In die Kirche, still beten und zur Ruhe kommen";
-    if (this.friendsOf(a, 1).length) o.visit = "Einen Freund oder eine Freundin besuchen";
-    o.plaza = "Auf den Dorfplatz, Leute treffen und Neuigkeiten hören";
-    o.home_out = "Vor dem Haus werkeln";
-    o.home = "Nach Hause gehen und ausruhen";
+    if (this.workHours(a).inWork && a.workId) o.work = L.work!;
+    if (h < 19) o.explore = L.explore!;
+    if (age >= 16 && a.coins > 0 && h >= 11) o.tavern = L.tavern!;
+    o.church = L.church!;
+    if (this.friendsOf(a, 1).length) o.visit = L.visit!;
+    o.plaza = L.plaza!;
+    o.home_out = L.home_out!;
+    o.home = L.home!;
     return o;
   }
 
@@ -995,25 +982,25 @@ export class Sim {
     const tavern = byKind("tavern");
     const exploreTask = () => {
       const pool = this.land.explorePool(a) /* [Land] to the edge of the known land */ ?? r.weighted([this.tiles.forest, this.tiles.river, this.tiles.hills, this.tiles.meadow], (l) => l.length ? 1 : 0);
-      return this.assign(a, outside(pool.length ? pool.slice() : this.tiles.meadow, "exploring", r.range(40, 100), "zieht los, um etwas Neues zu entdecken", "erkundet die Gegend", { kind: "explore", onDone: (x) => this.tryDiscover(x) }));
+      return this.assign(a, outside(pool.length ? pool.slice() : this.tiles.meadow, "exploring", r.range(40, 100), T.i.exploreWalk, T.i.exploreDo, { kind: "explore", onDone: (x) => this.tryDiscover(x) }));
     };
-    const tavernTask = () => this.assign(a, inside(tavern!, "drinking", r.range(50, 140), "geht auf ein Bier ins Gasthaus", "sitzt im Gasthaus", { kind: "drink", onDone: (x) => { x.coins -= 1; x.needs.social = clamp(x.needs.social - 0.4); } }));
-    const plazaTask = () => this.assign(a, outside(this.tiles.plaza, "idle", r.range(25, 70), "schlendert zum Dorfplatz", "steht auf dem Dorfplatz herum", { kind: "plaza" }));
+    const tavernTask = () => this.assign(a, inside(tavern!, "drinking", r.range(50, 140), T.i.innWalk, T.i.innDo, { kind: "drink", onDone: (x) => { x.coins -= 1; x.needs.social = clamp(x.needs.social - 0.4); } }));
+    const plazaTask = () => this.assign(a, outside(this.tiles.plaza, "idle", r.range(25, 70), T.i.plazaWalk, T.i.plazaDo, { kind: "plaza" }));
     const visitTask = (friend: Agent) => {
       const fh = this.bById.get(friend.info.homeId);
       if (!fh) return false;
-      this.assign(a, outside(this.neighbourTiles(fh.door, 2), "idle", r.range(20, 50), `besucht ${this.first(friend)}`, `wartet vor dem Haus von ${this.first(friend)}`, { kind: "visit" }));
+      this.assign(a, outside(this.neighbourTiles(fh.door, 2), "idle", r.range(20, 50), T.i.visitWalk(this.first(friend)), T.i.visitDo(this.first(friend)), { kind: "visit" }));
       return true;
     };
-    const homeOutTask = () => this.assign(a, outside(this.neighbourTiles(home.door, 3), "idle", r.range(20, 50), "geht nach Hause", "werkelt vor dem Haus", { kind: "home_out" }));
-    const homeTask = () => this.assign(a, inside(home, "idle", r.range(30, 80), "geht nach Hause", "ruht sich zu Hause aus", { kind: "home" }));
+    const homeOutTask = () => this.assign(a, outside(this.neighbourTiles(home.door, 3), "idle", r.range(20, 50), T.i.goHome, T.i.homeOutDo, { kind: "home_out" }));
+    const homeTask = () => this.assign(a, inside(home, "idle", r.range(30, 80), T.i.goHome, T.i.homeDo, { kind: "home" }));
 
     if (choice) {
       switch (choice) {
         case "work": { const wp = a.workId ? this.bById.get(a.workId) : undefined; if (wp) return this.assign(a, this.workTask(a, wp, this.workHours(a).workEnd)); break; }
         case "explore": return exploreTask();
         case "tavern": if (tavern && a.coins > 0) return tavernTask(); break;
-        case "church": if (church) return this.assign(a, inside(church, "praying", r.range(30, 60), "geht in die Kirche", "betet still", { kind: "pray" })); break;
+        case "church": if (church) return this.assign(a, inside(church, "praying", r.range(30, 60), T.i.churchWalk, T.i.churchDo, { kind: "pray" })); break;
         case "visit": {
           const f = (friendId ? this.agents.get(friendId) : undefined) ?? this.friendsOf(a, 1)[0];
           if (f?.alive && visitTask(f)) return;
@@ -1033,7 +1020,7 @@ export class Sim {
     const roll = r.next();
     if (roll < 0.3 + t.sociability * 0.3) return plazaTask();
     if (roll < 0.55 && church && job === "elder") {
-      return this.assign(a, inside(church, "praying", r.range(30, 60), "geht in die Kirche", "betet still"));
+      return this.assign(a, inside(church, "praying", r.range(30, 60), T.i.churchWalk, T.i.churchDo));
     }
     if (roll < 0.7) {
       const friendIdR = Object.entries(a.rel).filter(([id, v]) => v > 0.3 && this.agents.get(id)?.alive).sort((p, q) => q[1] - p[1])[0]?.[0];
@@ -1051,20 +1038,20 @@ export class Sim {
     const church = byKind("church"), tavern = byKind("tavern");
     const f = a.info.sex === "f";
     if (choice === "tavern" && tavern)
-      return this.assign(a, inside(tavern, "drinking", r.range(40, 90), "sucht im Gasthaus Ablenkung", `ertränkt ${f ? "ihre" : "seine"} Sorgen im Wirtshaus`, { kind: "drink", onDone: (x) => { x.needs.faith = clamp(x.needs.faith - 0.25); x.coins -= 1; } }));
+      return this.assign(a, inside(tavern, "drinking", r.range(40, 90), T.i.distractWalk, T.i.drown(f), { kind: "drink", worry: true, onDone: (x) => { x.needs.faith = clamp(x.needs.faith - 0.25); x.coins -= 1; } }));
     if (choice === "home")
-      return this.assign(a, inside(home, "idle", r.range(40, 90), "geht allein nach Hause", "grübelt allein zu Hause", { kind: "brood", onDone: (x) => { x.needs.faith = clamp(x.needs.faith - 0.15); } }));
+      return this.assign(a, inside(home, "idle", r.range(40, 90), T.i.broodWalk, T.i.broodDo, { kind: "brood", onDone: (x) => { x.needs.faith = clamp(x.needs.faith - 0.15); } }));
     if (choice === "friend" && friendId) {
       const fr = this.agents.get(friendId);
       const fh = fr?.alive ? this.bById.get(fr.info.homeId) : undefined;
-      if (fr && fh) return this.assign(a, outside(this.neighbourTiles(fh.door, 2), "talking", r.range(30, 60), `geht zu ${this.first(fr)}, um sich auszusprechen`, `sucht bei ${this.first(fr)} Trost`, { kind: "confide", onDone: (x) => { x.needs.faith = clamp(x.needs.faith - 0.3); this.setRel(x, fr, (x.rel[fr.info.id] ?? 0) + 0.05); } }));
+      if (fr && fh) return this.assign(a, outside(this.neighbourTiles(fh.door, 2), "talking", r.range(30, 60), T.i.confideWalk(this.first(fr)), T.i.confideDo(this.first(fr)), { kind: "confide", onDone: (x) => { x.needs.faith = clamp(x.needs.faith - 0.3); this.setRel(x, fr, (x.rel[fr.info.id] ?? 0) + 0.05); } }));
     }
     if (choice === "church" && church)
-      return this.assign(a, inside(church, "praying", r.range(40, 80), "geht zur Kirche, sucht Rat", "betet in der Kirche", { kind: "pray" }));
+      return this.assign(a, inside(church, "praying", r.range(40, 80), T.i.counselWalk, T.i.prayDo, { kind: "pray" }));
     // rules
     const toTavern = a.beliefs.Glaube! < -0.3 && tavern;
-    if (toTavern) return this.assign(a, inside(tavern!, "drinking", r.range(40, 90), "sucht im Gasthaus Ablenkung", "ertränkt seine Sorgen im Wirtshaus", { kind: "drink", onDone: (x) => { x.needs.faith = clamp(x.needs.faith - 0.25); x.coins -= 1; } }));
-    return this.assign(a, inside(church!, "praying", r.range(40, 80), "geht zur Kirche, sucht Rat", "betet in der Kirche", { kind: "pray" }));
+    if (toTavern) return this.assign(a, inside(tavern!, "drinking", r.range(40, 90), T.i.distractWalk, T.i.drownRule(f), { kind: "drink", worry: true, onDone: (x) => { x.needs.faith = clamp(x.needs.faith - 0.25); x.coins -= 1; } }));
+    return this.assign(a, inside(church!, "praying", r.range(40, 80), T.i.counselWalk, T.i.prayDo, { kind: "pray" }));
   }
 
   /** a gives part of what it has to a hungry b (AI decision on scarcity) */
@@ -1076,9 +1063,9 @@ export class Sim {
     this.setRel(a, b, (a.rel[b.info.id] ?? 0) + 0.1);
     this.setEmotion(b, "joy", 0.6);
     a.needs.faith = clamp(a.needs.faith - 0.2);
-    this.remember(a, `Habe in der Not mit ${b.info.name} geteilt.`);
-    this.remember(b, `${a.info.name} hat in der Not mit mir geteilt.`);
-    this.story(`teilen:${a.info.id}`, 10, "event", `In der Not teilt ${a.info.name} mit ${b.info.name}.`, [a.info.id, b.info.id]);
+    this.remember(a, T.sharedA(b.info.name));
+    this.remember(b, T.sharedB(a.info.name));
+    this.story(`teilen:${a.info.id}`, 10, "event", T.sharedStory(a.info.name, b.info.name), [a.info.id, b.info.id]);
   }
 
   /** reaction of an established villager to a newcomer (AI decision) */
@@ -1086,12 +1073,12 @@ export class Sim {
     if (helps) {
       this.setRel(s, a, (s.rel[a.info.id] ?? 0) + 0.35);
       this.setRel(a, s, (a.rel[s.info.id] ?? 0) + 0.2);
-      this.remember(a, `Habe ${s.info.name}, der/die neu im Dorf ist, geholfen.`);
-      this.remember(s, `${a.info.name} hat mir geholfen, im Dorf Fuß zu fassen.`);
-      this.story(`hilft:${s.info.id}`, 30, "arrival", `${a.info.name} nimmt sich ${s.info.name} an, die neu im Dorf ist.`.replace(" die neu", s.info.sex === "f" ? " die neu" : " der neu"), [a.info.id, s.info.id]);
+      this.remember(a, T.helpedA(s.info.name));
+      this.remember(s, T.helpedB(a.info.name));
+      this.story(`hilft:${s.info.id}`, 30, "arrival", T.helpedStory(a.info.name, s.info.name, a.info.sex === "f", s.info.sex === "f"), [a.info.id, s.info.id]);
     } else {
       this.setRel(a, s, (a.rel[s.info.id] ?? 0) - 0.15);
-      this.remember(a, `Dem Fremden ${s.info.name} traue ich nicht.`);
+      this.remember(a, T.distrust(s.info.name));
     }
   }
 
@@ -1099,7 +1086,7 @@ export class Sim {
   holdConv(id: number, realMs: number) {
     const c = this.convs.get(id);
     if (!c) return;
-    const until = this.T + clamp((realMs / 1000) * Math.max(1, this.speed) / REAL_SECONDS_PER_VILLAGE_MINUTE, 2, 95); // [Dorfdialog] cap was 60
+    const until = this.T + clamp((realMs / 1000) * Math.max(1, this.speed) / REAL_SECONDS_PER_VILLAGE_MINUTE, 2, 95); // [Village dialogue] cap was 60
     for (const pid of [c.a, c.b]) {
       const p = this.agents.get(pid);
       if (p?.task?.kind === "talk" && p.convId === id) p.task.until = Math.max(p.task.until ?? 0, until);
@@ -1140,75 +1127,75 @@ export class Sim {
     const near = (c: Pt, rad: number, list: Pt[]) => list.filter((p) => Math.abs(p.x - c.x) <= rad && Math.abs(p.y - c.y) <= rad);
     const inside = (intentWalk: string, intentDo: string, activity: Activity = "working", extra: Partial<Task> = {}): Task =>
       ({ kind: "work", activity, duration: dur, intentWalk, intentDo, dest: wp.door, enter: wp.id, ...extra });
-    const ec = this.economy.workTask(a, wp, workEnd); if (ec) return ec; // [Wirtschaft] field cycle, mill, bakery, timber, workshops
+    const ec = this.economy.workTask(a, wp, workEnd); if (ec) return ec; // [Economy] field cycle, mill, bakery, timber, workshops
     const ld = this.land.workTask(a, wp, workEnd); if (ld) return ld; // [Land] clearing, fishing, new fields, quarry
-    const sm = this.smithy.workTask(a, wp, workEnd); if (sm) return sm; // [Schmiede] Köhler, Erzgrube, Esse, Holz zum Meiler
-    const wt = this.wohnen.workTask(a); if (wt) return wt; // [Wohnen] carpenters/woodcutters at construction sites
-    const lt = this.life.workTask(a, wp, workEnd); if (lt) return lt; // [Leben] new trades
-    const nt = this.entw.workTask(a, wp, workEnd); if (nt) return nt; // [Entwicklung] Gerber
+    const sm = this.smithy.workTask(a, wp, workEnd); if (sm) return sm; // [Smithy] charcoal burner, ore mine, forge, wood for the charcoal stack
+    const wt = this.wohnen.workTask(a); if (wt) return wt; // [Housing] carpenters/woodcutters at construction sites
+    const lt = this.life.workTask(a, wp, workEnd); if (lt) return lt; // [Life] new trades
+    const nt = this.entw.workTask(a, wp, workEnd); if (nt) return nt; // [Development] tanner
     switch (a.info.job) {
       case "farmer": {
-        if (season === "winter" || r.chance(0.15)) return inside("geht zum Hof", "repariert Werkzeug in der Scheune");
+        if (season === "winter" || r.chance(0.15)) return inside(T.i.farmWalk, T.i.farmDo);
         const mill = this.buildings.find((b) => b.kind === "mill");
         if (season === "autumn" && mill && r.chance(0.25)) {
-          return { kind: "work", activity: "working", duration: r.range(10, 20), intentWalk: "bringt Korn zur Mühle", intentDo: "liefert Korn in der Mühle ab", dest: mill.door, enter: mill.id, carryWalk: "wheat" };
+          return { kind: "work", activity: "working", duration: r.range(10, 20), intentWalk: T.i.grainWalk, intentDo: T.i.grainDo, dest: mill.door, enter: mill.id, carryWalk: "wheat" };
         }
         const fields = near(wp.door, 9, this.tiles.fields);
-        const verb = season === "spring" ? "sät auf dem Feld" : season === "summer" ? "jätet auf dem Feld" : "erntet auf dem Feld";
+        const verb = T.i.fieldDo[season];
         const dest = fields.length ? r.pick(fields) : wp.door;
-        return { kind: "work", activity: "working", duration: dur, intentWalk: "geht aufs Feld", intentDo: verb, dest, wander: { tiles: near(dest, 2, fields), next: 0 }, carryDo: season === "autumn" ? "wheat" : undefined };
+        return { kind: "work", activity: "working", duration: dur, intentWalk: T.i.fieldWalk, intentDo: verb, dest, wander: { tiles: near(dest, 2, fields), next: 0 }, carryDo: season === "autumn" ? "wheat" : undefined };
       }
       case "woodcutter": {
-        if (r.chance(0.25)) return inside("bringt Holz zur Hütte", "hackt Holz an der Hütte", "working", { carryWalk: "wood" });
+        if (r.chance(0.25)) return inside(T.i.woodWalk, T.i.woodDo, "working", { carryWalk: "wood" });
         const forest = near(wp.door, 12, this.tiles.forest);
         const dest = forest.length ? r.pick(forest) : wp.door;
-        return { kind: "work", activity: "working", duration: dur, intentWalk: "geht in den Wald", intentDo: "fällt Bäume", dest, wander: { tiles: near(dest, 2, this.tiles.forest), next: 0 }, carryWalk: "tools" };
+        return { kind: "work", activity: "working", duration: dur, intentWalk: T.i.forestWalk, intentDo: T.i.forestDo, dest, wander: { tiles: near(dest, 2, this.tiles.forest), next: 0 }, carryWalk: "tools" };
       }
       case "baker": {
         const market = this.buildings.find((b) => b.kind === "market");
-        if (market && r.chance(0.2)) return { kind: "work", activity: "trading", duration: r.range(20, 40), intentWalk: "trägt Brot zum Markt", intentDo: "verkauft Brot am Markt", dest: market.door, carryWalk: "bread", carryDo: "bread", wander: { tiles: this.neighbourTiles(market.door, 1), next: 0 } };
-        return inside("geht in die Backstube", "backt Brot");
+        if (market && r.chance(0.2)) return { kind: "work", activity: "trading", duration: r.range(20, 40), intentWalk: T.i.breadWalk, intentDo: T.i.breadDo, dest: market.door, carryWalk: "bread", carryDo: "bread", wander: { tiles: this.neighbourTiles(market.door, 1), next: 0 } };
+        return inside(T.i.bakeWalk, T.i.bakeDo);
       }
       case "miller": {
         const bakery = this.buildings.find((b) => b.kind === "bakery");
-        if (bakery && r.chance(0.15)) return { kind: "work", activity: "working", duration: r.range(8, 15), intentWalk: "bringt Mehl zur Bäckerei", intentDo: "liefert Mehl ab", dest: bakery.door, enter: bakery.id, carryWalk: "flour" };
-        return inside("geht zur Mühle", "mahlt Korn");
+        if (bakery && r.chance(0.15)) return { kind: "work", activity: "working", duration: r.range(8, 15), intentWalk: T.i.flourWalk, intentDo: T.i.flourDo, dest: bakery.door, enter: bakery.id, carryWalk: "flour" };
+        return inside(T.i.millWalk, T.i.millDo);
       }
-      case "smith": return inside("geht zur Schmiede", "schmiedet am Amboss");
-      case "innkeeper": return inside("geht ins Gasthaus", "zapft Bier und kocht");
-      case "teacher": return inside("geht zur Schule", "unterrichtet die Kinder");
+      case "smith": return inside(T.i.smithWalk, T.i.smithDo);
+      case "innkeeper": return inside(T.i.innkeeperWalk, T.i.innkeeperDo);
+      case "teacher": return inside(T.i.teacherWalk, T.i.teacherDo);
       case "merchant": {
         if (r.chance(0.12)) {
           const edge = r.chance(0.5) ? this.tiles.eastEdge : this.tiles.westEdge;
-          return { kind: "work", activity: "trading", duration: r.range(10, 20), intentWalk: "reist zum Nachbardorf, um Waren zu holen", intentDo: "verhandelt an der Straße", dest: edge, carryWalk: "coins", carryDo: "tools" };
+          return { kind: "work", activity: "trading", duration: r.range(10, 20), intentWalk: T.i.travelWalk, intentDo: T.i.travelDo, dest: edge, carryWalk: "coins", carryDo: "tools" };
         }
-        return { kind: "work", activity: "trading", duration: dur, intentWalk: "geht zum Markt", intentDo: "handelt auf dem Markt", dest: wp.door, wander: { tiles: this.neighbourTiles(wp.door, 2).filter((p) => this.map.terrain[p.y * this.map.width + p.x] === "plaza"), next: 0 } };
+        return { kind: "work", activity: "trading", duration: dur, intentWalk: T.i.marketWalk, intentDo: T.i.marketDo, dest: wp.door, wander: { tiles: this.neighbourTiles(wp.door, 2).filter((p) => this.map.terrain[p.y * this.map.width + p.x] === "plaza"), next: 0 } };
       }
       case "priest": {
         const troubled = this.living().filter((x) => x.needs.faith > 0.6 && x.info.id !== a.info.id && !x.inside);
         if (troubled.length && r.chance(0.35)) {
           const t = r.pick(troubled);
           const hb = this.bById.get(t.info.homeId)!;
-          return { kind: "work", activity: "talking", duration: r.range(20, 40), intentWalk: `besucht ${this.first(t)}, um Trost zu spenden`, intentDo: `wartet auf ${this.first(t)}`, dest: hb.door, wander: { tiles: this.neighbourTiles(hb.door, 1), next: 0 } };
+          return { kind: "work", activity: "talking", duration: r.range(20, 40), intentWalk: T.i.comfortWalk(this.first(t)), intentDo: T.i.comfortDo(this.first(t)), dest: hb.door, wander: { tiles: this.neighbourTiles(hb.door, 1), next: 0 } };
         }
-        if (r.chance(0.2) && this.tiles.graveyard.length) return { kind: "work", activity: "praying", duration: r.range(20, 40), intentWalk: "geht über den Friedhof", intentDo: "pflegt die Gräber", dest: this.rng.pick(this.tiles.graveyard), wander: { tiles: this.tiles.graveyard, next: 0 } };
-        return inside("geht in die Kirche", "bereitet die Predigt vor", "praying");
+        if (r.chance(0.2) && this.tiles.graveyard.length) return { kind: "work", activity: "praying", duration: r.range(20, 40), intentWalk: T.i.graveWalk, intentDo: T.i.graveDo, dest: this.rng.pick(this.tiles.graveyard), wander: { tiles: this.tiles.graveyard, next: 0 } };
+        return inside(T.i.sermonWalk, T.i.sermonDo, "praying");
       }
       case "scholar": {
         if (r.chance(0.55)) {
           const pool = r.weighted([this.tiles.forest, this.tiles.river, this.tiles.hills, this.tiles.meadow], (l) => (l.length ? 1 : 0));
-          return { kind: "explore", activity: "exploring", duration: dur, intentWalk: "sucht nach Kräutern und Mustern in der Natur", intentDo: "untersucht Pflanzen und Steine", dest: r.pick(pool), wander: { tiles: pool, next: 0 }, onDone: (x) => this.tryDiscover(x), carryDo: "herbs" };
+          return { kind: "explore", activity: "exploring", duration: dur, intentWalk: T.i.herbsWalk, intentDo: T.i.herbsDo, dest: r.pick(pool), wander: { tiles: pool, next: 0 }, onDone: (x) => this.tryDiscover(x), carryDo: "herbs" };
         }
-        return inside("geht in die Schulstube", "schreibt Beobachtungen auf", "learning");
+        return inside(T.i.studyWalk, T.i.studyDo, "learning");
       }
-      default: return inside("geht zur Arbeit", "arbeitet");
+      default: return inside(T.i.jobWalk, T.i.jobDo);
     }
   }
 
   eat(a: Agent) {
     const p = this.land.portion(); // [Land] rations in hard times
-    if (this.economy.eat(a, p.food) /* [Wirtschaft] meals from the goods, with variety */) a.needs.hunger = p.hunger;
-    else { a.needs.hunger = clamp(a.needs.hunger - 0.3); this.setEmotion(a, "fear", 0.5); this.remember(a, "Fand kaum etwas zu essen."); }
+    if (this.economy.eat(a, p.food) /* [Economy] meals from the goods, with variety */) a.needs.hunger = p.hunger;
+    else { a.needs.hunger = clamp(a.needs.hunger - 0.3); this.setEmotion(a, "fear", 0.5); this.remember(a, T.noFood); }
   }
 
   /** exploring ends: maybe notice something (knowledge as a process, see knowledge.ts) */
@@ -1236,13 +1223,13 @@ export class Sim {
       this.setEmotion(a, "fear", 0.5);
       const toChurch = a.beliefs.Glaube! > -0.2 || !tavern;
       const b = toChurch ? church! : tavern!;
-      return this.assign(a, { kind: "counsel", activity: toChurch ? "praying" : "drinking", duration: r.range(30, 60), intentWalk: toChurch ? "geht zur Kirche, sucht Rat wegen der Geldbörse" : "sucht im Wirtshaus Rat wegen der Geldbörse", intentDo: toChurch ? "ringt im Gebet mit dem Gewissen" : "grübelt beim Bier über die Geldbörse", dest: b.door, enter: b.id, carryWalk: "coins", noTalk: false });
+      return this.assign(a, { kind: "counsel", activity: toChurch ? "praying" : "drinking", duration: r.range(30, 60), intentWalk: toChurch ? T.i.purseChurchWalk : T.i.purseTavernWalk, intentDo: toChurch ? T.i.purseChurchDo : T.i.purseTavernDo, dest: b.door, enter: b.id, carryWalk: "coins", noTalk: false });
     }
     a.dilemma = undefined;
     if (r.chance(pRight) && owner?.alive) {
       const hb = this.bById.get(owner.info.homeId)!;
       return this.assign(a, {
-        kind: "return_purse", activity: "talking", duration: 10, intentWalk: `bringt ${this.first(owner)} die Geldbörse zurück`, intentDo: `gibt ${this.first(owner)} das Geld zurück`,
+        kind: "return_purse", activity: "talking", duration: 10, intentWalk: T.i.purseBackWalk(this.first(owner)), intentDo: T.i.purseBackDo(this.first(owner)),
         dest: hb.door, carryWalk: "coins",
         onDone: (x) => {
           owner.coins += d.amount;
@@ -1251,10 +1238,10 @@ export class Sim {
           this.setEmotion(owner, "joy", 0.8); this.setEmotion(x, "joy", 0.6);
           x.needs.faith = clamp(x.needs.faith - 0.3);
           x.numbness = Math.max(0, x.numbness - 0.05);
-          this.remember(x, `Habe ${owner.info.name} die gefundene Geldbörse zurückgegeben.`);
-          this.drama.addRep(x, 0.12); // drama: Ruf
-          this.remember(owner, `${x.info.name} hat mir meine verlorene Geldbörse zurückgebracht!`);
-          this.addChron("event", `${x.info.name} hat ${owner.info.name} die verlorene Geldbörse zurückgebracht.`, [x.info.id, owner.info.id]);
+          this.remember(x, T.purseReturnedA(owner.info.name));
+          this.drama.addRep(x, 0.12); // drama: reputation
+          this.remember(owner, T.purseReturnedB(x.info.name));
+          this.addChron("event", T.purseReturnedChron(x.info.name, owner.info.name), [x.info.id, owner.info.id]);
         },
       });
     }
@@ -1263,12 +1250,12 @@ export class Sim {
     a.numbness = clamp(a.numbness + 0.15);
     a.needs.faith = clamp(a.needs.faith + 0.45 * a.info.conscience * (1 - a.numbness));
     this.setEmotion(a, a.info.conscience > 0.4 ? "shame" : "joy", 0.4 + a.info.conscience * 0.5);
-    this.remember(a, `Habe die Geldbörse von ${owner?.info.name ?? "jemandem"} behalten. ${a.info.conscience > 0.5 ? "Es nagt an mir." : ""}`);
-    this.addChron("conflict", `Niemand weiß es, aber ${a.info.name} hat die gefundene Geldbörse von ${owner?.info.name ?? "jemandem"} behalten.`, [a.info.id], 0);
+    this.remember(a, T.purseKept(owner?.info.name, a.info.conscience > 0.5));
+    this.addChron("conflict", T.purseKeptChron(a.info.name, owner?.info.name), [a.info.id], 0);
     // the owner notices the loss
-    if (owner) { this.setEmotion(owner, "sadness", 0.5); this.remember(owner, "Meine Geldbörse ist verschwunden."); }
+    if (owner) { this.setEmotion(owner, "sadness", 0.5); this.remember(owner, T.purseGone); }
     const home = this.bById.get(a.info.homeId)!;
-    return this.assign(a, { kind: "hide", activity: "idle", duration: r.range(20, 40), intentWalk: "eilt mit vollen Taschen nach Hause", intentDo: "versteckt etwas zu Hause", dest: home.door, enter: home.id, carryWalk: "coins", noTalk: true });
+    return this.assign(a, { kind: "hide", activity: "idle", duration: r.range(20, 40), intentWalk: T.i.hideWalk, intentDo: T.i.hideDo, dest: home.door, enter: home.id, carryWalk: "coins", noTalk: true });
   }
 
   priestBelief(b: Belief) {
@@ -1313,7 +1300,7 @@ export class Sim {
     for (const [x, y] of [[a, b], [b, a]] as [Agent, Agent][]) {
       const prev = x.task;
       x.task = {
-        kind: "talk", activity: "talking", duration: dur, intentWalk: "", intentDo: `unterhält sich mit ${this.first(y)}`, partner: y.info.id,
+        kind: "talk", activity: "talking", duration: dur, intentWalk: "", intentDo: T.i.talk(this.first(y)), partner: y.info.id,
         // resume the previous plan afterwards if it was not finished
         onDone: prev && prev.kind !== "talk" && prev.until === undefined ? (z) => { z.task = undefined; this.assign(z, { ...prev, until: undefined }); } : undefined,
       };
@@ -1341,9 +1328,9 @@ export class Sim {
     if (ca?.alive && cb?.alive && c.aff0 !== undefined && c.lines >= 2) {
       const aff = this.mutual(ca, cb);
       if (aff >= 0.5 && c.aff0 < 0.5)
-        this.story(`freund:${this.pair(ca, cb)}`, 40, "misc", `${ca.info.name} und ${cb.info.name} sind gute Freunde geworden.`, [ca.info.id, cb.info.id]);
+        this.story(`freund:${this.pair(ca, cb)}`, 40, "misc", T.friends(ca.info.name, cb.info.name), [ca.info.id, cb.info.id]);
       else if (aff <= -0.3 && c.aff0 > -0.3 && (this.drama.onDispute(ca, cb, 0.7), true)) // drama: grudge
-        this.story(`zwist:${this.pair(ca, cb)}`, 15, "conflict", `${ca.info.name} und ${cb.info.name} sind im Streit auseinandergegangen.`, [ca.info.id, cb.info.id]);
+        this.story(`zwist:${this.pair(ca, cb)}`, 15, "conflict", T.fellOut(ca.info.name, cb.info.name), [ca.info.id, cb.info.id]);
     }
     for (const pid of [c.a, c.b]) {
       const p = this.agents.get(pid);
@@ -1416,7 +1403,7 @@ export class Sim {
       if (idea) this.shareIdea(c, li, sp, idea);
       const text = speak(this.rng, topic, sp.shown, {
         listener: this.first(li), third, news: idea ? this.know.sayIdea(sp, idea) : entry ? entry.text : undefined,
-        season: this.season(), job: JOB_DE[sp.info.job],
+        season: this.season(), job: JOB_LABEL[sp.info.job],
       });
       if (nowReal >= c.nextReal) {
         sp.say = { text, to: li.info.id, untilReal: nowReal + 7200 };
@@ -1457,25 +1444,25 @@ export class Sim {
     if (entry && r.chance(0.85)) {
       if (this.learn(li, entry.id)) {
         li.needs.curiosity = clamp(li.needs.curiosity - 0.15);
-        this.remember(li, `Von ${sp.info.name} gehört: ${entry.text}`);
+        this.remember(li, T.heardFrom(sp.info.name, entry.text));
       }
     }
     // beliefs: inertia via stubbornness and age; trust via affinity
     const ageF = (() => { const g = this.age(li); return g < 20 ? 1.5 : g < 40 ? 1 : g < 60 ? 0.6 : 0.35; })();
     const topicBelief: Partial<Record<Topic, Belief>> = { faith: "Glaube", food: "Teilen", stranger: "Fremde", discovery: "Neues", work: "Obrigkeit" };
     const bk = topicBelief[topic];
-    if (bk && Math.abs(sp.beliefs[bk]! - li.beliefs[bk]!) > 0.9 && (sp.emotion === "anger" || perceived === "anger" || r.chance(0.12)) && (this.drama.onDispute(sp, li, 0.5, ` über ${BELIEF_DE[bk]}`), true)) // drama
-      this.story(`disput:${this.pair(sp, li)}:${bk}`, 12, "conflict", `${sp.info.name} und ${li.info.name} streiten ${this.placeOf(sp)} über ${BELIEF_DE[bk]}.`, [sp.info.id, li.info.id]);
+    if (bk && Math.abs(sp.beliefs[bk]! - li.beliefs[bk]!) > 0.9 && (sp.emotion === "anger" || perceived === "anger" || r.chance(0.12)) && (this.drama.onDispute(sp, li, 0.5, T.disputeWhy(T.belief[bk]!)), true)) // drama
+      this.story(`disput:${this.pair(sp, li)}:${bk}`, 12, "conflict", T.argue(sp.info.name, li.info.name, this.placeOf(sp), T.belief[bk]!), [sp.info.id, li.info.id]);
     if (topic === "grief" && sp.mournFor && lt.sociability > 0.5 && aff > -0.1)
-      this.story(`trost:${li.info.id}:${sp.info.id}`, 20, "misc", `${li.info.name} tröstet ${sp.info.name}, ${sp.info.sex === "f" ? "die" : "der"} um ${this.firstById(sp.mournFor)} trauert.`, [li.info.id, sp.info.id]);
+      this.story(`trost:${li.info.id}:${sp.info.id}`, 20, "misc", T.consoles(li.info.name, sp.info.name, sp.info.sex === "f", this.firstById(sp.mournFor)), [li.info.id, sp.info.id]);
     if (bk && aff > -0.2) {
       const delta = (sp.beliefs[bk]! - li.beliefs[bk]!) * 0.012 * (1 - lt.stubbornness) * ageF * (0.5 + Math.max(0, aff));
       li.beliefs[bk] = clamp(li.beliefs[bk]! + delta, -1, 1);
     }
-    this.figures.onHear(li, sp, topic); // [Figuren] Philosoph loosens beliefs, the Chaot rubs off
-    this.seelen.onHear(li, sp, topic); // [Engel/Dämon] light / shadow, rumours
-    this.wesen.onHear(li, sp); // [Wesen] belief in the being spreads by gossip
-    if ((perceived !== "calm" || topic !== "greeting") && r.chance(0.12)) this.remember(li, `Sprach mit ${sp.info.name}${topic !== "greeting" ? ` über ${({ weather: "das Wetter", work: "die Arbeit", food: "das Essen", faith: "den Glauben", gossip: "Neuigkeiten", discovery: "eine Entdeckung", grief: "einen Verlust", feelings: "Gefühle", stranger: "den Fremden", festival: "das Fest", purse: "eine Geldbörse", fear: "die Seuche", greeting: "" } as Record<Topic, string>)[topic]}` : ""} – wirkte ${EMO_DE[perceived]}.`);
+    this.figures.onHear(li, sp, topic); // [Figures] Philosoph loosens beliefs, the Chaot rubs off
+    this.seelen.onHear(li, sp, topic); // [Angel/Demon] light / shadow, rumours
+    this.wesen.onHear(li, sp); // [Being] belief in the being spreads by gossip
+    if ((perceived !== "calm" || topic !== "greeting") && r.chance(0.12)) this.remember(li, T.spoke(sp.info.name, topic !== "greeting" ? T.topicAbout[topic] : "", EMOTION_LABEL[perceived]));
   }
 
   // ------------------------------------------------------------ main step
@@ -1499,18 +1486,18 @@ export class Sim {
     this.lawCache.clear();
     this.priests = this.living().filter((p) => p.info.job === "priest");
     const day = this.dayAbs();
-    this.economy.step(dt); // [Wirtschaft] fold sim.food changes into goods, spoilage per good
+    this.economy.step(dt); // [Economy] fold sim.food changes into goods, spoilage per good
     if (day !== this.lastDay) { this.lastDay = day; this.daily(); }
     this.drama.step(); // drama: timed events (council, fire, theft, …)
-    this.figures.step(); // [Figuren] Einfälle of the special figures
+    this.figures.step(); // [Figures] inspirations of the special figures
     this.land.step(); // [Land] exploration reveals the fog, grain deliveries
-    this.houses.step(); // [Häuser] visible house work, festival garlands
-    this.seelen.step(); // [Engel/Dämon] overnight healings, night meeting at the well
+    this.houses.step(); // [Houses] visible house work, festival garlands
+    this.seelen.step(); // [Angel/Demon] overnight healings, night meeting at the well
     this.transport.step(); this.naehe.step(); // [Transport] sites, carts, hearts
-    this.wesen.step(); // [Wesen] vigil + oracle hour, timed miracle effects
-    this.gilden.step(); // [Gilden] meetings, sessions, break-ins, contracts
-    this.entw.step(); // [Entwicklung] new discoveries → unlocks, eras
-    // [Wirtschaft] spoilage per good now in economy.step()
+    this.wesen.step(); // [Being] vigil + oracle hour, timed miracle effects
+    this.gilden.step(); // [Guilds] meetings, sessions, break-ins, contracts
+    this.entw.step(); // [Development] new discoveries → unlocks, eras
+    // [Economy] spoilage per good now in economy.step()
     // funerals
     for (const f of [...this.funerals]) if (this.T >= f.at) { this.funerals.splice(this.funerals.indexOf(f), 1); this.funeral(f.deadId); }
     for (const a of this.agents.values()) {
@@ -1583,8 +1570,8 @@ export class Sim {
     if (act === "drinking") a.beliefs.Obrigkeit = clamp(a.beliefs.Obrigkeit! - dt * 0.0005, -1, 1);
     // work produces food and money
     if (act === "working" && a.phase === "do") {
-      this.entw.work(a, dt); // [Entwicklung] Gerberei
-      this.economy.work(a, dt); // [Wirtschaft] real production: field stages, mill, bakery, timber, stall, workshops (replaces flat farmer/baker food)
+      this.entw.work(a, dt); // [Development] tannery
+      this.economy.work(a, dt); // [Economy] real production: field stages, mill, bakery, timber, stall, workshops (replaces flat farmer/baker food)
       a.coins += dt * 0.004 * (1 + 0.1 * this.knownLaws("wealth"));
     }
     if (act === "trading" && a.phase === "do") a.coins += dt * 0.004;
@@ -1593,8 +1580,8 @@ export class Sim {
     if (a.intensity < 0.06 && a.emotion !== "calm") { a.emotion = "calm"; a.shown = "calm"; a.intensity = 0.1; }
     if (a.emotion === "calm" && n.curiosity > 0.7 && this.rng.chance(dt * 0.01)) this.setEmotion(a, "curious", 0.4);
     // mood
-    this.freizeit.tick(a, dt, act); // [Freizeit] Langeweile
-    const target = clamp(this.life.moodBonus(a) /* [Leben] joy & contentment */ - this.wohnen.moodMalus(a) - this.freizeit.moodMalus(a) /* [Wohnen] crowding, [Freizeit] boredom */ + 0.6 - n.hunger * 0.8 + (n.energy - 0.5) * 0.3 - n.social * 0.25 - n.faith * 0.4 + VALENCE[a.emotion] * a.intensity * 0.8 + this.entw.moodAdd() /* [Entwicklung] Badehaus, Bienen, Talglicht */ + this.geld.mood(a) /* [Geld] Feste, Stiftungen, Waren, Verlangen, Einquartierung */ - (this.plagueUntil > this.T ? 0.2 : 0), -1, 1);
+    this.freizeit.tick(a, dt, act); // [Leisure] boredom
+    const target = clamp(this.life.moodBonus(a) /* [Life] joy & contentment */ - this.wohnen.moodMalus(a) - this.freizeit.moodMalus(a) /* [Housing] crowding, [Leisure] boredom */ + 0.6 - n.hunger * 0.8 + (n.energy - 0.5) * 0.3 - n.social * 0.25 - n.faith * 0.4 + VALENCE[a.emotion] * a.intensity * 0.8 + this.entw.moodAdd() /* [Development] Badehaus, Bienen, Talglicht */ + this.geld.mood(a) /* [Money] Feste, Stiftungen, Waren, Verlangen, Einquartierung */ - (this.plagueUntil > this.T ? 0.2 : 0), -1, 1);
     a.mood += (target - a.mood) * Math.min(1, dt * 0.02);
   }
 
@@ -1607,22 +1594,22 @@ export class Sim {
     const living = this.living();
     this.dailyStories();
     this.know.daily();
-    this.life.daily(); // [Leben]
-    this.chronik.daily(); // [Wissen & Chronik] weekly newspaper
+    this.life.daily(); // [Life]
+    this.chronik.daily(); // [Knowledge & Chronicle] weekly newspaper
     this.ai?.daily();
-    this.drama.daily(); // drama: Schicksal, Dorfrat, Fehden, Abgabe, Pfarrer
-    this.figures.daily(); // [Figuren] arrivals, forecasts, camps, banishment vote
+    this.drama.daily(); // drama: fate, village council, feuds, levy, priest
+    this.figures.daily(); // [Figures] arrivals, forecasts, camps, banishment vote
     this.land.daily(); // [Land] rations, grain purchase, clearing motions
-    this.smithy.daily(); // [Schmiede] Meiler, tool wear & orders, workers, council motions
-    this.economy.daily(); // [Wirtschaft] field year, labour market / retraining, workshops, stories
-    this.houses.daily(); // [Häuser] decay, renovation decisions, decorations
-    this.wohnen.daily(); this.freizeit.daily(); // [Wohnen] households, tiers, sites, emigration; [Freizeit]
-    this.seelen.daily(); // [Engel/Dämon] Seelenwaage, Raffael's strength, rumours, leaving/returning
-    this.wesen.daily(); // [Wesen] sensing, altar, miracles, fading
-    this.gilden.daily(); // [Gilden] founding, membership, guild life, conflicts
-    this.entw.daily(); // [Entwicklung] projects, caravans, Stadtrecht, apprentices
-    this.geld.daily(); // [Geld] upkeep, liege lord, festivals, endowments, consumer goods
-    this.bericht.daily(); // [Monatsbericht] at month boundaries: snapshot, diff, report files
+    this.smithy.daily(); // [Smithy] charcoal stack, tool wear & orders, workers, council motions
+    this.economy.daily(); // [Economy] field year, labour market / retraining, workshops, stories
+    this.houses.daily(); // [Houses] decay, renovation decisions, decorations
+    this.wohnen.daily(); this.freizeit.daily(); // [Housing] households, tiers, sites, emigration; [Leisure]
+    this.seelen.daily(); // [Angel/Demon] scales of souls, Raffael's strength, rumours, leaving/returning
+    this.wesen.daily(); // [Being] sensing, altar, miracles, fading
+    this.gilden.daily(); // [Guilds] founding, membership, guild life, conflicts
+    this.entw.daily(); // [Development] projects, caravans, town charter, apprentices
+    this.geld.daily(); // [Money] upkeep, liege lord, festivals, endowments, consumer goods
+    this.bericht.daily(); // [Monthly report] at month boundaries: snapshot, diff, report files
     for (const a of living) {
       const age = this.age(a);
       // death hazard per day (Gompertz-like), plague and starvation raise it
@@ -1631,14 +1618,14 @@ export class Sim {
       if (this.plagueUntil > this.T) hz *= age > 60 || age < 6 ? 15 : 5;
       if (a.needs.hunger > 0.95) hz += 0.01;
       hz *= Math.pow(0.85, this.knownLaws("health"));
-      hz *= this.life.hazardMult(a); // [Leben] healers
-      hz *= this.wohnen.hazardMult(a); // [Wohnen] overcrowding spreads disease
-      hz *= this.seelen.hazardMult(a); // [Engel/Dämon] the two are not mortal; the pilgrim's blessing
-      hz *= this.wesen.hazardMult(a); // [Wesen] blessed / cursed by a miracle
-      hz *= this.entw.mult("gesund") * (age < 6 ? this.entw.mult("kinder") : 1); // [Entwicklung] Seife, Wundpflege, Spital, Wasserleitung
-      hz *= this.geld.healthMult(a); // [Geld] Salz, Seife, Kräutertee helfen; Rauchkraut und Wein schaden ein wenig
+      hz *= this.life.hazardMult(a); // [Life] healers
+      hz *= this.wohnen.hazardMult(a); // [Housing] overcrowding spreads disease
+      hz *= this.seelen.hazardMult(a); // [Angel/Demon] the two are not mortal; the pilgrim's blessing
+      hz *= this.wesen.hazardMult(a); // [Being] blessed / cursed by a miracle
+      hz *= this.entw.mult("gesund") * (age < 6 ? this.entw.mult("kinder") : 1); // [Development] soap, wound care, infirmary, water pipes
+      hz *= this.geld.healthMult(a); // [Money] salt, soap and herbal tea help; smoking herb and wine harm a little
       if (r.chance(hz)) {
-        const cause = this.plagueUntil > this.T ? "Seuche" : a.needs.hunger > 0.95 ? "Hunger" : age > 60 ? "Altersschwäche" : r.pick(["Unfall", "Fieber", "Krankheit"]);
+        const cause = this.plagueUntil > this.T ? T.cause.plague : a.needs.hunger > 0.95 ? T.cause.hunger : age > 60 ? T.cause.oldAge : r.pick(T.cause.other);
         this.die(a, cause);
         continue;
       }
@@ -1647,7 +1634,7 @@ export class Sim {
       else if (age >= 66 && a.info.job !== "elder" && r.chance(0.02)) {
         const old = a.info.job;
         this.setJob(a, "elder");
-        this.remember(a, `Habe mich aufs Altenteil zurückgezogen.`);
+        this.remember(a, T.retired);
         if (old === "priest" || old === "innkeeper" || old === "teacher" || old === "smith" || old === "miller") this.fillVacancy(old as Job);
       }
     }
@@ -1676,7 +1663,7 @@ export class Sim {
         if (age < 18 || age > 42) continue;
         const kids = this.living().filter((k) => k.info.parents.includes(f.info.id) && this.age(k) < 15).length;
         if (kids >= 4) continue;
-        if (r.chance((1 / 450) * this.naehe.birthMult(f) /* [Transport] */ * this.wohnen.birthMult(f) /* [Wohnen] space, food, land, children, age */ * this.entw.mult("geburt") /* [Entwicklung] Hebamme */)) this.birth(m, f);
+        if (r.chance((1 / 450) * this.naehe.birthMult(f) /* [Transport] */ * this.wohnen.birthMult(f) /* [Housing] space, food, land, children, age */ * this.entw.mult("geburt") /* [Development] midwife */)) this.birth(m, f);
       }
     }
   }
@@ -1704,10 +1691,10 @@ export class Sim {
     if (vacant.length && r.chance(0.7)) job = vacant[0]!;
     else if (t.curiosity > 0.72 && r.chance(0.6)) job = "scholar";
     else if (parents.length && r.chance(0.5)) { const pj = r.pick(parents).info.job; if (!["elder", "child", "priest", "innkeeper", "teacher"].includes(pj)) job = pj; }
-    if (!vacant.includes(job)) job = this.economy.pickJob(a, job); // [Wirtschaft] no oversupplied trade; shortages first
+    if (!vacant.includes(job)) job = this.economy.pickJob(a, job); // [Economy] no oversupplied trade; shortages first
     this.setJob(a, job);
-    this.remember(a, `Bin erwachsen geworden und arbeite jetzt als ${JOB_DE[job]}.`);
-    this.addChron("misc", `${a.info.name} ist erwachsen und arbeitet nun als ${JOB_DE[job]}.`, [a.info.id], 0);
+    this.remember(a, T.cameOfAgeMemory(JOB_LABEL[job]!));
+    this.addChron("misc", T.cameOfAge(a.info.name, JOB_LABEL[job]!), [a.info.id], 0);
   }
 
   vacancies(): Job[] {
@@ -1722,7 +1709,7 @@ export class Sim {
     if (!cands.length) return;
     const best = cands.sort((a, b) => (job === "priest" ? b.beliefs.Glaube! - a.beliefs.Glaube! : b.info.temperament.sociability - a.info.temperament.sociability))[0]!;
     this.setJob(best, job);
-    this.addChron("event", `${best.info.name} übernimmt die Aufgabe als ${JOB_DE[job]}.`, [best.info.id], 0);
+    this.addChron("event", T.takesOver(best.info.name, JOB_LABEL[job]!), [best.info.id], 0);
   }
 
   birth(m: Agent, f: Agent) {
@@ -1733,9 +1720,9 @@ export class Sim {
     this.births++;
     this.setEmotion(m, "joy", 0.8); this.setEmotion(f, "love", 0.9);
     this.outbox.push({ type: "agentAdded", agent: baby.info });
-    this.life.onBirth(baby, m, f); // [Leben]
-    this.houses.onBirth(baby); // [Häuser] Taufkranz
-    this.addChron("birth", `${f.info.name} und ${m.info.name} haben ein Kind bekommen: ${baby.info.name}.`, [baby.info.id, f.info.id, m.info.id]);
+    this.life.onBirth(baby, m, f); // [Life]
+    this.houses.onBirth(baby); // [Houses] christening wreath
+    this.addChron("birth", T.birth(f.info.name, m.info.name, baby.info.name), [baby.info.id, f.info.id, m.info.id]);
   }
 
   die(a: Agent, cause: string) {
@@ -1748,9 +1735,9 @@ export class Sim {
     this.deaths++;
     const age = Math.floor(this.age(a));
     this.outbox.push({ type: "agentDied", id: a.info.id, cause });
-    this.addChron("death", `${a.info.name} ist im Alter von ${age} Jahren gestorben (${cause}).`, [a.info.id], 0);
+    this.addChron("death", T.died(a.info.name, age, cause), [a.info.id], 0);
     this.know.onDeath(a);
-    this.drama.onDeath(a); // drama: inheritance / Erbstreit, feuds end
+    this.drama.onDeath(a); // drama: inheritance / inheritance disputes, feuds end
     // grief for those who cared
     for (const o of this.living()) {
       const aff = o.rel[a.info.id] ?? 0;
@@ -1762,7 +1749,7 @@ export class Sim {
         o.mournFor = a.info.id;
         o.needs.faith = clamp(o.needs.faith + 0.2 * strength);
         this.learn(o, this.chronicle[this.chronicle.length - 1]!.id);
-        this.remember(o, `${a.info.name} ist gestorben.`);
+        this.remember(o, T.diedMemory(a.info.name));
       }
     }
     const home = this.bById.get(a.info.homeId);
@@ -1771,8 +1758,8 @@ export class Sim {
     // funeral the next morning at 10:00
     const next = (this.dayAbs() + 1) * MINUTES_PER_DAY + 600;
     this.funerals.push({ at: next, deadId: a.info.id });
-    this.life.onDeath(a); // [Leben]
-    this.houses.onDeath(a); // [Häuser] Trauerflor
+    this.life.onDeath(a); // [Life]
+    this.houses.onDeath(a); // [Houses] mourning crepe
   }
 
   funeral(deadId: string) {
@@ -1781,9 +1768,9 @@ export class Sim {
     const mourners = this.living().filter((o) => (o.rel[deadId] ?? 0) > 0.2 || o.info.job === "priest" || o.mournFor === deadId || this.rng.chance(0.15));
     for (const o of mourners) {
       if (this.age(o) < 3) continue;
-      this.assign(o, { kind: "funeral", activity: o.info.job === "priest" ? "praying" : "mourning", duration: this.rng.range(50, 80), intentWalk: `geht zur Beerdigung von ${this.first(dead)}`, intentDo: `steht am Grab von ${this.first(dead)}`, dest: this.rng.pick(this.tiles.graveyard), noTalk: true });
+      this.assign(o, { kind: "funeral", activity: o.info.job === "priest" ? "praying" : "mourning", duration: this.rng.range(50, 80), intentWalk: T.i.funeralWalk(this.first(dead)), intentDo: T.i.funeralDo(this.first(dead)), dest: this.rng.pick(this.tiles.graveyard), noTalk: true });
     }
-    this.addChron("event", `${dead.info.name} wurde auf dem Friedhof beigesetzt. ${mourners.length} Menschen kamen zur Beerdigung.`, [deadId], 0);
+    this.addChron("event", T.buried(dead.info.name, mourners.length), [deadId], 0);
   }
 
   // ------------------------------------------------------------ god events
@@ -1792,22 +1779,22 @@ export class Sim {
     const living = this.living();
     const reset = (a: Agent) => { if (a.task?.kind !== "sleep" || ev === "storm") { if (a.convId !== undefined) this.endConv(a.convId); a.task = undefined; } };
     if (this.drama.god(ev)) return; // drama: new events + automatic new priest
-    if (this.figures.god(ev)) return; // [Figuren] send a special figure now
-    if (this.seelen.god(ev)) return; // [Engel/Dämon] "Raffael wirkt" / "Bartimäus flüstert"
-    if (this.wesen.god(ev)) return; // [Wesen] stärken / schwächen / erwecken
-    if (this.entw.god(ev)) return; // [Entwicklung] Karawane / Entdeckung / Projekt / Stadtrecht
-    if (this.geld.god(ev)) return; // [Geld] Zinsbote / Fest / Schaden
-    if (this.gilden.god(ev)) return; // [Gilden] gründen / Diebe auffliegen / Auftrag / Durchbruch
+    if (this.figures.god(ev)) return; // [Figures] send a special figure now
+    if (this.seelen.god(ev)) return; // [Angel/Demon] "Raffael works" / "Bartimäus whispers"
+    if (this.wesen.god(ev)) return; // [Being] strengthen / weaken / awaken
+    if (this.entw.god(ev)) return; // [Development] caravan / discovery / project / town charter
+    if (this.geld.god(ev)) return; // [Money] interest messenger / festival / damage
+    if (this.gilden.god(ev)) return; // [Guilds] found / thieves exposed / commission / breakthrough
     switch (ev) {
       case "harvest_fail": {
-        if (!this.economy.blight()) this.food *= 0.4; // [Wirtschaft] the crops on the fields suffer (stores only partly)
+        if (!this.economy.blight()) this.food *= 0.4; // [Economy] the crops on the fields suffer (stores only partly)
         for (const a of living) {
           const farmer = a.info.job === "farmer";
           this.setEmotion(a, farmer ? "sadness" : (a.info.temperament.anxiety > 0.5 ? "fear" : "sadness"), farmer ? 0.85 : 0.4 + a.info.temperament.anxiety * 0.4);
           a.needs.faith = clamp(a.needs.faith + 0.15 * a.info.temperament.anxiety);
           a.mood = Math.max(-1, a.mood - 0.3);
         }
-        this.addChron("event", "Missernte! Der Großteil der Vorräte ist verdorben. Die Sorge geht um, ob das Korn bis zum Frühjahr reicht.", living.filter((a) => a.info.job === "farmer").map((a) => a.info.id), 0);
+        this.addChron("event", T.harvestFail, living.filter((a) => a.info.job === "farmer").map((a) => a.info.id), 0);
         for (const a of living) this.learn(a, this.chronicle[this.chronicle.length - 1]!.id);
         break;
       }
@@ -1828,24 +1815,24 @@ export class Sim {
         s.coins = r.int(10, 60);
         this.setEmotion(s, "curious", 0.7);
         this.outbox.push({ type: "agentAdded", agent: s.info });
-        this.assign(s, { kind: "arrive", activity: "drinking", duration: r.range(60, 120), intentWalk: "kommt als Fremde(r) die Straße herauf", intentDo: "erzählt im Gasthaus von fernen Orten", dest: tavern.door, enter: tavern.id });
-        this.addChron("arrival", `Ein Fremder ist ins Dorf gekommen: ${s.info.name}, ${JOB_DE[job]} von Beruf.`, [s.info.id]);
+        this.assign(s, { kind: "arrive", activity: "drinking", duration: r.range(60, 120), intentWalk: T.i.strangerWalk, intentDo: T.i.strangerDo, dest: tavern.door, enter: tavern.id });
+        this.addChron("arrival", T.strangerChron(s.info.name, JOB_LABEL[job]!), [s.info.id]);
         this.ai?.stranger(s);
-        this.drama.onArrival(s); // drama: Dorfrat may decide whether the stranger may stay
+        this.drama.onArrival(s); // drama: the village council may decide whether the stranger may stay
         for (const a of living) if (a.info.temperament.curiosity > 0.6) this.setEmotion(a, "curious", 0.5);
         break;
       }
       case "storm": {
         this.stormUntil = this.T + r.range(240, 420);
         for (const a of living) reset(a);
-        this.addChron("event", "Ein schweres Unwetter zieht über das Dorf. Alle suchen Schutz.", [], 0);
+        this.addChron("event", T.storm, [], 0);
         for (const a of living) this.learn(a, this.chronicle[this.chronicle.length - 1]!.id);
         break;
       }
       case "festival": {
         this.festivalUntil = this.T + r.range(240, 360);
         for (const a of living) if (a.task?.kind !== "sleep" || r.chance(0.5)) reset(a);
-        this.addChron("festival", "Dorffest! Auf dem Dorfplatz wird getanzt, getrunken und gelacht.", [], 0);
+        this.addChron("festival", T.festival, [], 0);
         for (const a of living) this.learn(a, this.chronicle[this.chronicle.length - 1]!.id);
         break;
       }
@@ -1855,14 +1842,14 @@ export class Sim {
           this.setEmotion(a, "fear", 0.4 + a.info.temperament.anxiety * 0.5);
           a.needs.faith = clamp(a.needs.faith + 0.3 * a.info.temperament.anxiety + 0.1);
         }
-        this.addChron("event", "Eine Seuche bricht aus. Die Alten und die Kinder sind in Gefahr.", [], 0);
+        this.addChron("event", T.plague, [], 0);
         for (const a of living) this.learn(a, this.chronicle[this.chronicle.length - 1]!.id);
         break;
       }
       case "new_priest": {
         const church = this.buildings.find((b) => b.kind === "church")!;
         const old = living.filter((a) => a.info.job === "priest");
-        for (const o of old) { this.setJob(o, "elder"); this.remember(o, "Ein neuer Pfarrer hat meine Gemeinde übernommen."); this.setEmotion(o, "sadness", 0.6); }
+        for (const o of old) { this.setJob(o, "elder"); this.remember(o, T.oldPriestMemory); this.setEmotion(o, "sadness", 0.6); }
         const t = this.randTemperament();
         t.stubbornness = clamp(t.stubbornness + 0.3, 0, 0.98);
         const p = this.createAgent({ surname: r.pick(STRANGER_SURNAMES), sex: "m", age: r.int(30, 50), job: "priest", homeId: old[0]?.info.homeId ?? church.id, temperament: t });
@@ -1876,9 +1863,9 @@ export class Sim {
         p.inside = undefined;
         p.x = this.tiles.westEdge.x + 0.5; p.y = this.tiles.westEdge.y + 0.5;
         this.outbox.push({ type: "agentAdded", agent: p.info });
-        this.assign(p, { kind: "arrive", activity: "praying", duration: 120, intentWalk: "kommt als neuer Pfarrer ins Dorf", intentDo: "nimmt die Kirche in Besitz", dest: church.door, enter: church.id });
-        const stance = p.beliefs.Teilen! > 0.2 ? "predigt Nächstenliebe und Teilen" : p.beliefs.Teilen! < -0.2 ? "predigt Fleiß und Eigenverantwortung" : "predigt Maß und Ordnung";
-        this.addChron("arrival", `Ein neuer Pfarrer ist da: ${p.info.name}. Er ${stance}.${old[0] ? ` ${old[0].info.name} geht in den Ruhestand.` : ""}`, [p.info.id, ...old.map((o) => o.info.id)]);
+        this.assign(p, { kind: "arrive", activity: "praying", duration: 120, intentWalk: T.i.priestWalk, intentDo: T.i.priestDo, dest: church.door, enter: church.id });
+        const stance = p.beliefs.Teilen! > 0.2 ? T.stance.share : p.beliefs.Teilen! < -0.2 ? T.stance.effort : T.stance.order;
+        this.addChron("arrival", T.newPriest(p.info.name, stance, old[0]?.info.name), [p.info.id, ...old.map((o) => o.info.id)]);
         break;
       }
       case "found_purse": {
@@ -1891,8 +1878,8 @@ export class Sim {
         f.dilemma = { kind: "purse", ownerId: owner.info.id, amount, counselled: false };
         this.setEmotion(f, "curious", 0.7);
         if (f.convId !== undefined) this.endConv(f.convId);
-        this.assign(f, { kind: "found", activity: "idle", duration: 8, intentWalk: "", intentDo: `hat eine Geldbörse gefunden – sie gehört ${this.first(owner)}. Behalten oder zurückgeben?`, carryDo: "coins", noTalk: true });
-        this.remember(f, `Habe die Geldbörse von ${owner.info.name} gefunden (${amount} Taler).`);
+        this.assign(f, { kind: "found", activity: "idle", duration: 8, intentWalk: "", intentDo: T.i.foundPurse(this.first(owner)), carryDo: "coins", noTalk: true });
+        this.remember(f, T.purseFound(owner.info.name, amount));
         break;
       }
     }
@@ -1921,14 +1908,14 @@ export class Sim {
       ...this.know.stats(),
       village: this.drama.view(), // drama
       land: this.land.view(), // [Land]
-      smithy: this.smithy.view(), // [Schmiede]
-      economy: this.economy.view(), // [Wirtschaft]
-      seelen: this.seelen.view(), // [Engel/Dämon] Seelenwaage
-      wohnen: this.wohnen.view(), freizeit: this.freizeit.view(), // [Wohnen] [Freizeit]
-      wesen: this.wesen.view(), // [Wesen]
-      gilden: this.gilden.view(), // [Gilden]
-      entw: this.entw.view(), // [Entwicklung]
-      geld: this.geld.view(), // [Geld]
+      smithy: this.smithy.view(), // [Smithy]
+      economy: this.economy.view(), // [Economy]
+      seelen: this.seelen.view(), // [Angel/Demon] scales of souls
+      wohnen: this.wohnen.view(), freizeit: this.freizeit.view(), // [Housing] [Leisure]
+      wesen: this.wesen.view(), // [Being]
+      gilden: this.gilden.view(), // [Guilds]
+      entw: this.entw.view(), // [Development]
+      geld: this.geld.view(), // [Money]
     };
   }
 
@@ -1944,18 +1931,18 @@ export class Sim {
     };
     if (a.inside) s.inside = a.inside;
     if (a.carrying) s.carrying = a.carrying;
-    if (a.freizeit) s.needs.boredom = r2(a.freizeit.boredom); // [Freizeit]
+    if (a.freizeit) s.needs.boredom = r2(a.freizeit.boredom); // [Leisure]
     if (a.say) s.say = a.say.to ? { text: a.say.text, to: a.say.to } : { text: a.say.text };
     return s;
   }
 
   initMsg(): ServerMsg {
     return {
-      type: "init", map: this.map, buildings: this.buildings, agents: this.living().map((a) => a.info),
+      type: "init", lang: LANG, map: this.map, buildings: this.buildings, agents: this.living().map((a) => a.info),
       time: this.time(), stats: this.stats(),
       chronicle: this.chronicle.slice(-150).map(({ id: _id, ...e }) => e),
-      zeitung: this.chronik.issues, // [Wissen & Chronik]
-      dead: [...this.agents.values()].filter((a) => !a.alive && a.deathAbs !== undefined).map((a) => ({ // [Suche]
+      zeitung: this.chronik.issues, // [Knowledge & Chronicle]
+      dead: [...this.agents.values()].filter((a) => !a.alive && a.deathAbs !== undefined).map((a) => ({ // [Search]
         id: a.info.id, name: a.info.name, sex: a.info.sex, job: a.info.job, birthYear: a.info.birthYear,
         deathYear: Math.floor(a.deathAbs! / (MINUTES_PER_DAY * DAYS_PER_YEAR)) + 1, age: Math.floor(this.age(a)), cause: a.cause ?? "",
       })),
@@ -1969,18 +1956,19 @@ export class Sim {
   detail(id: string): AgentDetail | null {
     const a = this.agents.get(id);
     if (!a) return null;
-    const gone = (c?: string) => c === "weggezogen" || c === "verbannt" || c === "weitergezogen";
+    const gone = isDeparture;
     const label = (o: Agent, v: number) => {
-      const f = o.info.sex === "f";
-      if (a.spouse === o.info.id) return f ? "Ehefrau" : "Ehemann";
-      if (a.info.parents.includes(o.info.id)) return f ? "Mutter" : "Vater";
-      if (o.info.parents.includes(a.info.id)) return f ? "Tochter" : "Sohn";
-      if (a.info.parents.some((p) => o.info.parents.includes(p))) return f ? "Schwester" : "Bruder";
-      if (v > 0.5) return f ? "Freundin" : "Freund";
-      if (v > 0.15) return f ? "Bekannte" : "Bekannter";
-      if (v < -0.4) return f ? "Feindin" : "Feind";
-      if (v < -0.1) return f ? "Rivalin" : "Rivale";
-      return f ? "Nachbarin" : "Nachbar";
+      const f = o.info.sex === "f" ? "f" : "m";
+      const R = T.rel;
+      if (a.spouse === o.info.id) return R.spouse[f];
+      if (a.info.parents.includes(o.info.id)) return R.parent[f];
+      if (o.info.parents.includes(a.info.id)) return R.child[f];
+      if (a.info.parents.some((p) => o.info.parents.includes(p))) return R.sibling[f];
+      if (v > 0.5) return R.friend[f];
+      if (v > 0.15) return R.acquaintance[f];
+      if (v < -0.4) return R.enemy[f];
+      if (v < -0.1) return R.rival[f];
+      return R.neighbour[f];
     };
     const rels = Object.entries(a.rel)
       .map(([oid, v]) => ({ o: this.agents.get(oid), v }))
@@ -1989,50 +1977,50 @@ export class Sim {
       .slice(0, 10)
       .map(({ o, v }) => ({ id: o.info.id, name: o.info.name + (o.alive ? "" : gone(o.cause) ? " →" : " †"), affinity: r2(v), label: label(o, v) }));
     const extra: string[] = [];
-    if (!a.alive) extra.push(gone(a.cause) ? `→ Hat das Dorf verlassen (${a.cause}).` : `† Gestorben (${a.cause}).`);
+    if (!a.alive) extra.push(gone(a.cause) ? T.leftVillage(a.cause!) : T.deceased(a.cause ?? ""));
     return {
       id, age: Math.floor(this.age(a)),
       memories: [...extra, ...a.memories],
       relationships: rels,
       beliefs: BELIEFS.map((b) => ({ topic: b, value: r2(a.beliefs[b]!) })),
       ideas: this.know.detail(a),
-      ...(() => { const l = this.life.detail(a); return { goals: l.goals, lifeNotes: l.notes }; })(), // [Leben]
-      ...this.drama.detail(a), // drama: ruf, feuds, standing
-      ...this.know.detailExtra(a), ...this.chronik.detailExtra(a), // [Wissen & Chronik] Skeptiker/Hüter, Chronist
-      ...this.figures.detail(a), // [Figuren] badge, Wesen, camps
-      ...this.smithy.detail(a), // [Schmiede] tool quality
-      ...this.seelen.detail(a), // [Engel/Dämon] light / shadow on this soul
-      ...this.wohnen.detail(a), ...this.freizeit.detail(a), // [Wohnen] [Freizeit]
-      ...this.gilden.detail(a), // [Gilden] memberships
-      ...this.entw.detail(a), // [Entwicklung] Amt, Lehrling, Besuch
-      ...this.geld.detail(a), // [Geld] Waren im Haus, Vorlieben, Gewohnheiten
+      ...(() => { const l = this.life.detail(a); return { goals: l.goals, lifeNotes: l.notes }; })(), // [Life]
+      ...this.drama.detail(a), // drama: reputation, feuds, standing
+      ...this.know.detailExtra(a), ...this.chronik.detailExtra(a), // [Knowledge & Chronicle] skeptic/keeper, chronicler
+      ...this.figures.detail(a), // [Figures] badge, the Being, camps
+      ...this.smithy.detail(a), // [Smithy] tool quality
+      ...this.seelen.detail(a), // [Angel/Demon] light / shadow on this soul
+      ...this.wohnen.detail(a), ...this.freizeit.detail(a), // [Housing] [Leisure]
+      ...this.gilden.detail(a), // [Guilds] memberships
+      ...this.entw.detail(a), // [Development] office, apprentice, visit
+      ...this.geld.detail(a), // [Money] goods in the house, preferences, habits
     };
   }
 
   // ------------------------------------------------------------ persistence
   save(): SaveState {
     return {
-      version: 1, T: this.T, speed: this.speed, rngState: this.rng.state, seed: this.seed,
+      version: 1, lang: LANG, T: this.T, speed: this.speed, rngState: this.rng.state, seed: this.seed,
       map: this.map, buildings: this.buildings,
       agents: [...this.agents.values()].map(({ task: _t, phase: _p, path: _pa, pathIdx: _pi, convId: _c, ...rest }) => rest),
       chronicle: this.chronicle, nextChron: this.nextChron,
       food: this.food, births: this.births, deaths: this.deaths, discovered: this.discovered, knowAnnounced: this.know.announced,
-      chronik: this.chronik.save(), // [Wissen & Chronik]
-      figures: this.figures.save(), // [Figuren]
+      chronik: this.chronik.save(), // [Knowledge & Chronicle]
+      figures: this.figures.save(), // [Figures]
       land: this.land.save(), // [Land]
-      smithy: this.smithy.save(), // [Schmiede]
-      economy: this.economy.save(), // [Wirtschaft]
-      houses: this.houses.save(), // [Häuser]
-      wohnen: this.wohnen.save(), // [Wohnen]
-      seelen: this.seelen.save(), // [Engel/Dämon]
-      monatsbericht: this.bericht.save(), // [Monatsbericht]
-      wesen: this.wesen.save(), // [Wesen]
-      gilden: this.gilden.save(), // [Gilden]
-      entw: this.entw.save(), // [Entwicklung]
-      geld: this.geld.save(), // [Geld]
+      smithy: this.smithy.save(), // [Smithy]
+      economy: this.economy.save(), // [Economy]
+      houses: this.houses.save(), // [Houses]
+      wohnen: this.wohnen.save(), // [Housing]
+      seelen: this.seelen.save(), // [Angel/Demon]
+      monatsbericht: this.bericht.save(), // [Monthly report]
+      wesen: this.wesen.save(), // [Being]
+      gilden: this.gilden.save(), // [Guilds]
+      entw: this.entw.save(), // [Development]
+      geld: this.geld.save(), // [Money]
       stormUntil: this.stormUntil, festivalUntil: this.festivalUntil, plagueUntil: this.plagueUntil,
       funerals: this.funerals, nextAgentId: this.nextAgentId,
-      life: this.life.save(), // [Leben]
+      life: this.life.save(), // [Life]
       treasury: this.treasury, drama: this.drama.save(), // drama
     };
   }
@@ -2040,7 +2028,7 @@ export class Sim {
   load(s: SaveState) {
     this.T = s.T; this.speed = s.speed ?? 1; this.rng = new Rng(s.rngState); this.seed = s.seed;
     this.map = s.map; this.buildings = s.buildings;
-    for (const b of this.buildings) if (b.name?.includes("Rennofen")) b.name = b.name.replace("Rennofen", "Schmelzofen"); // renamed 2026-12-20
+    for (const b of this.buildings) for (const [from, to] of T.legacyRenames) if (b.name?.includes(from)) b.name = b.name.replace(from, to); // buildings renamed after old saves were written
     this.land.load(s.land); // [Land] old 64×48 boards grow to the full world (old coordinates unchanged)
     this.agents = new Map(s.agents.map((a) => [a.info.id, { ...a, core: a.core ?? { ...a.beliefs }, phase: "do" as const, path: [], pathIdx: 0 } as Agent]));
     this.chronicle = s.chronicle as (ChronicleEntry & { id: number })[]; this.nextChron = s.nextChron;
@@ -2048,23 +2036,23 @@ export class Sim {
     this.stormUntil = s.stormUntil; this.festivalUntil = s.festivalUntil; this.plagueUntil = s.plagueUntil;
     this.funerals = s.funerals; this.nextAgentId = s.nextAgentId;
     this.know.announced = s.knowAnnounced ?? {};
-    this.life.load(s.life); // [Leben]
-    this.smithy.load(s.smithy); // [Schmiede] old saves: start stocks
-    this.economy.load(s.economy); // [Wirtschaft] after smithy: old saves migrate sim.food + smithy goods
+    this.life.load(s.life); // [Life]
+    this.smithy.load(s.smithy); // [Smithy] old saves: start stocks
+    this.economy.load(s.economy); // [Economy] after smithy: old saves migrate sim.food + smithy goods
     this.treasury = s.treasury ?? 0; // drama
-    this.chronik.load(s.chronik); // [Wissen & Chronik]
+    this.chronik.load(s.chronik); // [Knowledge & Chronicle]
     for (const a of this.agents.values()) this.know.migrate(a);
     this.lastDay = this.dayAbs();
     this.indexWorld();
     this.drama.load(s.drama); // drama (after indexWorld: needs tiles/day)
-    this.figures.load(s.figures); // [Figuren] (after agents: re-registers invented superstitions)
-    this.houses.load(s.houses); // [Häuser] (after agents/buildings: every house gets a look)
-    this.wohnen.load(s.wohnen); // [Wohnen] (after houses: stufe from the look; old saves get stufen)
-    this.seelen.load(s.seelen); // [Engel/Dämon]
-    this.bericht.load(s.monatsbericht); // [Monatsbericht] old saves: no snapshot → Rückblick on start
-    this.wesen.load(s.wesen); // [Wesen] old saves: unknown being, no altar
-    this.entw.load(s.entw); // [Entwicklung] old saves: past discoveries count as announced, era derived
-    this.geld.load(s.geld); // [Geld] old saves: works in good repair, a new liege lord, empty larders
-    this.gilden.load(s.gilden); // [Gilden] old saves: no guilds yet (they emerge over the next months)
+    this.figures.load(s.figures); // [Figures] (after agents: re-registers invented superstitions)
+    this.houses.load(s.houses); // [Houses] (after agents/buildings: every house gets a look)
+    this.wohnen.load(s.wohnen); // [Housing] (after houses: tier from the look; old saves get tiers)
+    this.seelen.load(s.seelen); // [Angel/Demon]
+    this.bericht.load(s.monatsbericht); // [Monthly report] old saves: no snapshot → retrospective on start
+    this.wesen.load(s.wesen); // [Being] old saves: unknown being, no altar
+    this.entw.load(s.entw); // [Development] old saves: past discoveries count as announced, era derived
+    this.geld.load(s.geld); // [Money] old saves: works in good repair, a new liege lord, empty larders
+    this.gilden.load(s.gilden); // [Guilds] old saves: no guilds yet (they emerge over the next months)
   }
 }

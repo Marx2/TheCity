@@ -1,9 +1,9 @@
 // [Transport] carts, hearts and the work-site effects in the 3D scene (server/transport.ts, server/naehe.ts):
-//  • hand carts (Schubkarren) in front of villagers who carry ore, charcoal, wood, grain or flour (from AgentState)
+//  • hand carts (wheelbarrows) in front of villagers who carry ore, charcoal, wood, grain or flour (from AgentState)
 //  • ox carts with a carter from `cart` messages, moving along the server path (roads preferred), wheels turning
 //  • soft pink hearts rising above a house roof (`heart` message)
-//  • Schmelzofen glow, sparks and smoke while a smith smelts; the Haspel turns while miners work
-//  • floating site labels (Erzgrube, Köhlerei, Schmelzofen) that stay readable when zoomed out — click selects the site
+//  • smelting furnace glow, sparks and smoke while a smith smelts; the windlass turns while miners work
+//  • floating site labels (ore mine, charcoal kiln, smelting furnace) that stay readable when zoomed out — click selects the site
 // Everything is instanced (one draw call per part), carts are capped.
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -11,7 +11,8 @@ import { REAL_SECONDS_PER_VILLAGE_MINUTE, type AgentState, type Building, type C
 import type { AgentView } from "../state.ts";
 import { Smoke } from "./models/smoke.ts";
 import { HAND_CART, SITE_ENV } from "./models/sites.ts";
-import { Herd, KIT } from "./animals.ts"; // [Bewohner] ox / horse / carter with a walking gait
+import { Herd, KIT } from "./animals.ts"; // [Residents] ox / horse / carter with a walking gait
+import { T } from "../text/three.ts";
 
 const MAX_HAND = 14, MAX_OX = 10;
 const FACING: Record<AgentState["facing"], number> = { s: 0, n: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 };
@@ -115,7 +116,7 @@ function heartTexture(): THREE.Texture {
   return t;
 }
 
-interface OxTrip { trip: CartTrip; start: number; cum: number[]; len: number; yaw: number; wheel: number; x: number; z: number; done: boolean; cx: number; cz: number } // [Karren] cx/cz: trailing cart body
+interface OxTrip { trip: CartTrip; start: number; cum: number[]; len: number; yaw: number; wheel: number; x: number; z: number; done: boolean; cx: number; cz: number } // [Carts] cx/cz: trailing cart body
 interface HandState { yaw: number; wheel: number; px: number; py: number }
 interface Heart { sprites: THREE.Sprite[]; pos: THREE.Vector3; t0: number }
 
@@ -137,7 +138,7 @@ export class TransportFx {
   private handWheel: THREE.InstancedMesh;
   private oxBed: THREE.InstancedMesh;
   private oxWheel: THREE.InstancedMesh;
-  private ox: Herd; private horse: Herd; // [Bewohner]
+  private ox: Herd; private horse: Herd; // [Residents]
   private carter: Herd;
   private loads = new Map<Load, THREE.InstancedMesh>();
   private loadN = new Map<Load, number>();
@@ -152,8 +153,8 @@ export class TransportFx {
   private tmpP = new THREE.Vector3();
   private v = new THREE.Vector3();
   private up = new THREE.Vector3(0, 1, 0);
-  private va = new THREE.Vector3(); private vb = new THREE.Vector3(); private vc = new THREE.Vector3(); private tiltM = new THREE.Matrix4(); private bodyM = new THREE.Matrix4(); private locM = new THREE.Matrix4(); // [Karren]
-  // Schmelzofen
+  private va = new THREE.Vector3(); private vb = new THREE.Vector3(); private vc = new THREE.Vector3(); private tiltM = new THREE.Matrix4(); private bodyM = new THREE.Matrix4(); private locM = new THREE.Matrix4(); // [Carts]
+  // smelting furnace
   private ofenKey = "";
   private ofenLight: THREE.PointLight;
   private ofenGlow: THREE.Mesh;
@@ -180,12 +181,12 @@ export class TransportFx {
     this.handWheel = inst(wheelGeo(0.09, 0.05, 4), MAX_HAND);
     this.oxBed = inst(oxCartGeo(), MAX_OX);
     this.oxWheel = inst(wheelGeo(0.24, 0.06, 6), MAX_OX * 2);
-    // [Bewohner] animated draught animals: heavy loads behind an ox, light goods behind a horse
+    // [Residents] animated draught animals: heavy loads behind an ox, light goods behind a horse
     this.ox = new Herd(KIT.ox(), MAX_OX); this.horse = new Herd(KIT.horse(), MAX_OX); this.carter = new Herd(KIT.carter(), MAX_OX + MAX_HAND);
     for (const h of [this.ox, this.horse, this.carter]) scene.add(h.mesh);
     this.horse.color(0, 0x8a5a34); for (let i = 0; i < MAX_OX; i++) { this.ox.color(i, [0x8a6040, 0x6e4e34, 0xb08860, 0x5a4030][i % 4]!); this.horse.color(i, [0x8a5a34, 0x4a3a30, 0xd8ccbc, 0x6a4028][i % 4]!); }
     for (const l of LOADS) this.loads.set(l, inst(loadGeo(l, rnd), MAX_HAND + MAX_OX));
-    // Schmelzofen effects (kept in the scene; intensity 0 when cold → no shader recompiles)
+    // smelting furnace effects (kept in the scene; intensity 0 when cold → no shader recompiles)
     this.ofenLight = new THREE.PointLight(0xff7a30, 0, 5, 1.6);
     this.ofenGlow = new THREE.Mesh(new THREE.CircleGeometry(0.13, 14).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }));
     this.ofenMouth = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.13), new THREE.MeshBasicMaterial({ color: 0xff8a28, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }));
@@ -271,7 +272,7 @@ export class TransportFx {
       if (n >= MAX_HAND) break;
       let hs = this.hand.get(id);
       if (!hs) { hs = { yaw: FACING[v.st.facing], wheel: 0, px: v.x, py: v.y }; this.hand.set(id, hs); }
-      // [Karren] heading from the person's real movement (facing only knows n/e/s/w)
+      // [Carts] heading from the person's real movement (facing only knows n/e/s/w)
       const mdx = v.x - hs.px, mdz = v.y - hs.py;
       const moved = Math.hypot(mdx, mdz);
       const tgt = moved > 0.002 ? Math.atan2(mdx, mdz) : hs.yaw;
@@ -308,7 +309,7 @@ export class TransportFx {
     out.x = x0 + (x1 - x0) * u; out.z = z0 + (z1 - z0) * u; out.yaw = Math.atan2(x1 - x0, z1 - z0);
   }
 
-  // [Karren] smoothed path position + heading: rounds the stair-step tile corners into diagonals and curves
+  // [Carts] smoothed path position + heading: rounds the stair-step tile corners into diagonals and curves
   private smoothAt(t: OxTrip, s: number, out: { x: number; z: number; yaw: number }) {
     const a = { x: 0, z: 0, yaw: 0 }, b = { x: 0, z: 0, yaw: 0 }, c = { x: 0, z: 0, yaw: 0 };
     const w = 0.6;
@@ -318,7 +319,7 @@ export class TransportFx {
     out.yaw = Math.hypot(dx, dz) > 1e-4 ? Math.atan2(dx, dz) : b.yaw;
   }
 
-  // [Karren] orientation that follows the ground: yaw plus pitch/roll from the terrain under the cart
+  // [Carts] orientation that follows the ground: yaw plus pitch/roll from the terrain under the cart
   private tilt(out: THREE.Quaternion, cx: number, cz: number, yaw: number, hl: number, hw: number) {
     const fx = Math.sin(yaw), fz = Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
     const hF = this.heightAt(cx + fx * hl, cz + fz * hl), hB = this.heightAt(cx - fx * hl, cz - fz * hl);
@@ -331,7 +332,7 @@ export class TransportFx {
     return out.setFromRotationMatrix(this.tiltM);
   }
 
-  /** [Karren] world matrix of a part given in cart-local coordinates (x right, y up, z forward) */
+  /** [Carts] world matrix of a part given in cart-local coordinates (x right, y up, z forward) */
   private part(out: THREE.Matrix4, lx: number, ly: number, lz: number, q?: THREE.Quaternion, sx = 1, sy = 1, sz = 1) {
     this.locM.compose(this.tmpP.set(lx, ly, lz), q ?? new THREE.Quaternion(), this.tmpS.set(sx, sy, sz));
     return out.multiplyMatrices(this.bodyM, this.locM);
@@ -347,14 +348,14 @@ export class TransportFx {
       const s = Math.max(0, prog) * t.len;
       // the cart body sits behind the pulling point (ox ahead, or the pusher behind a hand cart)
       const lead = isOx(t) ? 0.75 : 0;
-      this.smoothAt(t, s, tmp); // [Karren] smoothed hitch point + heading
+      this.smoothAt(t, s, tmp); // [Carts] smoothed hitch point + heading
       const ax = tmp.x, az = tmp.z;
       let d = tmp.yaw - t.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
       t.yaw += d * (1 - Math.exp(-5 * dt)); // heading of the animal
       const fx = Math.sin(t.yaw), fz = Math.cos(t.yaw);
       const moved = Math.hypot(ax - t.x, az - t.z);
       t.x = ax; t.z = az;
-      // [Karren] the cart is a trailer: its body is dragged behind the hitch and turns towards it
+      // [Carts] the cart is a trailer: its body is dragged behind the hitch and turns towards it
       let tdx = ax - t.cx, tdz = az - t.cz;
       const tl = Math.hypot(tdx, tdz);
       if (tl > 1e-4) { tdx /= tl; tdz /= tl; } else { tdx = fx; tdz = fz; }
@@ -374,14 +375,14 @@ export class TransportFx {
           this.oxWheel.setMatrixAt(n * 2 + (side > 0 ? 1 : 0), this.part(this.tmpM, side * 0.37, 0.24, 0.05, wq));
         }
         this.tilt(this.tmpQ, ax + fx * 0.55, az + fz * 0.55, t.yaw, 0.3, 0.15); // the animal follows the slope too
-        // [Bewohner] the ox (or a horse for light goods) walks ahead with a real gait; the carter walks beside it
+        // [Residents] the ox (or a horse for light goods) walks ahead with a real gait; the carter walks beside it
         const light = t.trip.load === "tools" || t.trip.load === "nails" || t.trip.load === "flour";
         const walking = moved > 1e-4 ? 1 : 0;
         const ox = ax + fx * 0.55, oz = az + fz * 0.55;
         this.tmpM.compose(this.tmpP.set(ox, this.heightAt(ox, oz), oz), this.tmpQ, this.tmpS.set(1, 1, 1));
         (light ? this.horse : this.ox).set(light ? nh : no, this.tmpM, t.trip.id, walking, 0.1, light ? 1.5 : 1.1);
         if (light) nh++; else no++;
-        this.tmpQ.setFromAxisAngle(this.up, t.yaw); // [Karren] the carter stays upright
+        this.tmpQ.setFromAxisAngle(this.up, t.yaw); // [Carts] the carter stays upright
         const lx = ox - Math.cos(t.yaw) * 0.42 - fx * 0.1, lz = oz + Math.sin(t.yaw) * 0.42 - fz * 0.1;
         this.tmpM.compose(this.tmpP.set(lx, this.heightAt(lx, lz), lz), this.tmpQ, this.tmpS.set(PEOPLE_SCALE * 0.95, PEOPLE_SCALE * 0.95, PEOPLE_SCALE * 0.95));
         this.carter.set(n, this.tmpM, t.trip.id * 0.7, walking, 0, 1.7);
@@ -406,7 +407,7 @@ export class TransportFx {
       if (hn >= MAX_HAND || cn >= MAX_OX) break;
       const prog = (this.clock - t.start) / Math.max(1, t.trip.dur);
       if (prog < 0 || prog >= 1) continue;
-      this.smoothAt(t, prog * t.len, tmp); // [Karren]
+      this.smoothAt(t, prog * t.len, tmp); // [Carts]
       let d = tmp.yaw - t.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
       t.yaw += d * (1 - Math.exp(-6 * dt));
       const fx = Math.sin(t.yaw), fz = Math.cos(t.yaw);
@@ -421,7 +422,7 @@ export class TransportFx {
       this.handWheel.setMatrixAt(hn, this.part(this.tmpM, 0, 0.09, 0.25, wq));
       this.tmpQ.setFromAxisAngle(this.up, t.yaw); // the carter stays upright
       this.tmpM.compose(this.tmpP.set(tmp.x, this.heightAt(tmp.x, tmp.z), tmp.z), this.tmpQ, this.tmpS.set(PEOPLE_SCALE * 0.9, PEOPLE_SCALE * 0.9, PEOPLE_SCALE * 0.9));
-      this.carter.set(cn, this.tmpM, t.trip.id * 0.7, moved > 1e-4 ? 1 : 0, 0, 2.0); // [Bewohner]
+      this.carter.set(cn, this.tmpM, t.trip.id * 0.7, moved > 1e-4 ? 1 : 0, 0, 2.0); // [Residents]
       CART_POS.push({ x: cx, y: cz, ox: false });
       hn++; cn++;
     }
@@ -511,7 +512,7 @@ export class TransportFx {
       if (!L) {
         const el = document.createElement("div");
         el.className = "tr-site";
-        el.title = "Anklicken: Arbeitsplatz ansehen";
+        el.title = T.site.title;
         const id = b.id;
         el.addEventListener("pointerdown", (e) => { e.stopPropagation(); this.onSiteClick(id); });
         this.host.appendChild(el);
@@ -527,11 +528,11 @@ export class TransportFx {
       if (!vis) continue;
       const sm = f.smithy;
       const icon = b.kind === "mine" ? "⛏" : b.kind === "kiln" ? "♨" : "🔥";
-      const name = b.kind === "mine" ? "Erzgrube" : b.kind === "kiln" ? "Kohlenmeiler" : "Schmelzofen";
-      const st = b.kind === "kiln" ? (sm?.meiler?.phase === "brennt" ? "schwelt" : sm?.meiler?.phase === "kuehlt" ? "kühlt aus" : "wird geschichtet")
-        : b.kind === "smelter" ? (sm?.smelting ? "glüht" : "") : (SITE_ENV.mining ? "in Betrieb" : "");
+      const name = b.kind === "mine" ? T.site.mine : b.kind === "kiln" ? T.site.kiln : T.site.smelter;
+      const st = b.kind === "kiln" ? (sm?.meiler?.phase === "brennt" ? T.site.smoulders : sm?.meiler?.phase === "kuehlt" ? T.site.cools : T.site.stacking)
+        : b.kind === "smelter" ? (sm?.smelting ? T.site.glows : "") : (SITE_ENV.mining ? T.site.running : "");
       const key = `${icon}|${name}|${st}`;
-      if (key !== L.key) { L.key = key; L.el.innerHTML = `<span class="i">${icon}</span>${name}${st ? ` <span class="s">${st}</span>` : ""}`; L.el.classList.toggle("hot", st === "glüht" || st === "schwelt"); }
+      if (key !== L.key) { L.key = key; L.el.innerHTML = `<span class="i">${icon}</span>${name}${st ? ` <span class="s">${st}</span>` : ""}`; L.el.classList.toggle("hot", st === T.site.glows || st === T.site.smoulders); }
       const x = (this.v.x * 0.5 + 0.5) * f.w, y = (-this.v.y * 0.5 + 0.5) * f.h;
       L.el.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) scale(${f.camDist > 45 ? 0.9 : 1})`;
     }

@@ -1,81 +1,81 @@
-# Besondere Figuren
+# Special Figures
 
-Vier eigene Figuren kommen nacheinander als Fremde ins Dorf. Jede hat einen eigenen Beruf, ein extremes Temperament und eigene „Einfälle“, die Jeff entscheidet (mit Regel-Rückfall). Der gesamte Code liegt in `server/figures.ts`; alle anderen Dateien bekommen nur kleine Hook-Zeilen, die mit `[Figuren]` markiert sind.
+Four special figures arrive one after another as strangers in the village. Each has its own job, an extreme temperament and its own "impulses", which Jeff decides (with a rule-based fallback). All the code is in `server/figures.ts`; all other files only get small hook lines marked `[Figures]`.
 
-| Figur | Name | Beruf (Job) | Kurz |
+| Figure | Name | Job | In brief |
 |---|---|---|---|
-| Chaot | Veit Haberkorn (m, 31) | Gaukler (`juggler`) | Wirbelwind, nicht böse; Gerüchte, Saufgelage, Wettrennen, Streiche, Kinder-Ausflüge, Unsinns-Ideen, Narren-Anträge, Kuppelei/Keil, Geschenke |
-| Philosoph | Severin Hagedorn (m, 52) | Philosoph (`philosopher`) | unbequeme Fragen (Teilen, Obrigkeit, Gewissen, Fremde, Neues), lockert Überzeugungen, rüttelt Gewissen, streitet mit dem Pfarrer, Leserbriefe, Ratsreden |
-| Mathematiker | Konrad Eichler (m, 44) | Rechenmeister (`mathematician`) | zählt und misst, macht Versuche vor Zeugen zuverlässiger, widerlegt Aberglauben, Prognosen aus dem echten Zustand, Kornkauf- und Abgabe-Anträge; unnahbar |
-| Esoterikerin | Selma Wendrich (w, 38) | Sterndeuterin (`mystic`) | Pendel, Sterne, Mondkräuter; erfindet neue Aberglauben zur Laufzeit, verkauft Amulette, Brunnensegen-Antrag, spottet über Kirche und Rechenmeister |
+| Chaotic | Veit Haberkorn (m, 31) | Juggler (`juggler`) | Whirlwind, not evil; rumors, drinking bouts, races, pranks, children's outings, nonsense ideas, fool's motions, matchmaking/wedge-driving, gifts |
+| Philosopher | Severin Hagedorn (m, 52) | Philosopher (`philosopher`) | uncomfortable questions (sharing, authority, conscience, strangers, novelty), loosens beliefs, shakes consciences, argues with the priest, letters to the editor, council speeches |
+| Mathematician | Konrad Eichler (m, 44) | Master of reckoning (`mathematician`) | counts and measures, makes experiments before witnesses more reliable, refutes superstition, forecasts from the real state, grain-purchase and levy motions; aloof |
+| Esoteric | Selma Wendrich (f, 38) | Stargazer (`mystic`) | pendulum, stars, moon herbs; invents new superstitions at runtime, sells amulets, well-blessing motion, mocks the church and the master of reckoning |
 
-Engel und Dämon sind **nicht** gebaut. Eine neue Figur braucht nur einen Eintrag in `FIG_DEFS` und `KINDS`, einen `xxxAct`-Zweig und Gewichte in `options()`.
+Angel and demon are **not** built here. A new figure only needs an entry in `FIG_DEFS` and `KINDS`, an `xxxAct` branch and weights in `options()`.
 
-## Ablauf
-- **Ankunft:** Alte Spielstände ohne `figures`-Eintrag planen den Gaukler in 2–4 Dorftagen ein, die anderen in zufälliger Reihenfolge jeweils 14–28 Tage später. Gemessen ab dem Live-Stand: Gaukler an Tag +3/4, die anderen zwischen +21 und +71. Zur Unterkunft wird ein leeres Haus genommen; sonst ein Gastgeber mit offenem Herzen, sonst das Gasthaus. Danach laufen `life.ensure`, `ai.stranger`, `drama.onArrival`, eine Chronik-Zeile und erste Eindrücke bei den Dorfbewohnern.
-- **Fremde verboten** (`drama.strangersAllowed()` ist false): Der Dorfrat bekommt die Frage „Darf X sich niederlassen, obwohl Fremde nicht mehr bleiben dürfen?“ (ext `einlass`). Bei Nein wird die Ankunft um 20–40 Tage verschoben und erneut gefragt. Der Szenario-Test hat das geprüft: angenommen 21:16, danach Einzug.
-- **Gott-Modus:** Gruppe „Besondere Figuren“ mit 4 Knöpfen (`fig_chaot`, `fig_philosoph`, `fig_mathematiker`, `fig_esoteriker`). Ist die Figur schon da, gibt es kein Duplikat, nur die Chronik-Zeile „… ist schon im Dorf“.
-- **Einfälle:** Jede Figur hat alle paar Tage einen Einfall. `options()` liefert die Regelgewichte aus dem Dorfzustand. Der Gaukler würfelt in 35 % der Fälle reine Laune; sonst entscheidet `ai.askChoice` (Persona plus Lage), mit der Regel als Rückfall. Höchstens ein Ratsantrag je Figur alle 30 Tage.
-- **Alltag** (`decide`-Hook): jonglieren (kleines Einkommen), Kesselflicken, Philosophieren vor dem Gasthaus und auf dem Platz, Felder und Waagen vermessen (mit Chance auf falsche Gewichte, was eine Fehde mit Händler oder Müller auslöst), Amulette, Pendel, Mondkräuter. Der Rechenmeister geht zu laufenden Versuchen.
-- **Zuhören** (`hear`-Hook): Beim Philosophen ist der Zuhörer 4 Tage lang „gelockert“, mit 60 % weniger effektivem Starrsinn; selten wird sein Gewissen erschüttert. Beim Gaukler steigt die Nähe zum Chaos; ab einem Schwellwert driften Temperament und Überzeugungen leicht (gedeckelt bei 0,15). Die Sterndeuterin bezaubert Ängstliche und Unglückliche. Der Rechenmeister wirkt kühl.
-- **Lager:** Fans und Gegner ergeben sich aus den Beziehungen. Sind beim Gaukler genug Gegner da (≥ 6 und ≥ 25 % der Fans oder Ruf < −0,25; frühestens 20 Tage nach Ankunft; 45 Tage Abstand), beantragt ein Gegner im Dorfrat die **Verbannung** (ext `verbannung`, bei Ja `drama.depart(…, "verbannt")`). Skeptiker und fromme Kirchgänger werden der Sterndeuterin langsam abgeneigt, Hüter werden ihr gewogen. Der Pfarrer predigt sonntags gegen die Figuren.
-- **Ratsreden:** In `councilTally` empfiehlt jede anwesende Figur Ja oder Nein, passend zu ihrem Charakter. Das verschiebt die Neigungen ihrer Anhänger; es entsteht eine Story „ratsrede“.
-- **Aberglaube:** Die Sterndeuterin erfindet neue Hypothesen `eso_<key>`: 10 falsche und 3 echte Kräuterwirkungen (Johanniskraut, Weidenrinde, Kamille), mit 12 % Chance auf eine wahre. Sie stehen in `figures.hyps` im Spielstand und werden beim Laden in `HYPS`/`HYP` neu registriert. Der Rechenmeister setzt die Erfolgswahrscheinlichkeit eines Versuchs vor Zeugen auf 0,97/0,03 statt 0,88/0,07 und widerlegt den verbreitetsten falschen Glauben mit Zahlen.
-- **Prognosen:** Der Rechenmeister rechnet aus dem 7-Tage-Verlauf des Vorrats, der Bevölkerung und der Jahreszeit: „Der Vorrat reicht nicht bis zum Frühling“. Ist es knapp, beantragt er einen Kornkauf (ext `kornkauf`). Das läuft über den Kornwagen aus `land.ts` (`extMotions.land_korn.apply`), damit nie doppelt gekauft wird; Preis 0,4 wie dort. Bei ungerecht verteilter Last beantragt er eine niedrigere Abgabe (ext `abgabe`). Prognosen werden nachgeprüft; trifft eine zu, entsteht eine Story „Der Rechenmeister hatte recht“.
-- **Dorfbote:** `newspaper.publish` ruft `figures.leserbrief(issue)` auf und hängt einen Artikel vom Typ `meinung` an („Leserbrief – …“). Der Philosoph schreibt am häufigsten; Briefe antworten aufeinander („Auf den Brief von … in der letzten Ausgabe“). Sonntags formuliert ein einziger LLM-Aufruf optional einen Brief frei.
-- **Panel:** `detail()` liefert `figur {kind,title,wesen,fans,foes}` (Abzeichen „★ Titel“, Wesen-Zeile, Anhänger und Gegner) bzw. für normale Bewohner `figurLager` (Lager-Schlagworte, z. B. „trägt ein Amulett“).
-- **Persona:** `persona.ts` hängt `figures.personaLine(a)` an. Für Figuren ist das ihre Persona, für andere ihre Haltung zu den Figuren.
-- **Aussehen** (`client/three/people.ts`): Gaukler mit zweizipfliger Narrenkappe mit Glöckchen, gelbem Schurz und Bällen. Philosoph mit breitem grauem Wanderhut, Kutte mit Strickgürtel und Wanderstab. Rechenmeister mit schwarzem Barett, weißem Kragen und Rechentafel. Sterndeuterin mit hohem Spitzhut mit goldenem Mond, Sternenschal und Pendel.
+## Flow
+- **Arrival:** Old saves without a `figures` entry schedule the juggler in 2–4 village days, the others in random order 14–28 days apart. Measured from the live state: juggler on day +3/4, the others between +21 and +71. For lodging an empty house is taken; otherwise a host with an open heart, otherwise the inn. After that `life.ensure`, `ai.stranger`, `drama.onArrival`, a chronicle line and first impressions among the villagers follow.
+- **Strangers forbidden** (`drama.strangersAllowed()` is false): The village council is asked "May X settle even though strangers may no longer stay?" (ext `einlass`). If the answer is no, the arrival is postponed by 20–40 days and asked again. The scenario test checked this: accepted at 21:16, then moved in.
+- **God mode:** Group "Special Figures" with 4 buttons (`fig_chaot`, `fig_philosoph`, `fig_mathematiker`, `fig_esoteriker`). If the figure is already there, no duplicate is created, only the chronicle line "… is already in the village".
+- **Impulses:** Each figure has an impulse every few days. `options()` supplies the rule weights from the village state. The juggler rolls pure whim in 35% of cases; otherwise `ai.askChoice` decides (persona plus situation), with the rule as fallback. At most one council motion per figure every 30 days.
+- **Everyday life** (`decide` hook): juggling (small income), tinkering, philosophizing in front of the inn and on the square, measuring fields and scales (with a chance of false weights, which triggers a feud with the merchant or miller), amulets, pendulum, moon herbs. The master of reckoning goes to ongoing experiments.
+- **Listening** (`hear` hook): With the philosopher the listener is "loosened" for 4 days, with 60% less effective stubbornness; rarely is their conscience shaken. With the juggler the closeness to chaos rises; above a threshold, temperament and beliefs drift slightly (capped at 0.15). The stargazer enchants the fearful and unhappy. The master of reckoning comes across as cool.
+- **Camps:** Fans and opponents follow from the relationships. If there are enough opponents of the juggler (≥ 6 and ≥ 25% of the fans, or reputation < −0.25; at the earliest 20 days after arrival; 45 days apart), an opponent moves for **banishment** in the village council (ext `verbannung`, on yes `drama.depart(…, "verbannt")`). Skeptics and devout churchgoers slowly turn against the stargazer, keepers become fond of her. The priest preaches against the figures on Sundays.
+- **Council speeches:** In `councilTally` each figure present recommends yes or no, fitting their character. This shifts the leanings of their followers; a story "ratsrede" is created.
+- **Superstition:** The stargazer invents new hypotheses `eso_<key>`: 10 false and 3 true herb effects (St. John's wort, willow bark, chamomile), with a 12% chance of a true one. They are stored in `figures.hyps` in the save and re-registered in `HYPS`/`HYP` on loading. The master of reckoning sets the success probability of an experiment before witnesses to 0.97/0.03 instead of 0.88/0.07 and refutes the most widespread false belief with numbers.
+- **Forecasts:** The master of reckoning calculates from the 7-day trend of the stores, the population and the season: "The stores won't last until spring". If it is tight, he moves for a grain purchase (ext `kornkauf`). This goes through the grain wagon from `land.ts` (`extMotions.land_korn.apply`), so that nothing is ever bought twice; price 0.4 as there. If the burden is distributed unfairly, he moves for a lower levy (ext `abgabe`). Forecasts are checked afterwards; if one comes true, a story "The master of reckoning was right" is created.
+- **Village gazette:** `newspaper.publish` calls `figures.leserbrief(issue)` and appends an article of type `meinung` ("Letter to the editor – …"). The philosopher writes most often; letters answer one another ("In reply to the letter from … in the last issue"). On Sundays a single LLM call optionally words a letter freely.
+- **Panel:** `detail()` returns `figur {kind,title,wesen,fans,foes}` (badge "★ Title", nature line, followers and opponents) or, for ordinary villagers, `figurLager` (camp keywords, e.g. "carries an amulet").
+- **Persona:** `persona.ts` appends `figures.personaLine(a)`. For the figures this is their persona, for others their attitude toward the figures.
+- **Appearance** (`client/three/people.ts`): Juggler with a two-pointed jester's cap with bells, yellow apron and balls. Philosopher with a broad gray traveling hat, a cowl with a rope belt and a walking staff. Master of reckoning with a black beret, white collar and reckoning board. Stargazer with a tall pointed hat with a golden moon, a star-patterned shawl and a pendulum.
 
-## Geänderte Dateien (Hooks, alle mit `[Figuren]` markiert)
-- `server/figures.ts`: **neu**, die ganze Logik.
-- `server/sim.ts`: Import; `figures?` im SaveState; Feld `figures`; Hemdfarben für die neuen Berufe; Hooks in `decide`, `hear`, `step`, `daily`, `god`, `detail`, `save` und `load`.
-- `server/drama.ts`: QKind `"ext"`; `Question.ext/arg/by`; `ExtMotion`; `extMotions`, `motion(q)`, `hasMotion(ext,key?)`; ext-Fälle in `qText`/`lean`/`applyVote`; in `councilTally` der Aufruf `figures.councilSpeech`. Dazu ein kleiner Schutz: eine Steuerfrage ohne Wirkung („von 0 % auf 0 %“) wird nicht mehr vorgelegt. `land.ts` nutzt dieselbe ext-Schnittstelle.
-- `server/knowledge.ts`: `finishExperiment` nutzt `figures.experimentOdds(...)` mit dem Standard 0,88/0,07.
+## Changed files (hooks, all marked `[Figures]`)
+- `server/figures.ts`: **new**, all the logic.
+- `server/sim.ts`: import; `figures?` in SaveState; field `figures`; shirt colors for the new jobs; hooks in `decide`, `hear`, `step`, `daily`, `god`, `detail`, `save` and `load`.
+- `server/drama.ts`: QKind `"ext"`; `Question.ext/arg/by`; `ExtMotion`; `extMotions`, `motion(q)`, `hasMotion(ext,key?)`; ext cases in `qText`/`lean`/`applyVote`; in `councilTally` the call `figures.councilSpeech`. In addition a small safeguard: a tax question without effect ("from 0% to 0%") is no longer put forward. `land.ts` uses the same ext interface.
+- `server/knowledge.ts`: `finishExperiment` uses `figures.experimentOdds(...)` with the default 0.88/0.07.
 - `server/newspaper.ts`: `figures.leserbrief(issue)` in `publish()`.
-- `server/ai/persona.ts`: eine zusätzliche Zeile für `personaLine`.
-- `server/speech.ts`: JOB_DE-Einträge. `server/main.ts`: `FIG_GODS` in `GODS`.
-- `shared/protocol.ts` (nur ergänzt): neue Job-Werte, `AgentDetail.figur?`, `AgentDetail.figurLager?`, 4 GodEvents.
-- `client/labels.ts`: Berufsnamen m/w. `client/figures.ts` (**neu**): Gott-Knöpfe und `renderFigur`. `client/ui3d.ts`: Import, Gott-Gruppe und `renderFigur(d)`. `client/three/people.ts`: Hüte, Kleidung, Requisiten.
+- `server/ai/persona.ts`: one additional line for `personaLine`.
+- `server/speech.ts`: JOB_DE entries. `server/main.ts`: `FIG_GODS` in `GODS`.
+- `shared/protocol.ts` (additions only): new job values, `AgentDetail.figur?`, `AgentDetail.figurLager?`, 4 GodEvents.
+- `client/labels.ts`: job names m/f. `client/figures.ts` (**new**): god buttons and `renderFigur`. `client/ui3d.ts`: import, god group and `renderFigur(d)`. `client/three/people.ts`: hats, clothing, props.
 
-## Tuning (offline, KI aus, 120 Dorftage ab Live-Stand Jahr 5 Tag 79, 3 Seeds, Vergleich ohne Figuren)
-Mit Figuren laufen alle Seeds ohne Absturz durch; die Save/Load-Rundreise ist ok; 120 Tage dauern etwa 27–31 s.
+## Tuning (offline, AI off, 120 village days from the live state year 5 day 79, 3 seeds, compared without figures)
+With figures all seeds run through without a crash; the save/load round trip is ok; 120 days take about 27–31 s.
 
-| | ohne Figuren (Seed 0/1/2) | mit Figuren (Seed 0/1/2) |
+| | without figures (seed 0/1/2) | with figures (seed 0/1/2) |
 |---|---|---|
-| Bevölkerung (Start 71) | 79 / 74 / 73 | 77–80 / 81 / 77 (Min. 71) |
-| Diversität der Überzeugungen (Mittel der SD, Start 0,403) | 0,424 / 0,400 / 0,407 | 0,409–0,427 / 0,406 / 0,407 |
-| Verbreitung falscher Aberglauben (Start 0,070) | 0,054 / 0,058 / 0,057 | 0,022–0,031 / 0,028 / 0,038 |
-| Mittlerer Starrsinn (Start 0,539) | 0,539 / 0,538 / 0,513 | 0,49–0,50 / 0,48 / 0,47 |
+| Population (start 71) | 79 / 74 / 73 | 77–80 / 81 / 77 (min. 71) |
+| Diversity of beliefs (mean of the SDs, start 0.403) | 0.424 / 0.400 / 0.407 | 0.409–0.427 / 0.406 / 0.407 |
+| Spread of false superstitions (start 0.070) | 0.054 / 0.058 / 0.057 | 0.022–0.031 / 0.028 / 0.038 |
+| Mean stubbornness (start 0.539) | 0.539 / 0.538 / 0.513 | 0.49–0.50 / 0.48 / 0.47 |
 
-Die Mittelwerte der Überzeugungen verschieben sich mit Figuren in Richtung Neues und Fremde (+0,05) und weg von Obrigkeit (−0,05).
+With figures, the mean beliefs shift toward novelty and strangers (+0.05) and away from authority (−0.05).
 
-**Was die Figuren taten (typischer Seed):**
-- **Gaukler:** etwa 7 Gerüchte (wahr, Versöhnung oder Keil), 3–5 Wettrennen, 2–5 Gelage, 2–4 Streiche am Pfarrer (Fehde Franz Wolf gegen Veit, St. 1–3, einmal mit Prügelei), 3–6 Kinder-Ausflüge (ein Kind verirrt sich und wird wiedergefunden), 4–11 Unsinns-Ideen (eine davon führte zu echtem Fund und neuem Land), 2–3 Narren-Anträge, Kuppelei, 3–7 Geschenke. Rund 300–450 Chaos-Drift-Schritte bei Anhängern. Fans 24–26, Gegner 4–8.
-- **Philosoph:** 5–9 Disputationen, 3–7 Einzelgespräche, 2–4 Streite mit dem Pfarrer (Fehde Wolf gegen Severin „über Gott und Gewissen“, bis St. 2), 2–3 Leserbriefe, Ratsanträge (Armenhilfe, Abgabe verweigern), 6–10 Gewissenserschütterungen, mehrere tausend Lockerungs-Drift-Schritte.
-- **Rechenmeister:** 2–8 Widerlegungen, 2–6 Prognosen, 3–7 Messungen (3–5 falsche Gewichte entdeckt, Fehde mit Pichler), 11 mitgezählte Versuche, Kornkauf-Antrag, Abgabe-Antrag, 2–5 Leserbriefe. Ruf um 0, Gegner 2–5: wie gewollt schwierig.
-- **Sterndeuterin:** 3–5 neue Aberglauben je Lauf. Beispiele: „Pendel erkennt schlechtes Wasser“ (4–8 Gläubige), „Schweigen bei Sternschnuppen bringt Glück“ (13), „Vollmondbad schenkt Kindersegen“. In Seed 0 war einmal die wahre „Kamillendampf gegen Kinderhusten“ dabei, mit 21 Überzeugten. Dazu 60–70 Amulette, 2–8 Wahrsagungen, Rituale und Spott. Fans 22–26, Gegner 5–9. Fehden mit dem Pfarrer (bis St. 3) und dem Rechenmeister („über Zahlen und Sterne“, bis St. 2). In Seed 0 hat sie geheiratet und ein Kind bekommen.
+**What the figures did (typical seed):**
+- **Juggler:** about 7 rumors (true, reconciliation or wedge), 3–5 races, 2–5 binges, 2–4 pranks on the priest (feud Franz Wolf against Veit, lvl 1–3, once with a brawl), 3–6 children's outings (a child gets lost and is found again), 4–11 nonsense ideas (one of them led to a real find and new land), 2–3 fool's motions, matchmaking, 3–7 gifts. Around 300–450 chaos-drift steps among followers. Fans 24–26, opponents 4–8.
+- **Philosopher:** 5–9 disputations, 3–7 one-on-one conversations, 2–4 quarrels with the priest (feud Wolf against Severin "about God and conscience", up to lvl 2), 2–3 letters to the editor, council motions (poor relief, refuse the levy), 6–10 conscience shakings, several thousand loosening-drift steps.
+- **Master of reckoning:** 2–8 refutations, 2–6 forecasts, 3–7 measurements (3–5 false weights discovered, feud with Pichler), 11 experiments counted, grain-purchase motion, levy motion, 2–5 letters to the editor. Reputation around 0, opponents 2–5: difficult, as intended.
+- **Stargazer:** 3–5 new superstitions per run. Examples: "The pendulum detects bad water" (4–8 believers), "Silence at shooting stars brings luck" (13), "A full-moon bath grants blessing with children". In seed 0 the true "Chamomile steam against children's cough" was once among them, with 21 convinced. In addition 60–70 amulets, 2–8 fortune tellings, rituals and mockery. Fans 22–26, opponents 5–9. Feuds with the priest (up to lvl 3) and the master of reckoning ("about numbers and stars", up to lvl 2). In seed 0 she married and had a child.
 
-**Dorfratsabstimmungen durch die Figuren (Beispiele):**
-- Kornkauf des Rechenmeisters über den Kornwagen: 2125 Taler für 5313 Rationen, angenommen 32:13 bzw. 22:19.
-- Verbannung des Gauklers: in jedem Lauf 1–2 Mal beantragt, abgelehnt mit 19:21, 17:24, 14:28, 12:29 und 11:30. Im Szenario mit erzwungener Ablehnung wurde er verbannt (35:4).
-- Narren-Anträge: Narrenfest monatlich angenommen 35:9 und 28:9; „Esel des Müllers Ehrenmitglied“ angenommen 26:19; Abgabe abschaffen angenommen 24:13.
-- Brunnensegen (30 Taler an Selma): angenommen 24:17 und 28:15.
-- Abgabe nach Rechnung des Rechenmeisters senken: angenommen 34:10. Abgabe verweigern (Philosoph): angenommen 27:17 und 26:18.
-- Dazu kommen in fast jedem Rat Ratsreden: „Dafür warb vor allem Veit Haberkorn …“, „dagegen Selma Wendrich …“.
+**Village council votes caused by the figures (examples):**
+- Grain purchase by the master of reckoning via the grain wagon: 2125 coins for 5313 rations, accepted 32:13 and 22:19.
+- Banishment of the juggler: moved 1–2 times in every run, rejected with 19:21, 17:24, 14:28, 12:29 and 11:30. In the scenario with a forced rejection he was banished (35:4).
+- Fool's motions: monthly fool's festival accepted 35:9 and 28:9; "the miller's donkey as honorary member" accepted 26:19; abolish the levy accepted 24:13.
+- Well blessing (30 coins to Selma): accepted 24:17 and 28:15.
+- Lower the levy according to the master of reckoning's calculation: accepted 34:10. Refuse the levy (philosopher): accepted 27:17 and 26:18.
+- In addition, almost every council has council speeches: "Veit Haberkorn campaigned mostly in favor …", "Selma Wendrich against …".
 
-## KI-Lauf (Nemotron über `ai.dialogue`, Figuren per Gott-Knopf geholt)
-- Severin zum Pfarrer: „Wolf, du predigst von Strafe, aber wo ist die Gerechtigkeit, wenn der Hunger einen holt?“ und „Und wer betet und trotzdem hungert – hat er dann keinen Glauben genug?“
-- Severin über eine gefundene Geldbörse: „Aber wem gehört sie wirklich?“ und „Und wenn die Besitzerin selbst am Boden liegt? Hört sich dein Gewissen dann nicht an?“
-- Severin zu Paul: „Fluss? Oder Damm, der bricht, wenn der Druck zu groß wird?“
-- Konrad zu Selma: „Ich zählte zwanzig Nächte. Immer gleich. Kein einziges Mal hat es sich bewegt, bevor ich schaute.“ Selma antwortet: „Dann zählen Sie weiter. Aber das Dorf schwört auf das Zeichen.“
-- Konrad zu Paula: „Ein kluger Mann hortet, damit morgen noch jemand isst …“
-- Selma zum Pfarrer: „Die Zeichen am Himmel sind klar. Du predigst nur das, was du siehst.“ und „Recht haben und recht haben – das sind zwei paar Schuhe.“
-- Veit zum Pfarrer: „Franz, du biederer Mönch. Du starrst in deine Bibel, aber die Welt dreht sich längst weiter.“ und „Neue Ideen bringen Fortschritt, sonst verhungern wir bald.“
+## AI run (Nemotron via `ai.dialogue`, figures summoned by god button)
+- Severin to the priest: "Wolf, you preach of punishment, but where is the justice when hunger takes one?" and "And whoever prays and still goes hungry – does he not have enough faith?"
+- Severin about a found purse: "But to whom does it truly belong?" and "And if the owner herself lies in the dust? Does your conscience not speak then?"
+- Severin to Paul: "River? Or dam that breaks when the pressure gets too great?"
+- Konrad to Selma: "I counted twenty nights. Always the same. Not once did it move before I looked." Selma answers: "Then keep counting. But the village swears by the sign."
+- Konrad to Paula: "A wise man hoards so that tomorrow someone still eats …"
+- Selma to the priest: "The signs in the sky are clear. You only preach what you see." and "To be right and to be right – those are two different pairs of shoes."
+- Veit to the priest: "Franz, you upright monk. You stare into your Bible, but the world has long since moved on." and "New ideas bring progress, or we will soon starve."
 
-## Bekannte Lücken
-- Die Rollen von A und B vertauscht Nemotron gelegentlich. Das liegt am allgemeinen Dialogsystem in `brain.ts`, nicht an den Figuren.
-- Leserbriefe sind Vorlagen mit Varianten; nur sonntags formuliert höchstens ein LLM-Aufruf einen Brief frei.
-- Gaukler und Sterndeuterin sammeln 250–480 Taler an (Dorfmittel etwa 330).
-- Die Fragen „Darf X bleiben?“ aus `drama.onArrival` können eine Figur auch abweisen. Im Seed 2 musste der Rechenmeister weiterziehen (18:19); das ist gewollt.
-- Für eine Figur ist der normale Wegzug aus Unglück abgeschaltet: Sie gehen nur durch Verbannung, Ratsentscheid oder Tod.
+## Known gaps
+- Nemotron occasionally swaps the roles of A and B. This is down to the general dialogue system in `brain.ts`, not to the figures.
+- Letters to the editor are templates with variants; only on Sundays at most one LLM call words a letter freely.
+- Juggler and stargazer accumulate 250–480 coins (village funds about 330).
+- The questions "May X stay?" from `drama.onArrival` can also reject a figure. In seed 2 the master of reckoning had to move on (18:19); that is intended.
+- For a figure, the normal departure out of unhappiness is switched off: they only leave through banishment, council decision or death.

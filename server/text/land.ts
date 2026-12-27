@@ -1,0 +1,198 @@
+// Texts of the land module (exploration, place names, fields, food shortage), per language.
+import { tx } from "../../shared/i18n.ts";
+import type { PlaceKind } from "../../shared/protocol.ts";
+
+type PlaceText = { name: string; at: string };
+
+const en = {
+  /** generated places: `name` (title) and `at` ("where" phrase starting with a preposition) */
+  places: {
+    alder: { name: "Alder Brook Clearing", at: "in the clearing by Alder Brook" },
+    meadow: { name: "Pondside Meadow", at: "in the meadow by the pond" },
+    slope: { name: "Sunny Slope", at: "on the sunny slope" },
+    valley: { name: "East Valley Bottomland", at: "in the bottomland of the East Valley" },
+    berryThicket: { name: "Berry Thicket by the North Wood", at: "at the berry thicket" },
+    bramble: { name: "Bramble Slope", at: "on the bramble slope" },
+    mushroom: { name: "Mushroom Grounds in the Pine Wood", at: "in the mushroom grounds" },
+    gameTrail: { name: "Game Trail on the Ridge", at: "on the game trail" },
+    wallow: { name: "Stag Wallow in the Pine Wood", at: "at the stag wallow" },
+    pond: { name: "Fishing Ground at the Pond", at: "at the pond" },
+    trout: { name: "Trout Brook", at: "at the trout brook" },
+    clay: { name: "Clay Pit", at: "at the clay pit" },
+    quarry: { name: "Quarry at Rock Head", at: "in the quarry" },
+    ruin: { name: "Old Castle Ruin", at: "at the old castle ruin" },
+  } as Record<string, PlaceText>,
+  /** "where" phrases for a villager far from the village without a known place */
+  outEast: "out in the East Valley",
+  outSouth: "out in the south",
+  outside: "out beyond the village",
+
+  kind: {
+    fertile: "fertile land", berries: "berry bushes", mushrooms: "a mushroom ground", hunting: "rich hunting grounds",
+    fishing: "a fishing ground", clay: "a clay pit", stone: "a quarry", ruins: "an old ruin",
+  } as Record<PlaceKind, string>,
+  discoveredChron: {
+    fertile: (who: string, place: string) => `${who} has discovered fertile land beyond the known fields: ${place}. One could clear it there and lay out new fields.`,
+    berries: (who: string, place: string) => `${who} comes back with full hands: berries grow in abundance at ${place}.`,
+    mushrooms: (who: string, place: string) => `${who} has found a mushroom ground in the forest: ${place}.`,
+    hunting: (who: string, place: string) => `${who} has found game tracks – ${place} promises rich hunting.`,
+    fishing: (who: string, place: string) => `${who} has discovered a fishing ground: ${place}. The fish are thick there.`,
+    clay: (who: string) => `${who} has found a clay pit – good clay for walls and ovens.`,
+    stone: (who: string, place: string) => `${who} has found solid stone at Rock Head: ${place}.`,
+    ruins: (who: string) => `${who} has come upon an old castle ruin. Moss-grown walls – who might have lived here once?`,
+  } as Record<PlaceKind, (who: string, place: string) => string>,
+  discoveredStory: (who: string, kind: string, place: string) => `${who} has discovered ${kind}: ${place}.`,
+  discoveredMemory: (kind: string, place: string) => `Discovered ${kind}: ${place}.`,
+  discoveredHousehold: (who: string, kind: string, place: string) => `${who} has discovered ${kind} (${place}).`,
+  ruinCoins: (n: number) => `Found ${n} old coins in the ancient ruin.`,
+
+  // ------- tasks
+  fishWalk: (at: string) => `goes fishing ${at}`,
+  fishDo: (at: string) => `fishes ${at}`,
+  noFish: (at: string) => `Not a single fish ${at}.`,
+  fishCatch: (name: string, at: string) => `${name} returns from ${at.replace(/^(at|in|on|by|near) /, "")} with a splendid catch.`,
+  riverWalk: "goes to the river with a fishing rod",
+  riverDo: "fishes in the river",
+  berries: "berries",
+  mushrooms: "mushrooms",
+  gatherWalk: (what: string, at: string) => `goes to pick ${what} ${at}`,
+  gatherDo: (what: string, at: string) => `picks ${what} ${at}`,
+  gatherStory: (name: string, what: string, at: string) => `${name} brings home a full basket of ${what} ${at.replace(/^(at|in|on|by|near) /, "from ")}.`,
+  forageWalk: "goes into the forest to look for something edible",
+  forageDo: "looks for nuts, roots and herbs",
+  clearWalk: (at: string) => `goes to the clearing site ${at}`,
+  clearForest: "fells trees and digs out stumps",
+  clearOpen: "breaks new ground with hoe and plough",
+  quarryWalk: "goes to the quarry",
+  clayWalk: "goes to the clay pit",
+  quarryDo: "breaks stone in the quarry",
+  clayDo: "digs clay in the clay pit",
+  newFieldWalk: "goes to the new field",
+  newFieldDo: { spring: "sows the new field", summer: "weeds the new field", other: "harvests the new field" },
+  grainWalk: "hurries to the grain wagon",
+  grainDo: "unloads grain sacks from the wagon",
+
+  // ------- chronicle
+  clearedChron: (place: string, n: number) => `New farmland: ${place} has been cleared – ${n} new fields. Grain is to grow there next year.`,
+  clearingProgress: (at: string, done: number, total: number) => `The clearing ${at} is making progress: ${done} of ${total} fields have been made arable.`,
+  rationHard: "Emergency rations! The stores are almost empty, everyone gets only a handful.",
+  rationLight: "Provisions are running short – from today the portions are smaller.",
+  rationEnd: "The rations are lifted again – there is enough to eat.",
+  emergencyBuy: (r: string) => `In the greatest need the village council sends for a grain merchant without a lengthy vote. ${r}`,
+  councilBuy: (r: string) => `The community buys extra grain. ${r}`,
+  grainOrdered: (cost: number) => `${cost} coins from the common purse; the grain wagon should arrive in a day or two.`,
+  grainArrived: (amount: number, cost: number) => `The grain wagon has arrived: ${amount} rations of grain for ${cost} coins from the common purse. Relief in the village.`,
+  exploreStory: (name: string, dir: "east" | "south" | "other") =>
+    `${name} has wandered far beyond the known paths and tells of ${dir === "east" ? "the forests and meadows in the east" : dir === "south" ? "the land in the south" : "new land beyond the forest edge"}.`,
+  grainCart: (amount: number) => `Grain wagon on its way (${amount} rations)`,
+
+  // ------- council motions
+  motionGrain: {
+    title: (cost: number) => `Should the community buy about ${cost} coins' worth of grain from foreign traders?`,
+    yes: "A grain merchant will be sent for",
+    no: "We'll get through the winter anyway",
+    lage: (days: number, treasury: number) => `The provisions will last only about ${days} more days. The common purse holds ${treasury} coins.`,
+  },
+  motionClear: {
+    title: (place: string | undefined) => `Should the village clear ${place ?? "the new land"} and turn it into fields?`,
+    yes: "Clearing will be done in winter and between the field work",
+    no: "The land stays as it is",
+    lage: (perFarmer: number) => `There are ${perFarmer} fields per farmer. More land yields more grain, but costs a lot of work.`,
+    applied: (at: string) => `Soon woodcutters and farmers will head out ${at}.`,
+  },
+};
+
+const de: typeof en = {
+  places: {
+    alder: { name: "Lichtung am Erlenbach", at: "auf der Lichtung am Erlenbach" },
+    meadow: { name: "Auwiese am Weiher", at: "auf der Auwiese am Weiher" },
+    slope: { name: "Sonnenhang", at: "am Sonnenhang" },
+    valley: { name: "Talgrund im Osttal", at: "im Talgrund des Osttals" },
+    berryThicket: { name: "Beerenschlag am Nordwald", at: "am Beerenschlag" },
+    bramble: { name: "Brombeerhang", at: "am Brombeerhang" },
+    mushroom: { name: "Pilzgrund im Tannenwald", at: "im Pilzgrund" },
+    gameTrail: { name: "Wildwechsel am Grat", at: "am Wildwechsel" },
+    wallow: { name: "Hirschsuhle im Tannenwald", at: "an der Hirschsuhle" },
+    pond: { name: "Fischgrund am Weiher", at: "am Weiher" },
+    trout: { name: "Forellenbach", at: "am Forellenbach" },
+    clay: { name: "Lehmgrube", at: "an der Lehmgrube" },
+    quarry: { name: "Steinbruch am Felsenkopf", at: "im Steinbruch" },
+    ruin: { name: "Alte Burgruine", at: "bei der alten Burgruine" },
+  },
+  outEast: "draußen im Osttal",
+  outSouth: "draußen im Süden",
+  outside: "draußen vor dem Dorf",
+
+  kind: {
+    fertile: "fruchtbares Land", berries: "Beerensträucher", mushrooms: "einen Pilzgrund", hunting: "reiche Jagdgründe",
+    fishing: "einen Fischgrund", clay: "eine Lehmgrube", stone: "einen Steinbruch", ruins: "eine alte Ruine",
+  },
+  discoveredChron: {
+    fertile: (who, place) => `${who} hat jenseits der bekannten Felder fruchtbares Land entdeckt: ${place}. Dort könnte man roden und neue Äcker anlegen.`,
+    berries: (who, place) => `${who} kommt mit vollen Händen zurück: Am ${place.replace(/^Beerenschlag am /, "")} wachsen Beeren in Hülle und Fülle (${place}).`,
+    mushrooms: (who, place) => `${who} hat im Wald einen Pilzgrund gefunden: ${place}.`,
+    hunting: (who, place) => `${who} hat Wildspuren entdeckt – ${place} verspricht reiche Jagd.`,
+    fishing: (who, place) => `${who} hat einen Fischgrund entdeckt: ${place}. Dort stehen die Fische dicht.`,
+    clay: (who) => `${who} hat eine Lehmgrube gefunden – guter Lehm für Wände und Öfen.`,
+    stone: (who, place) => `${who} hat am Felsenkopf festen Stein gefunden: ${place}.`,
+    ruins: (who) => `${who} ist auf eine alte Burgruine gestoßen. Moosbewachsene Mauern – wer mag hier einst gewohnt haben?`,
+  },
+  discoveredStory: (who, kind, place) => `${who} hat ${kind} entdeckt: ${place}.`,
+  discoveredMemory: (kind, place) => `Habe ${kind} entdeckt: ${place}.`,
+  discoveredHousehold: (who, kind, place) => `${who} hat ${kind} entdeckt (${place}).`,
+  ruinCoins: (n) => `Fand in der alten Ruine ${n} alte Münzen.`,
+
+  fishWalk: (at) => `geht zum Fischen ${at}`,
+  fishDo: (at) => `angelt ${at}`,
+  noFish: (at) => `Kein einziger Fisch ${at}.`,
+  fishCatch: (name, at) => `${name} kommt mit einem prächtigen Fang ${at} zurück.`,
+  riverWalk: "geht mit der Angel an den Fluss",
+  riverDo: "fischt im Fluss",
+  berries: "Beeren",
+  mushrooms: "Pilze",
+  gatherWalk: (what, at) => `geht ${what} sammeln ${at}`,
+  gatherDo: (what, at) => `sammelt ${what} ${at}`,
+  gatherStory: (name, what, at) => `${name} bringt einen vollen Korb ${what} ${at.replace(/^(am|im|an der|auf der|bei der) /, "vom ")} heim.`,
+  forageWalk: "geht in den Wald, um Essbares zu suchen",
+  forageDo: "sucht Nüsse, Wurzeln und Kräuter",
+  clearWalk: (at) => `geht zur Rodung ${at}`,
+  clearForest: "rodet Bäume und gräbt Wurzelstöcke aus",
+  clearOpen: "bricht neues Land mit Hacke und Pflug um",
+  quarryWalk: "geht zum Steinbruch",
+  clayWalk: "geht zur Lehmgrube",
+  quarryDo: "bricht Steine im Steinbruch",
+  clayDo: "sticht Lehm in der Lehmgrube",
+  newFieldWalk: "geht zum neuen Acker",
+  newFieldDo: { spring: "sät auf dem neuen Acker", summer: "jätet auf dem neuen Acker", other: "erntet auf dem neuen Acker" },
+  grainWalk: "eilt zum Kornwagen",
+  grainDo: "lädt Kornsäcke vom Wagen",
+
+  clearedChron: (place, n) => `Neues Ackerland: ${place} ist gerodet – ${n} neue Felder. Im nächsten Jahr soll dort Korn wachsen.`,
+  clearingProgress: (at, done, total) => `Die Rodung ${at} kommt voran: ${done} von ${total} Feldern sind urbar gemacht.`,
+  rationHard: "Notrationen! Die Speicher sind fast leer, jeder bekommt nur noch eine Handvoll.",
+  rationLight: "Die Vorräte werden knapp – ab heute gibt es kleinere Portionen.",
+  rationEnd: "Die Rationen werden wieder aufgehoben – es gibt genug zu essen.",
+  emergencyBuy: (r) => `In höchster Not schickt der Dorfrat ohne lange Abstimmung nach einem Kornhändler. ${r}`,
+  councilBuy: (r) => `Die Gemeinde kauft Korn zu. ${r}`,
+  grainOrdered: (cost) => `${cost} Taler aus der Kasse; in ein, zwei Tagen soll der Kornwagen kommen.`,
+  grainArrived: (amount, cost) => `Der Kornwagen ist da: ${amount} Rationen Korn für ${cost} Taler aus der Gemeinschaftskasse. Erleichterung im Dorf.`,
+  exploreStory: (name, dir) =>
+    `${name} ist weit über die bekannten Wege hinaus gewandert und erzählt von ${dir === "east" ? "den Wäldern und Wiesen im Osten" : dir === "south" ? "dem Land im Süden" : "neuem Land hinter dem Waldrand"}.`,
+  grainCart: (amount) => `Kornwagen unterwegs (${amount} Rationen)`,
+
+  motionGrain: {
+    title: (cost) => `Soll die Gemeinde für etwa ${cost} Taler Korn bei fremden Händlern kaufen?`,
+    yes: "Ein Kornhändler wird bestellt",
+    no: "Man kommt auch so durch den Winter",
+    lage: (days, treasury) => `Die Vorräte reichen nur noch für etwa ${days} Tage. In der Gemeinschaftskasse liegen ${treasury} Taler.`,
+  },
+  motionClear: {
+    title: (place) => `Soll das Dorf ${place ?? "das neue Land"} roden und zu Äckern machen?`,
+    yes: "Im Winter und zwischen der Feldarbeit wird gerodet",
+    no: "Das Land bleibt, wie es ist",
+    lage: (perFarmer) => `Auf jeden Bauern kommen ${perFarmer} Felder. Mehr Land gibt mehr Korn, kostet aber viel Arbeit.`,
+    applied: (at) => `Bald ziehen Holzfäller und Bauern ${at}.`,
+  },
+};
+
+export const T = tx({ en, de });

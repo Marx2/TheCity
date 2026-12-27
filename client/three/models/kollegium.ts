@@ -1,4 +1,4 @@
-// [Gilden] 3D model of the tower of the "Kollegium im Nebel" (server/gilden.ts, BuildingKind "kollegium", 2×2):
+// [Guilds] 3D model of the tower of the "Kollegium im Nebel" (server/gilden.ts, BuildingKind "kollegium", 2×2):
 //   a slim round stone tower with a corbelled top storey, a steep slate cone with a small brass star,
 //   narrow lit windows (a cold blue light in the top window) and a low study annex at its foot.
 //   Mist: a few soft, pale translucent puffs drift slowly around the foot and the top of the tower

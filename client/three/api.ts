@@ -62,7 +62,7 @@ export interface PropsModel {
   setKnown?(known: ((x: number, y: number) => boolean) | null): void;
   /** [Land] per-frame level of detail from the camera position */
   view?(camPos: THREE.Vector3): void;
-  /** [Wirtschaft] per-tile field state (EconomyView.fields char) for the wheat on that tile; null = by season only */
+  /** [Economy] per-tile field state (EconomyView.fields char) for the wheat on that tile; null = by season only */
   setFields?(state: ((x: number, y: number) => string | undefined) | null): void;
   dispose(): void;
 }
