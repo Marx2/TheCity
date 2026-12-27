@@ -19,8 +19,9 @@ import { BELIEF_POLES, persona, relLabel } from "./persona.ts";
 import { HYP } from "../knowledge.ts";
 
 /** jevUrl / llmUrl / dialogUrl undefined = that backend disabled (empty *_URL in env).
- *  jevApiKey: Bearer token for the JEV server (Ollaya: OLLAYA_API_KEY), if it has one. */
-export interface AIOpts { jevUrl?: string; jevModel: string; jevApiKey?: string; llmUrl?: string; llmModel: string; dialogLog?: string; dialogUrl?: string; dialogModel?: string }
+ *  jevApiKey / llmApiKey / dialogApiKey: Bearer token for that server, if it has one
+ *  (e.g. OpenRouter's OPENAI_API_KEY for the writing model). */
+export interface AIOpts { jevUrl?: string; jevModel: string; jevApiKey?: string; llmUrl?: string; llmModel: string; llmApiKey?: string; dialogLog?: string; dialogUrl?: string; dialogModel?: string; dialogApiKey?: string }
 
 export interface DialogueLine { who: "a" | "b"; text: string }
 export interface Script {
@@ -72,7 +73,7 @@ const TOPIC_DE: Record<Topic, string> = {
   fear: "die Seuche, Angst",
 };
 /** how long (real ms) a conversation waits for its LLM dialogue before template lines start */
-export const DIALOGUE_WAIT_MS = 11000; // [Dorfdialog] was 7000; dorf model ~8 s under game load
+export const DIALOGUE_WAIT_MS = 28000; // Glimmer (Splash, shared with the agent session) needs ~10-30 s; was 11000 for the dorf model
 
 const TOPIC_BELIEF: Partial<Record<Topic, string>> = { faith: "Glaube", food: "Teilen", stranger: "Fremde", discovery: "Neues", work: "Obrigkeit" };
 const BELIEF_TOPIC: Record<string, Topic> = { Glaube: "faith", Teilen: "food", Fremde: "stranger", Neues: "discovery", Obrigkeit: "work" };
@@ -107,8 +108,8 @@ export class AIBrain {
   private window = { ...this.stats };
 
   constructor(private sim: Sim, private o: AIOpts) {
-    if (o.llmUrl) this.llm = new Llm({ url: o.llmUrl, model: o.llmModel });
-    if (o.dialogUrl) this.dlg = new Llm({ url: o.dialogUrl, model: o.dialogModel ?? "dorf-dialog" }); // [Dorfdialog]
+    if (o.llmUrl) this.llm = new Llm({ url: o.llmUrl, model: o.llmModel, apiKey: o.llmApiKey });
+    if (o.dialogUrl) this.dlg = new Llm({ url: o.dialogUrl, model: o.dialogModel ?? "dorf-dialog", apiKey: o.dialogApiKey }); // [Dorfdialog]
     this.jev = new Jev(o.jevUrl, o.jevModel, this.llm, o.jevApiKey); // inert when neither URL is set
   }
 
@@ -355,8 +356,10 @@ export class AIBrain {
       if (fa !== fb && x === fa) return "a";
       return k % 2 ? "b" : "a";
     };
-    // [Dorfdialog] distilled model first (short system prompt, as trained); on error/invalid JSON once more with Gemma (if configured)
-    const viaDorf = (): Promise<string> => this.dlg!.chat("Dorfdialog als JSON.", user, 80 + nLines * 50, 14000, 0.85)
+    // [Dorfdialog] dialogue model first, with the full system prompt (Glimmer is not
+    // trained on the terse distilled-model prompt and would answer in plain text);
+    // on error/invalid JSON once more with Gemma (if configured)
+    const viaDorf = (): Promise<string> => this.dlg!.chat(system, user, 80 + nLines * 50, 30000, 0.85)
       .then((t) => { if (!looseJson(t)) throw new Error("dorf: kein JSON"); this.stats.dlgDorf++; return t; })
       .catch((e) => { this.stats.dlgDorfFail++; const llm = this.llm; if ((e as Error)?.name !== "TimeoutError" && llm && llm.available && llm.busy < 3) return llm.chat(system, user, 80 + nLines * 50, 15000, 0.85); throw e; });
     // !dlgOk && !gemOk already returned above, so llm is set when dlgOk is false

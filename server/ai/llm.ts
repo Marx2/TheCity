@@ -2,7 +2,9 @@
 // The server is shared with other services of the user: we keep at most MAX_CONCURRENT
 // requests in flight, use small max_tokens, time out, and back off after errors.
 
-export interface LlmOpts { url: string; model: string }
+/** apiKey: sent as `Authorization: Bearer …` only when set — local servers (vLLM,
+ *  Splash) ignore it, remote gateways (OpenRouter) require it. */
+export interface LlmOpts { url: string; model: string; apiKey?: string }
 
 const MAX_CONCURRENT = 3;
 
@@ -56,13 +58,17 @@ export class Llm {
       const t0 = performance.now();
       this.stats.requests++;
       try {
+        // chat_template_kwargs is a vLLM/Splash local-server knob; remote
+        // gateways (OpenRouter) may reject unknown fields, so send it only
+        // to local addresses.
+        const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|host\.docker\.internal)(:|\/)/.test(this.o.url);
         const res = await fetch(`${this.o.url}/chat/completions`, {
           method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ model: this.o.model, chat_template_kwargs: { enable_thinking: false }, ...body }),
+          headers: { "content-type": "application/json", ...(this.o.apiKey ? { authorization: `Bearer ${this.o.apiKey}` } : {}) },
+          body: JSON.stringify({ model: this.o.model, ...(isLocal ? { chat_template_kwargs: { enable_thinking: false } } : {}), ...body }),
           signal: AbortSignal.timeout(timeoutMs),
         });
-        if (!res.ok) throw new Error(`llm HTTP ${res.status}`);
+        if (!res.ok) throw new Error(`llm HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
         const j = await res.json();
         this.fails = 0;
         this.stats.ms += performance.now() - t0;

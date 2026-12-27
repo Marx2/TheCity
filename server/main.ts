@@ -67,6 +67,11 @@ const envUrl = (name: string, fallback: string): string | undefined => {
   return t === "" ? undefined : t;
 };
 const jevApiKey = (process.env.JEV_API_KEY ?? process.env.OLLAYA_API_KEY)?.trim() || undefined;
+// LLM_API_KEY / DIALOG_LLM_API_KEY; OPENAI_API_KEY is the conventional fallback
+// for the writing model only (e.g. OpenRouter). Secrets never go in git: they
+// belong in the gitignored .env, which Compose passes through as these vars.
+const llmApiKey = (process.env.LLM_API_KEY ?? process.env.OPENAI_API_KEY)?.trim() || undefined;
+const dialogApiKey = process.env.DIALOG_LLM_API_KEY?.trim() || undefined;
 const jevUrl = envUrl("JEV_URL", "http://127.0.0.1:8013");
 const llmUrl = envUrl("LLM_URL", "http://localhost:8000/v1");
 const dialogUrlRaw = envUrl("DIALOG_LLM_URL", "http://127.0.0.1:8016/v1");
@@ -80,9 +85,11 @@ if (aiOn) {
     jevApiKey,
     llmUrl,
     llmModel: process.env.LLM_MODEL ?? "gemma-4-26b", // [Gemma] since 2026-12-22 (A/B test: data/ab-dialog.md); before: nemotron-3.5-lightning
+    llmApiKey,
     dialogLog: join(DATA, "dialogues.jsonl"),
     dialogUrl,
     dialogModel: process.env.DIALOG_LLM_MODEL ?? "dorf-dialog",
+    dialogApiKey,
   });
   setInterval(() => console.log("[ai] " + sim.ai!.statsLine()), 60_000);
   console.log(`[ai] KI aktiv (JEV: ${jevUrl ? "ja" : "aus"}, LLM: ${llmUrl ? "ja" : "aus"}, Dialog: ${dialogUrl ? "ja" : "aus"})`);

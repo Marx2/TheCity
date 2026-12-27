@@ -68,14 +68,20 @@ services:
       PORT: "${PORT:-8420}"
       # Master switch: 0 disables all AI even if URLs are set. Empty = URLs decide.
       THECITY_AI: "${THECITY_AI:-}"
-      # External LLM backends. Empty (default) = disabled. Include the /v1
-      # suffix for OpenAI-compatible endpoints (LLM_URL, DIALOG_LLM_URL).
-      # From inside the container, host services are reachable as
-      # http://host.docker.internal:<port> (see extra_hosts).
-      LLM_URL: "${LLM_URL:-}"
-      LLM_MODEL: "${LLM_MODEL:-gemma-4-26b}"
-      DIALOG_LLM_URL: "${DIALOG_LLM_URL:-}"
-      DIALOG_LLM_MODEL: "${DIALOG_LLM_MODEL:-dorf-dialog}"
+      # Writing model: OpenRouter (OpenAI-compatible, /v1). Needs a Bearer key
+      # (OPENAI_API_KEY / LLM_API_KEY from .env, gitignored). The dash form is
+      # deliberate: unset → OpenRouter default, explicitly empty → disabled.
+      LLM_URL: "${LLM_URL-https://openrouter.ai/api/v1}"
+      LLM_MODEL: "${LLM_MODEL:-google/gemma-4-26b-a4b-it:free}"
+      LLM_API_KEY: "${LLM_API_KEY:-${OPENAI_API_KEY:-}}"
+      # Dialogue model: Muse Glimmer 1.5 30B on the host's Splash server
+      # (http://127.0.0.1:8000 on the host, http://host.docker.internal:8000
+      # from the container — Splash must be restarted with
+      # --allowed-host host.docker.internal to accept container requests).
+      # Unset → Splash default, explicitly empty or "off" → disabled.
+      DIALOG_LLM_URL: "${DIALOG_LLM_URL-http://host.docker.internal:8000/v1}"
+      DIALOG_LLM_MODEL: "${DIALOG_LLM_MODEL:-meta-models/Muse-Glimmer-1.5-30B-GGUF:INT4-Q4_K}"
+      DIALOG_LLM_API_KEY: "${DIALOG_LLM_API_KEY:-}"
       # Decision model: Ollaya in-stack by default. The dash form (no colon) is
       # deliberate: unset → http://ollaya:11435, explicitly empty → disabled,
       # any other value → that external JEV server. No /v1 suffix.

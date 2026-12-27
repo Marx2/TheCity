@@ -185,7 +185,7 @@ Open **http://localhost:8420** (port from `PORT` in `.env`). The whole state liv
 
 The **decision model runs in-stack**: `ollaya` (Rust + ONNX Runtime, CPU) serves Laya behind the wire-identical `POST /v1/systemone` endpoint, and the one-shot `ollaya-init` container pre-pulls the model into the `ollaya_data` volume before the app starts (`thecity` waits for it via `depends_on: service_completed_successfully`). The app is configured with `JEV_URL=http://ollaya:11435` and `JEV_MODEL=laya:multilingual` (100+ languages, for the German village; `laya:en` is English-only, `laya` is a router). Ollaya's published port (`OLLAYA_PORT`, default `11435`) is for debugging from the host; the app uses the Compose network. To use an external decision server instead, set `JEV_URL` in `.env` (e.g. `http://host.docker.internal:8013` for jeff-serve on the host); to turn the decision model off, set `JEV_URL=` explicitly. `OLLAYA_API_KEY` optionally enforces Bearer auth on the ollaya service — the app then presents it via `JEV_API_KEY`/`OLLAYA_API_KEY`.
 
-Writing/dialogue LLMs are **not** part of the Compose stack. They run externally; the container only needs their URLs in `.env` (`LLM_URL`, `DIALOG_LLM_URL`). **Leave a URL empty and that backend is off** — no profiles, no `--no-ai` flag needed. With all three empty the village runs on rules and templates. From inside the container, host services are `http://host.docker.internal:<port>/v1` (not `localhost`). `THECITY_AI=0` disables all AI even if URLs are set.
+Writing/dialogue LLMs are **not** part of the Compose stack. They run externally, but Compose has defaults for both: the **writing model** via OpenRouter (`LLM_URL=https://openrouter.ai/api/v1`, `LLM_MODEL=google/gemma-4-26b-a4b-it:free`) and **dialogues** via Muse Glimmer 1.5 30B on the host's Splash server (`DIALOG_LLM_URL=http://host.docker.internal:8000/v1` — the host address is `http://127.0.0.1:8000`; restart Splash with `--allowed-host host.docker.internal` for the container to reach it). Set `OPENAI_API_KEY` (or `LLM_API_KEY`) in the gitignored `.env` for OpenRouter — never commit it or paste it into chat. **Unset a URL for the Compose default, set it explicitly empty (or `off` for dialogues) to disable that backend** — no profiles, no `--no-ai` flag needed. With all three empty the village runs on rules and templates. From inside the container, host services are `http://host.docker.internal:<port>/v1` (not `localhost`). `THECITY_AI=0` disables all AI even if URLs are set.
 
 God mode in Docker: write the password into the volume (re-read on every request):
 
@@ -232,10 +232,12 @@ Hardware: we develop on an NVIDIA DGX Spark (GB10, 128 GB unified memory), where
 | `--port N`, `PORT` | `8420` | HTTP and WebSocket port |
 | `--data DIR` | `data/` in the repository | data directory: save game, reports, password |
 | `--no-ai`, `THECITY_AI=0` | AI on | rules and templates only |
-| `LLM_URL` | `http://localhost:8000/v1` | writing model (OpenAI API); **explicitly empty = off** (unset keeps the default above) |
-| `LLM_MODEL` | `gemma-4-26b` | model name for `LLM_URL` |
-| `DIALOG_LLM_URL` | `http://127.0.0.1:8016/v1` | dialogue model; `off` or explicitly empty disables it |
-| `DIALOG_LLM_MODEL` | `dorf-dialog` | model name for dialogues |
+| `LLM_URL` | `http://localhost:8000/v1` (host); `https://openrouter.ai/api/v1` (Docker Compose, unset) | writing model (OpenAI API); **explicitly empty = off** |
+| `LLM_MODEL` | `gemma-4-26b` (host); `google/gemma-4-26b-a4b-it:free` (Docker Compose) | model name for `LLM_URL` |
+| `LLM_API_KEY`, `OPENAI_API_KEY` | — | Bearer key for the writing model (OpenRouter); `OPENAI_API_KEY` is the fallback. Put it only in the gitignored `.env` |
+| `DIALOG_LLM_URL` | `http://127.0.0.1:8016/v1` (host); `http://host.docker.internal:8000/v1` (Docker Compose, unset) | dialogue model; `off` or explicitly empty disables it |
+| `DIALOG_LLM_MODEL` | `dorf-dialog` (host); `meta-models/Muse-Glimmer-1.5-30B-GGUF:INT4-Q4_K` (Docker Compose) | model name for dialogues |
+| `DIALOG_LLM_API_KEY` | — | Bearer key for the dialogue server, if it enforces one (Splash needs none) |
 | `JEV_URL` | `http://127.0.0.1:8013` (host); `http://ollaya:11435` (Docker Compose, unset) | decision model (`POST /v1/systemone`); explicitly empty = off |
 | `JEV_MODEL` | `Jeff-1.1-Qwen-4B` (host); `laya:multilingual` (Docker Compose) | model name for decisions |
 | `JEV_API_KEY`, `OLLAYA_API_KEY` | — | Bearer key for the decision server, if it enforces one (Ollaya: `OLLAYA_API_KEY` on the server) |
