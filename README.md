@@ -170,6 +170,29 @@ The browser asks for it the first time you open god mode.
 
 To keep the server running and restart it after a crash, use `tools/run-server.sh`. `tools/start-tmux.sh` starts it in a tmux session, for example from `@reboot` in cron.
 
+## Docker Compose
+
+Requirements: Docker with Compose v2. No Bun or models needed on the host.
+
+```bash
+git clone <this repository> thecity
+cd thecity
+cp .env.example .env   # optional: set *_URL to enable external LLMs
+docker compose up --build
+```
+
+Open **http://localhost:8420** (port from `PORT` in `.env`). The whole state lives in the `thecity-data` volume mounted at `/app/data` — the app has no database, `world.json` and reports are plain files there. The `Dockerfile` copies only `server/`, `client/`, `shared/`; the client is bundled at runtime.
+
+The **decision model runs in-stack**: `ollaya` (Rust + ONNX Runtime, CPU) serves Laya behind the wire-identical `POST /v1/systemone` endpoint, and the one-shot `ollaya-init` container pre-pulls the model into the `ollaya_data` volume before the app starts (`thecity` waits for it via `depends_on: service_completed_successfully`). The app is configured with `JEV_URL=http://ollaya:11435` and `JEV_MODEL=laya:multilingual` (100+ languages, for the German village; `laya:en` is English-only, `laya` is a router). Ollaya's published port (`OLLAYA_PORT`, default `11435`) is for debugging from the host; the app uses the Compose network. To use an external decision server instead, set `JEV_URL` in `.env` (e.g. `http://host.docker.internal:8013` for jeff-serve on the host); to turn the decision model off, set `JEV_URL=` explicitly. `OLLAYA_API_KEY` optionally enforces Bearer auth on the ollaya service — the app then presents it via `JEV_API_KEY`/`OLLAYA_API_KEY`.
+
+Writing/dialogue LLMs are **not** part of the Compose stack. They run externally; the container only needs their URLs in `.env` (`LLM_URL`, `DIALOG_LLM_URL`). **Leave a URL empty and that backend is off** — no profiles, no `--no-ai` flag needed. With all three empty the village runs on rules and templates. From inside the container, host services are `http://host.docker.internal:<port>/v1` (not `localhost`). `THECITY_AI=0` disables all AI even if URLs are set.
+
+God mode in Docker: write the password into the volume (re-read on every request):
+
+```bash
+docker compose exec thecity sh -c "printf '%s' 'choose-a-password' > /app/data/god-password.txt"
+```
+
 ---
 
 ## Running with AI models
@@ -206,15 +229,17 @@ Hardware: we develop on an NVIDIA DGX Spark (GB10, 128 GB unified memory), where
 
 | Option / variable | Default | Meaning |
 |---|---|---|
-| `--port N` | `8420` | HTTP and WebSocket port |
+| `--port N`, `PORT` | `8420` | HTTP and WebSocket port |
 | `--data DIR` | `data/` in the repository | data directory: save game, reports, password |
 | `--no-ai`, `THECITY_AI=0` | AI on | rules and templates only |
-| `LLM_URL` | `http://localhost:8000/v1` | writing model (OpenAI API) |
+| `LLM_URL` | `http://localhost:8000/v1` | writing model (OpenAI API); **explicitly empty = off** (unset keeps the default above) |
 | `LLM_MODEL` | `gemma-4-26b` | model name for `LLM_URL` |
-| `DIALOG_LLM_URL` | `http://127.0.0.1:8016/v1` | dialogue model; `off` disables it |
+| `DIALOG_LLM_URL` | `http://127.0.0.1:8016/v1` | dialogue model; `off` or explicitly empty disables it |
 | `DIALOG_LLM_MODEL` | `dorf-dialog` | model name for dialogues |
-| `JEV_URL` | `http://127.0.0.1:8013` | decision model |
-| `JEV_MODEL` | `Jeff-1.1-Qwen-4B` | model name for decisions |
+| `JEV_URL` | `http://127.0.0.1:8013` (host); `http://ollaya:11435` (Docker Compose, unset) | decision model (`POST /v1/systemone`); explicitly empty = off |
+| `JEV_MODEL` | `Jeff-1.1-Qwen-4B` (host); `laya:multilingual` (Docker Compose) | model name for decisions |
+| `JEV_API_KEY`, `OLLAYA_API_KEY` | — | Bearer key for the decision server, if it enforces one (Ollaya: `OLLAYA_API_KEY` on the server) |
+| `OLLAYA_PORT`, `OLLAYA_MODEL` | `11435`, fallback for `JEV_MODEL` | host port for the Ollaya service; model pulled by `ollaya-init` (same resolved value as `JEV_MODEL`) |
 | `THECITY_ROOT` | script location | repository root for the shell/Python helpers in `ai/` and `tools/` |
 | `data/god-password.txt` | missing = locked | password for god mode and speed changes |
 | `data/discord.json` | — | `{"channel": "…", "mention": "…"}` for the Discord helper scripts |

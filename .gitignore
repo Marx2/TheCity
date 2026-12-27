@@ -9,11 +9,15 @@ data/
 *.jsonl
 data-server.log
 
-# Lokale Einstellungen
+# Lokale Einstellungen / Geheimnisse – nie veröffentlichen (Passwörter, API-Schlüssel)
 .claude/
 .env
 .env.*
-*.bak*
+!.env.example
+.envrc
+*.pem
+*.key
+*credentials*
 
 # Alte Screenshots
 before/

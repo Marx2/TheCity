@@ -1084,7 +1084,7 @@ export class Seelen {
     this.note("Treffen am Brunnen");
     // the language model may write the exchange (at most every 10 days, not at high speed)
     const ai = s.ai;
-    if (ai && ai.llm.available && s.speed <= 60 && this.day() - this.lastMeetLLM >= 10) {
+    if (ai?.llm && ai.llm.available && s.speed <= 60 && this.day() - this.lastMeetLLM >= 10) {
       this.lastMeetLLM = this.day();
       const v = this.compute();
       const deedsR = this.deeds.filter((x) => x.side === "r").slice(-3).map((x) => x.text).join("; ") || "nichts Besonderes";

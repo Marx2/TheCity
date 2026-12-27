@@ -1,7 +1,8 @@
 // TheCity server: serves the client and runs the simulation, streaming it over WebSocket.
 // Run:  bun run server/main.ts [--fresh] [--port N] [--data DIR] [--no-ai]
-// AI: env THECITY_AI=0 or --no-ai disables it; JEV_URL (default http://127.0.0.1:8013),
-//     LLM_URL (default http://localhost:8000/v1), LLM_MODEL (default gemma-4-26b).
+// AI: --no-ai / THECITY_AI=0 disables all. Each *_URL: unset = local default below,
+//     explicitly empty (e.g. Compose default) = that backend disabled, "off" (dialogue only)
+//     = disabled. If all three URLs are empty, no AIBrain is created at all.
 import { mkdirSync, existsSync, readFileSync, writeFileSync, renameSync } from "node:fs";
 import { createHash, timingSafeEqual } from "node:crypto"; // [Passwort-Härtung]
 import { join, normalize, resolve } from "node:path";
@@ -30,7 +31,7 @@ const SAVE = join(DATA, "world.json");
 const FRESH_FLAG = join(DATA, "FRESH"); // [Neustart] marker file: start a fresh village once
 const fresh = args.includes("--fresh") || existsSync(FRESH_FLAG);
 const portArg = args.indexOf("--port");
-const port = portArg >= 0 ? Number(args[portArg + 1]) : PORT;
+const port = portArg >= 0 ? Number(args[portArg + 1]) : (Number(process.env.PORT) || PORT);
 
 // ---------------------------------------------------------------- simulation
 const sim = new Sim();
@@ -50,21 +51,44 @@ if (!fresh && existsSync(SAVE)) {
 sim.outbox.length = 0; // init carries everything so far
 
 // ---------------------------------------------------------------- AI (JEV decisions + LLM dialogue)
-const aiOn = !args.includes("--no-ai") && process.env.THECITY_AI !== "0";
+// Unset *_URL → local default (existing host setup). Explicitly empty *_URL → that
+// backend off (this is the Compose default: `${LLM_URL:-}` interpolates to "" when
+// the user has not configured an external LLM). DIALOG_LLM_URL=off also disables it.
+// In Docker Compose JEV_URL defaults to the bundled Ollaya service
+// (http://ollaya:11435; only an explicitly empty JEV_URL disables it) and
+// JEV_MODEL defaults to laya:multilingual there — on the host both stay
+// Jeff-1.1-Qwen-4B / 127.0.0.1:8013 unless set. JEV_API_KEY / OLLAYA_API_KEY,
+// if set, is sent as Bearer (Ollaya only enforces it when OLLAYA_API_KEY is
+// configured on the server).
+const envUrl = (name: string, fallback: string): string | undefined => {
+  const v = process.env[name];
+  if (v === undefined) return fallback;
+  const t = v.trim();
+  return t === "" ? undefined : t;
+};
+const jevApiKey = (process.env.JEV_API_KEY ?? process.env.OLLAYA_API_KEY)?.trim() || undefined;
+const jevUrl = envUrl("JEV_URL", "http://127.0.0.1:8013");
+const llmUrl = envUrl("LLM_URL", "http://localhost:8000/v1");
+const dialogUrlRaw = envUrl("DIALOG_LLM_URL", "http://127.0.0.1:8016/v1");
+const dialogUrl = dialogUrlRaw === "off" ? undefined : dialogUrlRaw;
+const aiMasterOff = args.includes("--no-ai") || ["0", "false", "off"].includes((process.env.THECITY_AI ?? "").trim().toLowerCase());
+const aiOn = !aiMasterOff && !!(jevUrl || llmUrl || dialogUrl);
 if (aiOn) {
   sim.ai = new AIBrain(sim, {
-    jevUrl: process.env.JEV_URL ?? "http://127.0.0.1:8013",
+    jevUrl,
     jevModel: process.env.JEV_MODEL ?? "Jeff-1.1-Qwen-4B",
-    llmUrl: process.env.LLM_URL ?? "http://localhost:8000/v1",
+    jevApiKey,
+    llmUrl,
     llmModel: process.env.LLM_MODEL ?? "gemma-4-26b", // [Gemma] since 2026-12-22 (A/B test: data/ab-dialog.md); before: nemotron-3.5-lightning
     dialogLog: join(DATA, "dialogues.jsonl"),
-    // [Dorfdialog] distilled dialogue model; DIALOG_LLM_URL=off → Gemma only
-    dialogUrl: process.env.DIALOG_LLM_URL === "off" ? undefined : (process.env.DIALOG_LLM_URL ?? "http://127.0.0.1:8016/v1"),
+    dialogUrl,
     dialogModel: process.env.DIALOG_LLM_MODEL ?? "dorf-dialog",
   });
   setInterval(() => console.log("[ai] " + sim.ai!.statsLine()), 60_000);
-  console.log("[ai] KI aktiv (JEV + Dialoge)");
-} else console.log("[ai] KI aus – nur Regeln und Satzvorlagen");
+  console.log(`[ai] KI aktiv (JEV: ${jevUrl ? "ja" : "aus"}, LLM: ${llmUrl ? "ja" : "aus"}, Dialog: ${dialogUrl ? "ja" : "aus"})`);
+} else console.log(aiMasterOff
+  ? "[ai] KI aus (--no-ai/THECITY_AI) – nur Regeln und Satzvorlagen"
+  : "[ai] KI aus – keine LLM-URLs gesetzt (leere *_URL) – nur Regeln und Satzvorlagen");
 // [Monatsbericht] report files in DATA/reports; first start writes the Rückblick (after AI init: may ask Nemotron)
 const REPORTS = join(DATA, "reports");
 CAPTURE.file = join(DATA, "llm-capture.jsonl"); // [LLM-Erfassung]

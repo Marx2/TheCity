@@ -1,0 +1,101 @@
+# TheCity — the app plus its decision model (Ollaya). Writing/dialogue LLMs are
+# NOT part of this stack: they run externally (vLLM / llama-server / jeff-serve
+# on the host or another machine). Set their URLs in .env (copy .env.example) to
+# enable; leave a URL empty and that backend stays off — no profiles needed.
+#
+# Decision model (JEV): Ollaya runs in-stack (Rust + ONNX Runtime, CPU) and serves
+# the wire-identical POST /v1/systemone endpoint. The app talks to it as
+# JEV_URL=http://ollaya:11435, JEV_MODEL=laya:multilingual (German village;
+# laya:en = English only, laya = router pulling both). `ollaya-init` pre-pulls
+# the model once before the app starts, so the first decision never waits on a
+# download. Set JEV_URL explicitly (e.g. an external jeff-serve) or to "" to
+# disable the decision model; the app then falls back to LLM logprobs / rules.
+#
+# Persistence ("database"): the app has no database. Its save game, reports and
+# logs live as files in data/ (world.json, reports/, *.jsonl), so the named
+# volume below is the whole persistence layer. Ollaya weights live in
+# ollaya_data. Keep exactly one replica.
+name: thecity
+
+services:
+  ollaya:
+    image: ghcr.io/ollaya-dev/ollaya:latest # CPU image (linux/amd64 & arm64)
+    restart: unless-stopped
+    environment:
+      OLLAYA_HOST: 0.0.0.0:11435
+      OLLAYA_DEVICE: cpu
+      OLLAYA_KEEP_ALIVE: -1 # Keep Laya loaded in RAM permanently
+      # Optional Bearer token auth; if set, the app must use the same key
+      # (JEV_API_KEY / OLLAYA_API_KEY passthrough below).
+      OLLAYA_API_KEY: "${OLLAYA_API_KEY:-}"
+    ports:
+      # Published for debugging / curl /v1/models from the host; the app
+      # reaches Ollaya over the Compose network at http://ollaya:11435.
+      - "${OLLAYA_PORT:-11435}:11435"
+    volumes:
+      - ollaya_data:/home/ollaya/.ollaya # Persists ONNX graphs & weights (uid 1000)
+    healthcheck:
+      test: ["CMD-SHELL", "ollaya list || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # One-shot init container to pre-pull Laya before app startup.
+  ollaya-init:
+    image: ghcr.io/ollaya-dev/ollaya:latest
+    depends_on:
+      ollaya:
+        condition: service_healthy
+    environment:
+      OLLAYA_HOST: http://ollaya:11435
+      OLLAYA_API_KEY: "${OLLAYA_API_KEY:-}"
+    # Single source of truth: the model pulled is the model the app uses.
+    entrypoint: ["ollaya", "pull", "${OLLAYA_MODEL:-${JEV_MODEL:-laya:multilingual}}"]
+    volumes:
+      - ollaya_data:/home/ollaya/.ollaya
+    restart: "no"
+
+  thecity:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      ollaya-init:
+        condition: service_completed_successfully
+    ports:
+      - "${PORT:-8420}:${PORT:-8420}"
+    environment:
+      PORT: "${PORT:-8420}"
+      # Master switch: 0 disables all AI even if URLs are set. Empty = URLs decide.
+      THECITY_AI: "${THECITY_AI:-}"
+      # External LLM backends. Empty (default) = disabled. Include the /v1
+      # suffix for OpenAI-compatible endpoints (LLM_URL, DIALOG_LLM_URL).
+      # From inside the container, host services are reachable as
+      # http://host.docker.internal:<port> (see extra_hosts).
+      LLM_URL: "${LLM_URL:-}"
+      LLM_MODEL: "${LLM_MODEL:-gemma-4-26b}"
+      DIALOG_LLM_URL: "${DIALOG_LLM_URL:-}"
+      DIALOG_LLM_MODEL: "${DIALOG_LLM_MODEL:-dorf-dialog}"
+      # Decision model: Ollaya in-stack by default. The dash form (no colon) is
+      # deliberate: unset → http://ollaya:11435, explicitly empty → disabled,
+      # any other value → that external JEV server. No /v1 suffix.
+      JEV_URL: "${JEV_URL-http://ollaya:11435}"
+      JEV_MODEL: "${JEV_MODEL:-${OLLAYA_MODEL:-laya:multilingual}}"
+      # Bearer key for the decision server, if it enforces one. The app sends
+      # it only when non-empty; Ollaya ignores it unless OLLAYA_API_KEY is set.
+      JEV_API_KEY: "${JEV_API_KEY:-${OLLAYA_API_KEY:-}}"
+    extra_hosts:
+      # Linux: make host.docker.internal resolvable (no-op on Docker Desktop).
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - thecity-data:/app/data
+    healthcheck:
+      test: ["CMD", "bun", "-e", "const r = await fetch('http://127.0.0.1:' + (process.env.PORT || 8420) + '/health'); if (!r.ok) process.exit(1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  thecity-data:
+  ollaya_data:

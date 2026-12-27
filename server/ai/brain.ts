@@ -18,7 +18,9 @@ import { Llm, looseJson } from "./llm.ts";
 import { BELIEF_POLES, persona, relLabel } from "./persona.ts";
 import { HYP } from "../knowledge.ts";
 
-export interface AIOpts { jevUrl: string; jevModel: string; llmUrl: string; llmModel: string; dialogLog?: string; dialogUrl?: string; dialogModel?: string }
+/** jevUrl / llmUrl / dialogUrl undefined = that backend disabled (empty *_URL in env).
+ *  jevApiKey: Bearer token for the JEV server (Ollaya: OLLAYA_API_KEY), if it has one. */
+export interface AIOpts { jevUrl?: string; jevModel: string; jevApiKey?: string; llmUrl?: string; llmModel: string; dialogLog?: string; dialogUrl?: string; dialogModel?: string }
 
 export interface DialogueLine { who: "a" | "b"; text: string }
 export interface Script {
@@ -91,7 +93,7 @@ const OUTCOME_HOW: Record<Outcome, string> = {
 };
 
 export class AIBrain {
-  llm: Llm;
+  llm?: Llm;
   /** [Dorfdialog] distilled dialogue model (llama-server); Gemma (llm) is the fallback */
   dlg?: Llm;
   jev: Jev;
@@ -105,13 +107,13 @@ export class AIBrain {
   private window = { ...this.stats };
 
   constructor(private sim: Sim, private o: AIOpts) {
-    this.llm = new Llm({ url: o.llmUrl, model: o.llmModel });
+    if (o.llmUrl) this.llm = new Llm({ url: o.llmUrl, model: o.llmModel });
     if (o.dialogUrl) this.dlg = new Llm({ url: o.dialogUrl, model: o.dialogModel ?? "dorf-dialog" }); // [Dorfdialog]
-    this.jev = new Jev(o.jevUrl, o.jevModel, this.llm);
+    this.jev = new Jev(o.jevUrl, o.jevModel, this.llm, o.jevApiKey); // inert when neither URL is set
   }
 
   status() {
-    return { enabled: true, decisions: this.jev.status(), llm: { available: this.llm.available, ...this.llm.stats }, counters: this.stats };
+    return { enabled: true, decisions: this.jev.status(), llm: this.llm ? { available: this.llm.available, ...this.llm.stats } : { available: false }, counters: this.stats };
   }
 
   /** one-line summary of the last minute, for the server log */
@@ -121,7 +123,7 @@ export class AIBrain {
     const js = this.jev.status();
     const line = `Backend ${js.backend} · Entscheidungen ${d("asked")} (KI ${d("answered")}, Regel-Rückfall ${d("ruled")}, verspätet ${d("late")}, Budget-Regel ${d("skipped")}) · ` +
       `Dialoge ${d("dlgOk")}/${d("dlgAsked")} (zu spät ${d("dlgLate")}, Fehler ${d("dlgFail")}, Vorlagen ${d("dlgSkipped")}, Dorfmodell ${d("dlgDorf")}, Dorf→Gemma ${d("dlgDorfFail")}) · ` +
-      `Ø JEV ${js.jeff.avgMs ?? "-"} ms (abgewiesen gesamt ${js.jeff.shed}, Zeitüberschreitung gesamt ${js.jeff.timeouts}), Ø LLM-Entscheid ${js.llm.avgMs ?? "-"} ms, LLM-Anfragen gesamt ${this.llm.stats.requests}`;
+      `Ø JEV ${js.jeff.avgMs ?? "-"} ms (abgewiesen gesamt ${js.jeff.shed}, Zeitüberschreitung gesamt ${js.jeff.timeouts}), Ø LLM-Entscheid ${js.llm.avgMs ?? "-"} ms, LLM-Anfragen gesamt ${this.llm?.stats.requests ?? 0}`;
     this.window = { ...s };
     return line;
   }
@@ -295,7 +297,7 @@ export class AIBrain {
     // no queueing behind newspaper/letters: if Nemotron is busy, this conversation uses templates
     const dlgOk = !!this.dlg && this.dlg.available && this.dlg.busy < 3; // [Dorfdialog]
     // [Dorfdialog] Gemma only when the dorf model is down (not merely busy): less GPU contention
-    const gemOk = (!this.dlg || !this.dlg.available) && this.llm.available && this.llm.busy < 3;
+    const gemOk = (!this.dlg || !this.dlg.available) && !!this.llm && this.llm.available && this.llm.busy < 3;
     if (sim.speed > 25 || /* [Tempo25] war 20 */ (!dlgOk && !gemOk) || !this.dlgBudget.take()) { this.stats.dlgSkipped++; return; }
     this.stats.dlgAsked++;
     c.aiPending = true; c.startReal = Date.now();
@@ -353,11 +355,12 @@ export class AIBrain {
       if (fa !== fb && x === fa) return "a";
       return k % 2 ? "b" : "a";
     };
-    // [Dorfdialog] distilled model first (short system prompt, as trained); on error/invalid JSON once more with Gemma
+    // [Dorfdialog] distilled model first (short system prompt, as trained); on error/invalid JSON once more with Gemma (if configured)
     const viaDorf = (): Promise<string> => this.dlg!.chat("Dorfdialog als JSON.", user, 80 + nLines * 50, 14000, 0.85)
       .then((t) => { if (!looseJson(t)) throw new Error("dorf: kein JSON"); this.stats.dlgDorf++; return t; })
-      .catch((e) => { this.stats.dlgDorfFail++; if ((e as Error)?.name !== "TimeoutError" && this.llm.available && this.llm.busy < 3) return this.llm.chat(system, user, 80 + nLines * 50, 15000, 0.85); throw e; });
-    (dlgOk ? viaDorf() : this.llm.chat(system, user, 80 + nLines * 50, 15000, 0.85)).then((txt) => {
+      .catch((e) => { this.stats.dlgDorfFail++; const llm = this.llm; if ((e as Error)?.name !== "TimeoutError" && llm && llm.available && llm.busy < 3) return llm.chat(system, user, 80 + nLines * 50, 15000, 0.85); throw e; });
+    // !dlgOk && !gemOk already returned above, so llm is set when dlgOk is false
+    (dlgOk ? viaDorf() : this.llm!.chat(system, user, 80 + nLines * 50, 15000, 0.85)).then((txt) => {
       c.aiPending = false;
       const j = looseJson(txt);
       if (!j) throw new Error("kein JSON: " + txt.slice(0, 160).replace(/\s+/g, " "));

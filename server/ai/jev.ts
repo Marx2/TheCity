@@ -1,6 +1,7 @@
 // Decision client ("System One"): a state + typed questions in, one probability per option out.
 // Backends, in order:
-//   1. Jeff-1.1-Qwen-4B (open JEV reproduction) via its /v1/systemone HTTP API
+//   1. Any JEV-compatible /v1/systemone server — Jeff-1.1-Qwen-4B (jeff-serve) or
+//      Ollaya's Laya (CPU, ONNX; Docker Compose runs it as the `ollaya` service)
 //   2. Nemotron on the shared vLLM via logprob letter readout (one pass per question)
 //   3. null → the caller uses its rule-based code
 import type { Llm } from "./llm.ts";
@@ -24,6 +25,10 @@ const MAX_QUEUE_LOW = 1;
 const MAX_QUEUE_HIGH = 10;
 export type Prio = "high" | "low";
 class Shed extends Error {}
+/** Ollaya /v1/systemone rejects states over the model's context (422 STATE_TRUNCATED)
+ *  instead of answering from a truncated state. That is a property of this one request,
+ *  not an outage — must not count towards marking the backend down. */
+class TooLong extends Error {}
 const LETTERS = "ABCDEFGHIJKLMNOP".split("");
 
 export class Jev {
@@ -35,18 +40,28 @@ export class Jev {
   private queue: (() => void)[] = [];
   stats = { jeff: 0, llm: 0, failed: 0, shed: 0, timeouts: 0, jeffMs: 0, llmMs: 0 };
 
-  constructor(private url: string, private model: string, private llm: Llm) {
-    void this.check();
+  /** url / llm undefined = that backend disabled (empty *_URL). With neither set, decide() always returns null (rules).
+   *  apiKey is sent as `Authorization: Bearer …` only when set — Ollaya ignores any key
+   *  unless OLLAYA_API_KEY is configured on the server, then it must match. */
+  private readonly url: string | undefined;
+  private readonly apiKey: string | undefined;
+  constructor(url: string | undefined, private model: string, private llm: Llm | undefined, apiKey?: string) {
+    this.url = url?.replace(/\/+$/, "") || undefined;
+    this.apiKey = apiKey?.trim() || undefined;
+    if (this.url) void this.check();
+  }
+  private headers(extra?: Record<string, string>): Record<string, string> {
+    return { ...(extra ?? {}), ...(this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {}) };
   }
 
   /** typical latency of the active backend in ms (for deciding whether a think window is long enough) */
-  expectedMs(): number { return this.jeffUp ? this.emaJeff : this.emaLlm; }
+  expectedMs(): number { return this.jeffUp ? this.emaJeff : this.llm ? this.emaLlm : Number.POSITIVE_INFINITY; }
   private emaJeff = 200;
   private emaLlm = 700;
 
   backend(): Backend {
     if (this.jeffUp) return "jeff";
-    if (this.llm.available) return "llm";
+    if (this.llm?.available) return "llm";
     return "rules";
   }
 
@@ -62,21 +77,22 @@ export class Jev {
 
   /** health check with backoff (30 s … 5 min while down) */
   private async check() {
-    if (Date.now() < this.jeffNextCheck) return;
+    if (!this.url || Date.now() < this.jeffNextCheck) return;
     this.jeffNextCheck = Date.now() + 30_000;
     try {
-      const res = await fetch(`${this.url}/`, { signal: AbortSignal.timeout(3000) });
+      const res = await fetch(`${this.url}/`, { headers: this.headers(), signal: AbortSignal.timeout(3000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      if (!this.jeffUp) console.log("[ai] JEV (Jeff) erreichbar unter " + this.url);
+      if (!this.jeffUp) console.log("[ai] JEV erreichbar unter " + this.url + (this.model ? ` (Modell: ${this.model})` : ""));
       this.jeffUp = true; this.jeffFails = 0;
     } catch {
-      if (this.jeffUp) console.log("[ai] JEV (Jeff) nicht erreichbar – weiche auf Nemotron-Logprobs aus");
+      if (this.jeffUp) console.log("[ai] JEV nicht erreichbar – weiche auf LLM-Logprobs aus");
       this.jeffUp = false; this.jeffFails++;
       this.jeffNextCheck = Date.now() + Math.min(300_000, 30_000 * this.jeffFails);
     }
   }
 
   private async jeff(state: string, questions: Record<string, Question>, timeoutMs: number, prio: Prio): Promise<Answers> {
+    if (!this.url) throw new Shed();
     // load shedding: routine questions are dropped (→ rules) instead of queueing up behind
     // each other and arriving too late anyway; important ones (council, events, life) may wait
     if (this.active >= JEFF_PARALLEL && this.queue.length >= (prio === "high" ? MAX_QUEUE_HIGH : MAX_QUEUE_LOW)) throw new Shed();
@@ -85,11 +101,15 @@ export class Jev {
     const t0 = performance.now();
     try {
       const res = await fetch(`${this.url}/v1/systemone`, {
-        method: "POST", headers: { "content-type": "application/json" },
+        method: "POST", headers: this.headers({ "content-type": "application/json" }),
         body: JSON.stringify({ state, model: this.model, questions }),
         signal: AbortSignal.timeout(timeoutMs),
       });
-      if (!res.ok) throw new Error(`jeff HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
+      if (!res.ok) {
+        const body = (await res.text()).slice(0, 200);
+        if (res.status === 422 && /STATE_TRUNCATED|state.*too long|context/i.test(body)) throw new TooLong(body);
+        throw new Error(`jev HTTP ${res.status}: ${body}`);
+      }
       const j = (await res.json()) as { answers: Answers };
       const ms = performance.now() - t0;
       this.stats.jeff++; this.stats.jeffMs += ms;
@@ -103,6 +123,8 @@ export class Jev {
 
   /** letter readout via the chat LLM, one forward pass per question */
   private async viaLlm(state: string, questions: Record<string, Question>, timeoutMs: number): Promise<Answers> {
+    const llm = this.llm;
+    if (!llm) throw new Error("no LLM backend configured");
     const sys = "Du bist ein Entscheidungsmodell. Wende das Kriterium auf die beschriebene Person und Lage an. " +
       "Antworte ausschließlich mit dem Buchstaben der zutreffenden Option.";
     const out: Answers = {};
@@ -112,7 +134,7 @@ export class Jev {
       const descs = q.type === "choice" ? Object.values(q.criteria) : q.type === "noul" ? [q.criteria.true, q.criteria.false] : q.criteria;
       const letters = LETTERS.slice(0, keys.length);
       const user = `${state}\n\nFrage: ${q.instructions}\n` + letters.map((L, i) => `${L}) ${descs[i]}`).join("\n") + "\n\nAntwort (nur der Buchstabe):";
-      const p = await this.llm.letterProbs(sys, user, letters, timeoutMs);
+      const p = await llm.letterProbs(sys, user, letters, timeoutMs);
       const probs: Record<string, number> = {};
       keys.forEach((k, i) => (probs[k] = p[letters[i]!]!));
       const best = keys.reduce((a, b) => (probs[b]! > probs[a]! ? b : a));
@@ -128,10 +150,12 @@ export class Jev {
 
   /** Decide. Resolves to null if no AI backend could answer (caller falls back to rules). */
   async decide(state: string, questions: Record<string, Question>, timeoutMs = 2500, prio: Prio = "low"): Promise<Answers | null> {
-    void this.check();
-    if (this.jeffUp) {
+    if (this.url) void this.check();
+    if (this.url && this.jeffUp) {
       try { const r = await this.jeff(state, questions, timeoutMs, prio); this.jeffErrRun = 0; return r; } catch (e) {
         if (e instanceof Shed) { this.stats.shed++; return null; }
+        // state over the model's context (Ollaya /v1): rules for this one, backend stays up
+        if (e instanceof TooLong) { this.stats.failed++; return null; }
         // [Jeff-Timeout] a timeout means Jeff is up but the GPU is busy (Nemotron bursts): decide by rules
         // instead of marking Jeff down — the Nemotron fallback would only add load where it hurts most
         if ((e as Error)?.name === "TimeoutError") { this.stats.failed++; this.stats.timeouts++; return null; }
@@ -145,7 +169,7 @@ export class Jev {
         return null;
       }
     }
-    if (this.llm.available && this.llm.busy < 6) {
+    if (this.llm && this.llm.available && this.llm.busy < 6) {
       try { return await this.viaLlm(state, questions, timeoutMs); } catch { /* fall through */ }
     }
     this.stats.failed++;

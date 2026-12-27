@@ -1668,7 +1668,7 @@ export class Figures {
   /** once a week (Sunday) the LLM may write the next letter in the figure's voice (one call per week at most) */
   private dailyLetterAI(d: number) {
     const s = this.s, ai = s.ai;
-    if (!ai || d % 7 !== 6 || !ai.llm.available) return;
+    if (!ai?.llm || d % 7 !== 6 || !ai.llm.available) return;
     const present = KINDS.filter((k) => this.fig(k) && !SEELEN_KINDS.includes(k)); // [Engel/Dämon] write no letters
     if (!present.length) return;
     const q = this.letters[0];
