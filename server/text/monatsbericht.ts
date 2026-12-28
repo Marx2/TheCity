@@ -448,4 +448,212 @@ const de: typeof en = {
   mdFooter: (introAi, kiGossip) => `-# Erstellt aus der Simulation${introAi ? "; Einleitung und Gerede-Auswertung mit Nemotron" : kiGossip ? "; Gerede-Auswertung mit Nemotron" : ""}.`,
 };
 
-export const T = tx({ en, de });
+const plural = (n: number, one: string, few: string, many: string) => (n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many);
+
+const pl: typeof en = {
+  months: ["Wiosnik", "Wielkanocnik", "Majowiec", "Ugornik", "Sianiec", "Żniwiec", "Rozstajec", "Żółtnik", "Mgielnik", "Godowiec", "Mroźnik", "Śnieżnik"],
+  someone: "ktoś",
+  and: " i ",
+  masterFallback: "mistrz",
+  projects: { brunnen: "nowa studnia", kornspeicher: "spichlerz", bruecke: "nowy most", palisade: "palisada na skraju lasu" },
+  placeKinds: { fertile: "żyzna ziemia", berries: "jagodowisko", mushrooms: "grzybowisko", hunting: "łowisko", fishing: "łowisko rybne", clay: "złoże gliny", stone: "kamieniołom", ore: "złoże rudy" },
+  placeKindFallback: "miejsce",
+  houseWork: { anbau: "przybudówki", streichen: "malowania", reparieren: "naprawy", hof: "ulepszenia podwórza", zeichen: "szyldy cechowe", blumen: "skrzynki z kwiatami", stockwerk: "drugie piętra", dach: "nowe dachy z dachówki" },
+  goods: { holzkohle: "węgiel drzewny", erz: "ruda", eisen: "żelazo", werkzeug: "narzędzia", naegel: "gwoździe", spiesse: "włócznie" },
+  moods: ["wesoły", "spokojny", "mieszany", "przygaszony", "posępny"],
+
+  councilRe: /^Rada wiejska: „(.+?)” – (przyjęto|odrzucono) stosunkiem (\d+):(\d+)\./,
+  councilPassed: (verdict: string): boolean => verdict === "przyjęto",
+  campsRe: /Głównie za: ([^,]+), przeciw: ([^.]+)\.|Prowadzi: ([^.]+)\./,
+  experimentRe: /pokazać, czy|doświadczeni|eksperyment/i,
+  crisisRe: /^(Nieurodzaj|Pożar|Wilki w lesie|Zaraza|Powódź|Wilk zaatakował)|wygnan/,
+  routineRe: /^(Pełny dom|Niedzielna msza|Rada wiejska:|Sąd wiejski, przewodniczy|Wieść się rozchodzi|Wieść się rozeszła)|tych dni|szuka rady w kościele|topi swoje smutki w karczmie|już we wsi|bada okolicę|zostali dobrymi przyjaciółmi|wydaje się przygnębion/,
+  bigRe: /pożar|płon|wilk|zaraz|powódź|nieurodzaj|wygnan|wieńc|nowy ksiądz|nowego proboszcza|poborc|zagin|znalezion|znalazł|karawan|kaznodziej|pielgrzym|astrolog|żongler|filozof|rachunk|pierwsz|mistrz|czeladnik|uczeń|założon|most|studni|spichlerz|palisad|karczunk|kopaln|węglow|wypadek|kradzież|skradzion|bójk|zabit|istot|ołtarz|cud|północ|kolegium|zabójc|gildi|straż|epok|miejsk|burmistrz|uczon|osiągnięt|nowa wiedza|przemyt|procent|komornik|wójt|zajęci|zakwaterow|przywilej|jarmark|odpust|dożynk|strzeleck|świateł|ufundowan|popada w ruinę|sklep/i,
+  seasonStartRe: /^(Wiosna|Lato|Jesień|Zima) /,
+  dayPrefix: (day: number) => `Dzień ${day}: `,
+  dayPrefixRe: /^Dzień \d+: /,
+
+  sectionTitles: {
+    aemter: "Nowe zawody i urzędy", rat: "Uchwały i zasady", bauten: "Budowle i miejsca", wissen: "Wiedza i przesądy",
+    wirtschaft: "Gospodarka", volk: "Ludność", seelen: "Dusze i nastrój", besonderes: "Godne uwagi",
+  },
+
+  travelItem: (name, job, returned) => `${name} (${job}) – ${returned ? "powrót" : "wyjazd"}`,
+  more: (k) => ` i ${k} innych`,
+  inhabitants: (n, delta) => `Mieszkańców: ${n} (${delta})`,
+  births: (n, names) => `${plural(n, "Narodziny", `${n} narodziny`, `${n} narodzin`)}: ${names}`,
+  came: (list, more) => `Przybyli: ${list}${more ? " …" : ""}`,
+  cameShort: (n, first) => (n === 1 ? `${first} przeprowadził się tutaj` : `${n} nowych mieszkańców przeprowadziło się tutaj`),
+  diedEntry: (name, age, cause) => `${name} (${age} l., ${cause})`,
+  died: (list) => `Zmarli: ${list}`,
+  left: (list) => `Odeszli: ${list}`,
+  leftEntry: (name, cause) => `${name} (${cause})`,
+  leftShort: (n, first) => (n === 1 ? `${first} opuścił wieś` : `${n} osób opuściło wieś`),
+  weddings: (n) => (n === 1 ? "Jedno wesele" : `${n} wesel`),
+
+  newJob: (first, job, holders) => `${first ? "Nowy zawód we wsi" : "Obsadzono ponownie"}: **${job}** – ${holders}${first ? " (po raz pierwszy w ogóle)" : ""}`,
+  newJobShort: (first, job, holders) => `${first ? "po raz pierwszy" : "znów"} ${job} we wsi (${holders})`,
+  noMore: (job, last) => `Brak zawodu we wsi: ${job} (ostatni: ${last})`,
+  noMoreShort: (job) => `wieś nie ma już zawodu: ${job}`,
+  newInOffice: (name, job, prev) => `Nowy w urzędzie: ${name} – ${job} (wcześniej: ${prev})`,
+  newInOfficeShort: (name, job) => `${name} – nowy ${job}`,
+  jobChanges: (list, more) => `Zmiana zawodu: ${list}${more ? " …" : ""}`,
+  jobGrown: (list, more) => `Weszli w życie zawodowe: ${list}${more ? " …" : ""}`,
+  retired: (names) => `Na zasłużony odpoczynek: ${names}`,
+  apprStarted: (list) => `Rozpoczęto naukę: ${list}`,
+  apprStartedShort: (n) => (n === 1 ? "rozpoczęła się nowa nauka" : `rozpoczęło się ${n} nauk`),
+  apprDone: (list) => `Ukończono naukę: ${list}`,
+  master: (name, title, prev) => `Tytuł mistrza: ${name} – teraz ${title}${prev !== undefined ? ` (wcześniej: ${prev})` : ""}`,
+  masterShort: (name, title) => `${name} otrzymał tytuł: ${title}`,
+  newChronicler: (name) => `Nowy kronikarz gazety wiejskiej: ${name}`,
+  speakers: (list) => `Rzecznicy rady wiejskiej: ${list}`,
+
+  councilItem: (day, title, verdict, yes, no) => `Dzień ${day}: „${title}” – **${verdict}** (${yes}:${no})`,
+  councilShort: (title) => `rada wiejska zgodziła się: „${title}”`,
+  tax: (a, b) => `Danina na fundusz wspólny: ${a} % → **${b} %**`,
+  strangers: (allowed) => (allowed ? "Zasada: Obcy są znów mile widziani we wsi." : "Zasada: **Obcych odsyła się z wsi.**"),
+  strangersShort: (allowed) => (allowed ? "obcy znów są mile widziani" : "obcych odtąd odsyła się"),
+  poorRelief: (on) => (on ? "Zasada: **Pomoc ubogim** z funduszu wspólnego wprowadzona." : "Zasada: Pomoc ubogim zniesiona."),
+  poorReliefShort: (on) => (on ? "jest teraz pomoc ubogim" : "pomoc ubogim została zniesiona"),
+  refuseTax: (on) => (on ? "Zasada: Wieś **odmawia panu podatku**." : "Zasada: Wieś znów płaci panu podatki."),
+  conscienceFreedom: (on) => (on ? "Zasada: **Wolność sumienia** ogłoszona." : "Zasada: Wolność sumienia zniesiona."),
+  conscienceFreedomShort: (on) => (on ? "ogłoszono wolność sumienia" : "zniesiono wolność sumienia"),
+  ration: (level) => (level > 0 ? `Jedzenie jest **racjonowane** (poziom ${level}).` : "Racjonowanie zniesione."),
+  court: (court, ban, fights, thefts, caught, recon) =>
+    `Sąd wiejski: ${plural(court, "sprawa", "sprawy", "spraw")}${ban ? `, ${plural(ban, "wygnanie", "wygnania", "wygnań")}` : ""}; ${plural(fights, "bójka", "bójki", "bójek")}, ${plural(thefts, "kradzież", "kradzieże", "kradzieży")} (wyjaśnione: ${caught}), ${plural(recon, "pojednanie", "pojednania", "pojednań")}`,
+
+  built: (name, kind) => `Nowo zbudowane: **${name}**${kind !== undefined ? ` (${kind})` : ""}`,
+  builtShort: (name) => `zbudowano: ${name}`,
+  vanished: (name) => `Zniknęło: ${name}`,
+  projectStarted: (p) => `Rozpoczęto wspólną budowę: ${p}`,
+  projectStartedShort: (p) => `rozpoczęto: ${p}`,
+  projectDone: (p) => `Ukończono wspólną budowę: **${p}**`,
+  projectDoneShort: (p) => `ukończono: ${p}`,
+  pitOpen: "Kopalnia rudy jest otwarta.",
+  discovered: (name, kind, by) => `Odkryto: **${name}** (${kind})${by ? `, odkryte przez ${by}` : ""}`,
+  discoveredShort: (name, by) => `${by ?? "ktoś"} odkrył ${name}`,
+  cleared: (name) => `Wykarczowano i zagospodarowano: ${name}`,
+  clearedShort: (name) => `wykarczowano: ${name}`,
+  fields: (a, b) => `Pole orne: ${a} → ${b} pól`,
+  known: (a, b) => `Zbadana ziemia: ${a} % → ${b} %`,
+  houseWorkLine: (list) => `Przy domach: ${list}`,
+  houseWorkEntry: (n, what) => `${n} ${what}`,
+
+  lawNew: (t) => `Nowo uznane (prawdziwe): **${t}**`,
+  lawNewShort: (t) => `wiadomo teraz, że ${t}`,
+  lawLost: (t) => `Zapomniane: ${t} – nikt już w to nie wierzy`,
+  hypNew: (t, truth) => `Nowa nauka astrologa: „${t}” (${truth ? "rzeczywiście prawda" : "nieprawda"})`,
+  superstitionSpread: (t, n) => `Przesąd się szerzy: „${t}” (${n} przekonanych)`,
+  superstitionSpreadShort: (t) => `nowy przesąd: ${t}`,
+  superstitionGone: (t, a, b) => `Przesąd porzucony: „${t}” (${a} → ${b})`,
+  superstitionGoneShort: (t) => `ludzie już nie wierzą: ${t}`,
+  experiments: (n) => `${plural(n, `${n} doświadczenie`, `${n} doświadczenia`, `${n} doświadczeń`)} przed świadkami`,
+  camps: (sk, dSk, hu, dHu) => `Obozy: sceptycy – ${sk} (${dSk}), strażnicy dawnej wiedzy – ${hu} (${dHu})`,
+
+  treasury: (t, dt, w, dw) => `Fundusz wspólny: ${t} ${plural(t, "moneta", "monety", "monet")} (${dt}); monety u ludzi: ${w} (${dw})`,
+  stores: (food, d, days) => `Zapasy: ${food} (${d}), wystarczy na około ${days} ${plural(days, "dzień", "dni", "dni")}`,
+  smithy: (tools, spears, repairs, avg, dAvg, hardened) =>
+    `Kuźnia: nowe narzędzia ${tools}, włócznie ${spears}, naprawy ${repairs}; średnia jakość narzędzi ${avg} % (${dAvg})${hardened ? "; **po raz pierwszy hartowana stal**" : ""}`,
+  smithyGoods: (list) => `Zapas kuźni: ${list}`,
+  smithyGoodEntry: (good, n, d) => `${good} ${n} (${d})`,
+  grainBought: (n) => `Zboże kupione z zewnątrz ${n}×`,
+  festivals: (n) => `Świętowano ${n} ${plural(n, "wiejskie święto", "wiejskie święta", "wiejskich świąt")}`,
+
+  travelling: (list) => `W drodze: ${list}`,
+  scaleItem: (b0, b1, dir) =>
+    `Waga dusz: ${b0} → **${b1}** – szala ${dir === "light" ? "przechyla się ku światłu" : dir === "shadow" ? "przechyla się ku cieniowi" : "stoi prawie w bezruchu"}`,
+  scaleShort: (dir) => `szala dusz ${dir === "light" ? "przechyla się ku światłu" : dir === "shadow" ? "przechyla się ku cieniowi" : "stoi prawie w bezruchu"}`,
+  scaleCounts: (l, dl, m, s, ds) => `Światło ${l} (${dl}), środek ${m}, cień ${s} (${ds})`,
+  moodLine: (mood, m, d, tension, feuds) => `Nastrój: ${mood} (${m}, ${d}); napięcie we wsi ${tension}; otwarte waśnie ${feuds}`,
+
+  title: (year) => `Raport roczny, rok ${year}`,
+  introYear: (year, partial, fromDay, pop, delta) => `Na koniec roku ${year}${partial ? ` (raport od dnia ${fromDay})` : ""} wieś liczyła ${pop} ${plural(pop, "osobę", "osoby", "osób")} (${delta}).`,
+  introNew: (list) => `Nowości w tym roku: ${list}.`,
+  introNoNew: "W tym roku nie było wielkich nowości.",
+  introCrises: (list) => `Ciężkie chwile: ${list}.`,
+  introStores: (days, mood) => `Zapasy wystarczą na około ${days} ${plural(days, "dzień", "dni", "dni")}, nastrój jest ${mood}.`,
+  dateLabel: (y0, d0, y1, d1) => (y0 === y1 ? `Rok ${y0}, dzień ${d0}–${d1}` : `Rok ${y0} dzień ${d0} – rok ${y1} dzień ${d1}`),
+  factLabels: { inhabitants: "Mieszkańcy", birthsDeaths: "Narodziny / zgony", movers: "Przybycia / wyjazdy", stores: "Zapasy", treasury: "Fundusz wspólny", mood: "Nastrój", scales: "Waga dusz", jobs: "Zawody" },
+  factInhabitants: (pop, delta) => `${pop} (${delta})`,
+  factStores: (food, days) => `${food} (≈ ${days} ${plural(days, "dzień", "dni", "dni")})`,
+  factTreasury: (n) => `${n} ${plural(n, "moneta", "monety", "monet")}`,
+
+  rbTitle: (year) => `Wspomnienie: wieś w roku ${year}`,
+  rbDateLabel: (year, day) => `Stan na: rok ${year}, dzień ${day}`,
+  rbIntro: (day, year, pop, jobs, built) =>
+    `To pierwszy raport, a więc wspomnienie: zapisuje, co jest we wsi w dniu ${day} roku ${year}. ` +
+    `Mieszkańców: ${pop}. Zawodów wykonuje się: ${jobs}. Wspólnych budowli stoi: ${built}. Od teraz każdego roku ukaże się raport o nowościach.`,
+  rbJobs: (list, children) => `Zawody: ${list}; oprócz tego dzieci: ${children}`,
+  rbOffices: (list) => `Urzędy i szczególne role: ${list}`,
+  rbRolesOrigin: "Skąd biorą się role: stróż nocny, uzdrowiciel, myśliwy i tkacz są gotowi jako zawody w symulacji – obsadzili je sami mieszkańcy, gdy wieś ich potrzebowała (nauka u mistrza). Węglarze i górnicy przyszli z łańcucha kuźni; żongler, filozof, mistrz rachunków i astrolog przybyli jako osoby szczególne i się osiedlili.",
+  rbChronicler: (name) => `Kronikarz gazety wiejskiej: ${name}`,
+  rbMasters: (list) => `Tytuły mistrzów: ${list}`,
+  rbAppr: (list) => `W nauce: ${list}`,
+  rbPriest: (name) => `Sąd wiejski przewodniczy ksiądz ${name}. Wójt, starosta ani sołtys **nie** istnieje w symulacji – rada wiejska to zgromadzenie wszystkich dorosłych.`,
+  rbRules: (tax, strangers, poor, refuse, conscience, ration) =>
+    `Danina na fundusz wspólny: ${tax} %; obcy ${strangers ? "mile widziani" : "są odsyłani"}; pomoc ubogim ${poor ? "tak" : "nie"}; odmowa podatku ${refuse ? "tak" : "nie"}; wolność sumienia ${conscience ? "tak" : "nie"}; racjonowanie ${ration > 0 ? `poziom ${ration}` : "brak"}`,
+  rbCouncil: (year, day, title, verdict, yes, no) => `R${year} D${day}: „${title}” – ${verdict} (${yes}:${no})`,
+  rbSoFar: (councils, courts, banished, recon) =>
+    `Dotąd: ${councils} ${plural(councils, "posiedzenie rady", "posiedzenia rady", "posiedzeń rady")}, ${courts} ${plural(courts, "sprawa sądowa", "sprawy sądowe", "spraw sądowych")}, ${banished} ${plural(banished, "wygnanie", "wygnania", "wygnań")}, ${recon} ${plural(recon, "pojednanie", "pojednania", "pojednań")}`,
+  rbBuildings: (list, houses) => `Budynki: ${list}; oprócz tego domy mieszkalne: ${houses}`,
+  rbProjectsBuilt: (list) => `Wspólne budowle: ${list}`,
+  rbProjectsUnder: (list) => `W budowie: ${list}`,
+  rbPlaces: (list) => `Odkryte miejsca: ${list}`,
+  rbPlaceEntry: (name, kind, cleared) => `${name} (${kind}${cleared ? ", wykarczowane" : ""})`,
+  rbExplored: (p, fields) => `Zbadano: ${p} % ziemi; pól: ${fields}`,
+  rbHouseWork: (list) => `Dotąd przy domach: ${list}`,
+  rbLaws: (list) => `Znana wiedza (prawdziwa): ${list}`,
+  rbSuperstition: (list) => `Rozpowszechniony przesąd: ${list}`,
+  rbSuperEntry: (t, n) => `${t} (${n})`,
+  rbStargazer: (list) => `Głoszone przez astrologa: ${list}`,
+  rbStargazerEntry: (t, truth) => `${t}${truth ? " (prawda)" : ""}`,
+  rbCamps: (sk, hu) => `Obozy: sceptycy – ${sk}, strażnicy dawnej wiedzy – ${hu}`,
+  rbTreasury: (t, w, food, days) => `Fundusz wspólny ${t} monet; monety u ludzi ${w}; zapasy ${food} (≈ ${days} dni)`,
+  rbSmithy: (goods, tool, hardened) => `Kuźnia: ${goods}; jakość narzędzi ${tool} %${hardened ? ", znana stal hartowana" : ""}`,
+  rbPopulation: (n, births, deaths, arrived, departed) => `${n} mieszkańców; dotąd narodzin: ${births}, zgonów: ${deaths}; przybyło: ${arrived}, odeszło: ${departed}`,
+  rbDivine: (list) => `Spojrzenie boskie: ${list} to w istocie anioł i demon przebrani; waga dusz mierzy, ku której stronie skłania się wieś.`,
+  rbScales: (b, l, m, s) => `Waga dusz ${b} (światło ${l}, środek ${m}, cień ${s})`,
+  rbMood: (mood, m, tension, feuds) => `Nastrój ${mood} (${m}); napięcie ${tension}; otwarte waśnie ${feuds}`,
+
+  realList: "ksiądz (przewodniczy też sądowi wiejskiemu), nauczyciel, stróż nocny, uzdrowiciel, myśliwy, tkacz, węglarz, górnik, kowal, młynarz, piekarz, karczmarz, handlarz, rolnik, drwal, uczeni, emeryci, kronikarz (pisze gazetę wiejską), " +
+    "tytuły mistrzowskie (mistrz rolnik, mistrz kowal …), nauka/uczeń/czeladnik, żongler, filozof, mistrz rachunków, astrolog, pielgrzym, wędrowny kupiec, " +
+    "rada wiejska (zgromadzenie wszystkich dorosłych, głosuje nad wnioskami), sąd wiejski (pokuta, pręgierz, wygnanie), waśnie, fundusz wspólny z daniną, pomoc ubogim, jałmużna i datki, przyjmowanie lub odsyłanie obcych, " +
+    "święta (wiosenne, letnie, dziękczynienie za żniwa, odpust, święto świateł, śluby, wieńczenie budowy), nabożeństwo i kazanie, pielgrzymka do kaplicy na górze, " +
+    "studnia, spichlerz, most, palisada, kościół, szkoła, karczma, targ, młyn, piekarnia, kuźnia, cmentarz, węglarstwo/stóg węglowy, kopalnia rudy, piec hutniczy, karczunek nowych pól, racjonowanie, zakup zboża, karawany kupieckie, pan dworu z poborcą podatkowym, " +
+    "doświadczenia przed świadkami, przesądy i zielarstwo, amulety, obserwacja gwiazd, prognozy pogody",
+  realStems: ["ksiądz", "proboszcz", "nauczyciel", "szkoln", "stróż", "straż nocn", "uzdrowic", "myśliw", "tkacz", "węglar", "węglow", "górnik", "kowal", "kuźni", "młynar", "piekarz", "piekarn", "karczmarz", "karczm", "handlarz", "rolnik", "drwal", "uczon", "emeryt", "kronikarz", "gazet", "mistrz", "czeladnik", "nauk", "żongler", "filozof", "rachunk", "astrolog", "pielgrzym", "kupiec", "kupieck", "rada wiejsk", "zgromadzeni", "sąd", "sądow", "pokut", "pręgierz", "wygnan", "waśń", "waśni", "fundusz", "danin", "podatek", "pomoc ubogim", "jałmużn", "datk", "obc", "święt", "odpust", "dziękczynien", "ślub", "wesel", "kazani", "nabożeństw", "kaplic", "studn", "spichlerz", "most", "palisad", "kościół", "szkoł", "targ", "młyn", "cmentarz", "piec", "kopaln", "karczun", "racjonow", "zakup zboża", "karawan", "pan dworu", "poborc", "doświadcz", "przesąd", "zielarst", "amulet", "gwiazd", "prognoz"] as string[],
+  realExact: ["wspólnota", "władza", "władze", "wieś", "waga", "pan", "panowie", "porządek", "zasady", "prawo", "obowiązek", "praca", "ciężar", "ciężary", "pieniądze", "monety"] as string[],
+  watch: [
+    { term: "Burmistrz", re: "burmistrz" }, { term: "Wójt", re: "wójt" }, { term: "Sołtys (przełożony wsi)", re: "sołtys|przełożon(y|ego) wsi" }, { term: "Rada starszych", re: "rada starszych|rady starszych|starszyzn" },
+    { term: "Rada gminy", re: "rada gmin|rada miejsk" }, { term: "Cech / gildia", re: "cech|gildi" }, { term: "Straż obywatelska", re: "straż obywatelsk|milicj|straż wiejsk" },
+    { term: "Procent", re: "procent|lichw" }, { term: "Cło", re: "\\bcł(o|a|em)\\b" }, { term: "Dziesięcina", re: "dziesięcin" }, { term: "Dzień targowy", re: "dzień targow" },
+    { term: "Położna", re: "położn" }, { term: "Łaźnik / cyrulik", re: "łaźnik|cyrulik" }, { term: "Apteka", re: "aptek" }, { term: "Biblioteka", re: "bibliotek" },
+    { term: "Klasztor", re: "klasztor" }, { term: "Szpital / przytułek", re: "szpital|przytułek" }, { term: "Browar", re: "browar" },
+    { term: "Pisarz", re: "pisarz" }, { term: "Ławnik", re: "ławnik|ław[ay] przysięgł" }, { term: "Loch", re: "loch|lochu|więzieni" }, { term: "Pańszczyzna", re: "pańszczyzn" },
+    { term: "Statut wiejski", re: "statut wiejsk" }, { term: "Wspólne pastwisko", re: "wspólne pastwisk|pastwisk wspólnych" },
+    { term: "Dyplom mistrzowski", re: "dyplom mistrz|list mistrzowski" }, { term: "Obowiązek pracy", re: "obowiązek pracy|przymus pracy|pracy przymusow" },
+  ].map(({ term, re }) => ({ term, re })) as Kw[],
+  instRe: /(?<![a-ząćęłńóśźż])(rada|rady|porządek|prawo|ordynacj|statut|zwyczaj|zgromadzeni|wybór|wybier|procent|dziesięcin|cło|burmistrz|sołtys|starsz|cech|gildi|urząd|sąd|parafi|zasad|przepis|przysięg)/i,
+  gerede: {
+    system: "Pomagasz mistrzowi gry w symulacji wioski (wioska w średniowieczu). Rozmowy mieszkańców pisze model językowy, a w nich mieszkańcy często wymyślają urzędy, rady, daniny, zasady lub obyczaje, których w symulacji w ogóle nie ma (na przykład burmistrza, radę starszych, cech, procent albo obowiązek pracy). Dokładnie te wymysły masz znaleźć. Odpowiadaj tylko JSON, po polsku.",
+    user: (real, shown, all, sample, extra) =>
+      `Te rzeczy ISTNIEJĄ w symulacji, NIE liczą się: ${real}.\n\n` +
+      `ROZMOWY (fragment, ${shown} z ${all} z tego okresu):\n${sample}\n\n` +
+      `ZADANIE: Wymień do 6 wymyślonych urzędów, rad, instytucji, danin, zasad, obyczajów lub idei, o których mieszkańcy mówią w tych rozmowach, a których NIE ma na liście powyżej. ` +
+      `Bez osób, bez uczuć, bez kłótni, bez przesądów. Lepiej mniej, ale tylko prawdziwe wymysły, które dosłownie występują w rozmowach.\n` + extra,
+    polish: (month, bullets) => `DODATEK "einleitung": Z tych punktów napisz 2–4 żywe, rzeczowe zdania w tonie kronikarza wiejskiego (własnymi słowami – NIE zaczynaj od „W ${month}” i nie przepisuj punktów dosłownie; żadnych dalszych faktów; liczby i nazwiska przejmij dokładnie):\n${bullets}\n`,
+    answer: (polish) => `\nOdpowiedz jako JSON: {${polish ? `"einleitung":"...",` : ""}"gerede":[{"begriff":"nazwa","art":"urząd|rada|instytucja|danina|zasada|obyczaj|idea","was":"jedno krótkie zdanie: co ludzie o tym mówią","stichwort":"jedno słowo dokładnie tak, jak występuje w rozmowach"}]}`,
+    termOk: (_keyword, _term) => true,
+    cleanWas: (s) => s.replace(/,? mimo że .*$/, "").replace(/\s*\((?:nie )?na liście[^)]*\)/g, ""),
+  },
+
+  tagMd: { neu: "**Nowe:** ", weg: "**Zniknęło:** ", plus: "▲ ", minus: "▼ ", info: "" },
+  mdGossipTitle: "O czym mówi wieś (tylko w gadaniu, nie w symulacji)",
+  mdTalkEntry: (term, art, was, n, example) =>
+    `- **${term}**${art ? ` (${art})` : ""} – ${was} *(w ${n} ${n === 1 ? "rozmowie" : "rozmowach"})*${example ? `\n  > ${example}` : ""}`,
+  mdStatus: { pending: "*Analiza rozmów wciąż trwa …*", off: "*Bez AI nie ma analizy rozmów – tylko liczba słów kluczowych poniżej.*", none: "*Brak lub za mało protokołów rozmów z tego okresu.*", failed: "*Analiza AI się nie powiodła.*", nothing: "*Nic nowego w gadaniu.*" },
+  mdKeywords: (dialogues, list) => `**Słowa kluczowe** (rozmowy z ich wzmianką, z ${dialogues}): ${list}`,
+  mdFooter: (introAi, kiGossip) => `-# Wygenerowano z symulacji${introAi ? "; wstęp i analiza rozmów z Nemotronem" : kiGossip ? "; analiza rozmów z Nemotronem" : ""}.`,
+};
+
+export const T = tx({ en, de, pl });

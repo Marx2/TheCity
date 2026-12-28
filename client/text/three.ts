@@ -96,4 +96,45 @@ const de: typeof en = {
   playWordRe: "spiel",
 };
 
-export const T = tx({ en, de });
+const pl: typeof en = {
+  whoIsInside: "Kto jest w środku? – kliknij",
+  movedAway: "→ wyprowadzka",
+  leftCause: /^(wyprowadził|wyprowadziła|wyjechał|wyjechała|odszedł|odeszła)$/i,
+  diedMark: (cause) => `† ${cause}`,
+  quality: {
+    title: "Jakość grafiki (przeładuje stronę)",
+    label: "Grafika:",
+    levels: { niedrig: "niska", mittel: "średnia", hoch: "wysoka" },
+  },
+  site: {
+    title: "Kliknij: zobacz miejsce pracy",
+    mine: "Kopalnia rudy",
+    kiln: "Kopiec węglowy",
+    smelter: "Piec hutniczy",
+    smoulders: "tli się",
+    cools: "stygnie",
+    stacking: "układane",
+    glows: "żarzy się",
+    running: "w ruchu",
+  },
+  signs: ["Szkoła", "Spichlerz", "Garbarnia", "Młyn wodny", "Łaźnia", "Biblioteka", "Szpital", "Ratusz", "Targ", "Kamienny most"],
+  gestKeys: [
+    ["kręgl|toczy kulę", "bowl"], ["tańcz|taniec|kręci się", "dance"], ["klaszcz", "clap"], ["skrzypc|fidel", "fiddle"], ["flet", "flute"], ["bęben|bębn", "drum"],
+    ["skacze na skakance|skakank", "skip"], ["kulki|kulkę|strzela", "marbles"], ["chowa|w chowanego", "hide"], ["ryb|wędk", "fish"], ["żongl", "juggle"],
+    ["kazanie|przemawia", "preach"], ["modli|modlitw", "pray"], ["opłakuje|płacze|łka|przy grobie|nad grobem", "mourn"], ["śpiewa|śpiew|chór", "sing"],
+    ["pieli|orze|bronu|motyk|rozluźnia", "hoe"], ["sieje|siew", "sow"], ["żniwa|żnie|kosi|sierp|kosa", "reap"],
+    ["rąbie|rozłupuje|ścina|siekier", "chop"], ["piłuje|strugu|cieśl", "saw"], ["kowal|młot|podkow|kowadł", "hammer"],
+    ["ugniata|piecze|ciasto", "knead"], ["łopat|kopie|darń|kopiec|glin|wapie", "dig"], ["\\brud[ayęy]\\b|sztolni|kilof", "pick"], ["przęd|tka|wełn", "spin"],
+    ["czyta|uczy się|książk|lekcj|uczy|pisze", "read"], ["liczy|tablic", "chalk"], ["zioł|zbiera|zrywa|jagod|grzyb", "gather"],
+    ["doi", "milk"], ["monet|targ|targuje", "trade"], ["nalewa|płucze|wyciera", "wipe"], ["czerpie wodę|nosi wodę", "water"],
+    ["majsterkuje|naprawia|łata|rzeźbi|struga|rzemiosł", "tinker"], ["gwiazd|niebo|gwiaździ", "stargaze"],
+    ["siedzi|odpoczywa|przed domem i gawędzi", "sit"], ["patrzy|wypatruje|czuwa|wygląda", "lookout"],
+    ["berek|hasa|bawi się na dworze|biega|skacze|bawi się z", "play"],
+  ],
+  adultPlayRe: "berek|hasa",
+  runRe: "bawi|biega|berek|hasa",
+  strollRe: "spaceruje|wędruje|przechadza",
+  playWordRe: "bawi",
+};
+
+export const T = tx({ en, de, pl });

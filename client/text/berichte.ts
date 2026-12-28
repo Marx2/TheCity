@@ -1,6 +1,8 @@
 import { tx } from "../../shared/i18n.ts";
 import type { Bericht } from "../../shared/protocol.ts";
 
+const plural = (n: number, one: string, few: string, many: string) => n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many;
+
 const en = {
   btnTitle: "Annual reports: what is new in the village",
   btnLabel: "Reports",
@@ -52,4 +54,29 @@ const de: typeof en = {
   foot: (introAi, kiTalk, id) =>
     `Aus der Simulation erstellt${introAi ? " · Einleitung und Gerede-Auswertung mit Nemotron" : kiTalk ? " · Gerede-Auswertung mit Nemotron" : ""} · Datei: data/reports/${id}.md`,
 };
-export const T = tx({ en, de });
+const pl: typeof en = {
+  btnTitle: "Roczne raporty: co nowego we wsi",
+  btnLabel: "Raporty",
+  barTitle: "Roczne raporty · Nowości we wsi",
+  mdTitle: "Otwórz raport jako Markdown (dla Discorda)", md: "Markdown",
+  closeTitle: "Zamknij (Esc)",
+  retrospective: "Retrospekcja",
+  stocktaking: " · Inwentaryzacja",
+  tag: { neu: "nowe", weg: "zniknęło", plus: "▲", minus: "▼" },
+  empty: "Nie ma jeszcze raportu. Pojawia się on na końcu każdego roku wiejskiego.",
+  gStatus: {
+    ausstehend: "Rozmowy są wciąż oceniane …",
+    aus: "Bez AI nie ma oceny rozmów – jest tylko zliczanie słów kluczowych.",
+    keine: "Brak lub zbyt mało protokołów rozmów z tego okresu.",
+    fehler: "Ocena przez AI nie powiodła się.",
+    ki: "Nic nowego w gadaninie.",
+  },
+  inConv: (n) => `w ${n} ${plural(n, "rozmowie", "rozmowach", "rozmowach")}`,
+  keywords: (dialogues) => `<b>Słowa kluczowe</b> <i>(rozmowy z ich wzmianką, z ${dialogues})</i>:`,
+  liveFoot: `Raport na żywo, generowany z symulacji przy każdym otwarciu · <a href="/reports/wesen.md" target="_blank">jako tekst</a>`,
+  talkTitle: "O czym mówi wieś",
+  talkSub: "Tylko gadanina – tych rzeczy (jeszcze) nie ma w symulacji. Pochodzą z rozmów spisanych przez AI.",
+  foot: (introAi, kiTalk, id) =>
+    `Wygenerowano z symulacji${introAi ? " · Wstęp i ocena gadaniny przez Nemotron" : kiTalk ? " · Ocena gadaniny przez Nemotron" : ""} · Plik: data/reports/${id}.md`,
+};
+export const T = tx({ en, de, pl });

@@ -371,4 +371,180 @@ const de: typeof en = {
   reportTown: (day, year, mayor, offices) => `Stadt seit Tag ${day} im Jahr ${year}; Bürgermeister: ${mayor}; Ämter: ${offices}`,
 };
 
-export const T = tx({ en, de });
+const plN = (n: number, one: string, few: string, many: string) => (n === 1 ? one : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? few : many);
+const talar = (n: number) => plN(n, "talar", "talary", "talarów");
+const dni = (n: number) => plN(n, "dzień", "dni", "dni");
+
+const pl: typeof en = {
+  goods: {
+    korn: "zboże", gemuese: "warzywa", brot: "chleb", mehl: "mąka", tuch: "sukno", wolle: "wełna", werkzeug: "narzędzia", naegel: "gwoździe", spiesse: "włócznie",
+    glas: "szkło", ziegel: "cegły", kalk: "wapno", leder: "skóry", fleisch: "mięso", bretter: "deski", holzkohle: "węgiel drzewny", holz: "drewno", kaese: "ser", eisen: "żelazo", stein: "kamień",
+  },
+  goodsOne: {},
+  origins: ["z południa", "ze szlaku solnego", "z miasta nad rzeką", "przez przełęcz na wschodzie", "z krainy winnic", "znad morza", "z górskiej krainy", "z siedziby biskupa"],
+  hofNames: ["Nowy Folwark", "Łąkowy Folwark", "Lipowy Folwark", "Słoneczny Folwark", "Brzozowy Folwark", "Potokowy Folwark", "Dębowy Folwark", "Polanowy Folwark"],
+  luxuries: ["kawałek flandryjskiego sukna", "pieprz i goździki", "miedziany czajnik", "kolorowe wstążki", "stalowy nóż", "szklane koraliki", "woreczek soli"],
+  tannerWork: ["kładzie skóry do dołu garbarskiego", "skrobie skóry na garbarskim drążku", "fulluje skórę"],
+  he: (f: boolean): string => (f ? "ona" : "on"),
+  femaleJob: (m) => (m.endsWith("nik") ? m.slice(0, -3) + "niczka" : m.endsWith("arz") ? m.slice(0, -3) + "arka" : m),
+  lcThe: (t) => t,
+  datThe: (t) => t,
+  mayor: { m: "burmistrz", f: "burmistrzyni" },
+  elder: { m: "Starszy", f: "Starsza" },
+  offices: {
+    schreiber: { m: "Pisarz miejski", f: "Pisarka miejska" },
+    marktvogt: { m: "Wójt targowy", f: "Wójtowa targowa" },
+    buettel: { m: "Woźny", f: "Woźna" },
+  },
+  envoy: "Wysłannik pana",
+  nothing: "–",
+
+  eraDawns: (name, desc) => `Nowa epoka nadchodzi: ${name}. ${desc} Starzy kiwają głowami, młodzi nie mogą się doczekać.`,
+  eraLog: (name) => `Nowa epoka: **${name}**`,
+  discoveryNews: (unlock, projs, next) =>
+    `Nowa wiedza otwiera nowe drogi: ${unlock}.${projs.length ? ` Rada wiejska może teraz naradzać się o: ${projs.join(" i ")}.` : ""}${next.length ? ` Najbystrzejsi już przeczuwają więcej (${next.slice(0, 2).join(", ")}).` : ""}`,
+  discoveryLog: (short, unlock) => `Odkryto: **${short}** – ${unlock}`,
+  godDiscovery: (name, text) => `${name} odkrywa: ${text}`,
+
+  projectMotion: (p) => ({
+    title: `Czy wieś ma ${p.what} (${p.taler} ${talar(p.taler)} ze skarbca${p.mat ? `, plus ${p.mat}` : ""})?`,
+    yes: `Budowa się zacznie: ${p.name}`,
+    no: `Brak pieniędzy – ${p.name} musi poczekać`,
+    lage: `W skarbcu wspólnoty jest ${p.treasury} ${talar(p.treasury)}. Pożytek: ${p.benefit}.${p.by ? ` Wniosek składa ${p.by}.` : ""}`,
+  }),
+  zollMotion: (p) => ({
+    title: `Czy cło targowe od sprzedaży obcym kupcom ma ${p.up ? "wzrosnąć" : "spaść"} z ${p.from}% do ${p.to}%?`,
+    yes: `Cło targowe wynosi teraz ${p.to}%`,
+    no: `Cło targowe pozostaje na ${p.from}%`,
+    lage: `W zeszłym roku cło przyniosło ${p.lastYear} ${talar(p.lastYear)}. W skarbcu jest ${p.treasury} ${talar(p.treasury)}.`,
+  }),
+  stadtMotion: (p) => ({
+    title: `Czy wieś ma prosić pana o prawa miejskie (opłata ${p.fee} ${talar(p.fee)})?`,
+    yes: "Wieś zostanie miastem – z burmistrzem, targiem i murem",
+    no: "Pozostaje wsią",
+    lage: `Wieś liczy ${p.pop} mieszkańców i żyje w ${p.era}. Miasto ma prawo targu, wybieranego burmistrza i może zbudować mur – ale też nowe urzędy i kłótnie.`,
+  }),
+  stadtRejected: "Starsi odetchnęli z ulgą.",
+  stadtGranted: "Prośba o dokument idzie do pana.",
+
+  projectRejectedLog: (name) => `Odrzucono: ${name}`,
+  projectNoFunds: "Ale w skarbcu zabrakło pieniędzy – budowa musi poczekać.",
+  projectDecidedLog: (name, taler) => `Postanowiono: **${name}** (${taler} ${talar(taler)})`,
+  projectStartLog: (name) => `Rozpoczęcie budowy: ${name}`,
+  projectStarted: (missing) => `Praca się zaczyna; wspólne roboty za zapłatę ze skarbca.${missing ? " Część materiałów wciąż brakuje." : ""}`,
+  boughtMaterial: (the, cost) => `Dla ${the} rada kupuje brakujący materiał z zewnątrz (${cost} ${talar(cost)}).`,
+  communalWork: (a, b, the, pct) => `${a} i ${b} pracują przy: ${the}, w ramach wspólnych robót (${pct}%).`,
+  projectFinished: (the, isFields, benefit, extra) => `Ukończono: ${the}${isFields ? ", pola wytyczone" : ""} – ${benefit}.${extra}`,
+  finishLog: (name, benefit) => `Ukończono: **${name}** – ${benefit}`,
+  needTanner: " Teraz wieś potrzebuje garbarza.",
+  inauguration: (n, the, speaker) =>
+    `Poświęcenie: ${n} ${plN(n, "osoba", "osoby", "osób")} zebrało się, gdy ${the} otwarto z girlandami i chorągiewkami${speaker ? ` – ${speaker} wygłosił krótką mowę` : ""}.`,
+  festWalk: (name) => `idzie na uroczystość otwarcia${name ? ` (${name})` : ""}`,
+  festDo: "bierze udział w uroczystości otwarcia",
+  hofFields: (farm, fields, farmers) => ` Za wsią stoi ${farm} z ${fields} świeżo zaoranymi polami; pracuje tam ${farmers} ${plN(farmers, "rolnik", "rolnicy", "rolników")}.`,
+  newFields: (n) => ` ${n} ${plN(n, "nowe pole", "nowe pola", "nowych pól")} – zaorane i gotowe do siewu.`,
+  hofMigrate: (back, extra) => `Pola między domami wracają do łąk (${back} ${plN(back, "pole", "pola", "pól")}); w ich miejsce powstają folwarki za wsią.${extra}`,
+  buildWalk: (name) => `idzie na wspólne roboty (${name})`,
+  buildDoDefault: (name) => `pomaga budować: ${name}`,
+  buildDo: {
+    felder: "zamienia łąki w pola",
+    steinwege: "układa kamienne chodniki",
+    stadtmauer: "buduje mur miejski",
+    laternen: "stawia słupy z latarniami",
+    wasserleitung: "układa gliniane rury",
+  } as Record<string, string>,
+
+  schoolWalk: "biegnie do szkoły",
+  schoolDo: "uczy się w szkole (jako uczeń)",
+  tannerWalk: "idzie do pracy",
+  tannerDoElsewhere: "skrobie skóry",
+  tannerWalkHome: "idzie do garbarni",
+  apprenticeStory: (name, age, master, masterF) =>
+    `${name} (${age}) pomaga ${masterF ? "mistrzyni" : "mistrzowi"} ${master}: rano szkoła, po południu warsztat.`,
+
+  passSnowed: "Przełęcz zasypana śniegiem – żaden kupiec nie trafi do wsi.",
+  arriveWalk: (trader) => (trader ? "prowadzi kryty wóz do wsi" : "idzie drogą z wędrownym kijem"),
+  arriveDo: (trader) => (trader ? "rozstawia stragan na targu" : "rozgląda się po wsi"),
+  visitName: (kind, lead, f, names) =>
+    kind === "haendler" ? `Karawana ${lead}` : kind === "gelehrter" ? `${f ? "Wędrowna uczona" : "Wędrowny uczony"} ${lead}` : `${names.length > 1 ? "Wędrowni czeladnicy" : f ? "Wędrowna czeladniczka" : "Wędrowny czeladnik"} ${names.join(" i ")}`,
+  arriveNews: (p) =>
+    p.kind === "haendler" ? `Karawana kupców ${p.from} wtacza się do wsi z ${p.wagons} krytymi wozami: ${p.names.join(", ")}. Zostaną ${p.stay} ${dni(p.stay)} na targu i pytają przede wszystkim o ${p.want.length ? p.want.join(", ") : "wszystko, co wieś może oddać"}.`
+      : p.kind === "gelehrter" ? `${p.name} przybywa ${p.from} do wsi i zamierza zostać ${p.stay} ${dni(p.stay)}. ${p.leadF ? "Ona" : "On"} zna rzeczy, o których tu jeszcze nie wiedzą.`
+      : `${p.name} ${p.names.length > 1 ? "przychodzą" : "przychodzi"} ${p.from} drogą i ${p.names.length > 1 ? "szukają" : "szuka"} pracy na kilka dni.`,
+  arriveLog: (name, from) => `Wizyta: ${name} (${from})`,
+  lectureWalk: "idzie na plac wiejski, by opowiadać, co wie",
+  lectureDo: (short) => (short ? `opowiada na placu: ${short}` : "opowiada o dalekich miastach"),
+  lectureStory: (name, n, text, truth) =>
+    `${name} opowiada na placu wiejskim, co wiadomo gdzie indziej (słucha ${n} ciekawskich): ${text}${truth ? "" : " (Czy to aby prawda?)"}`,
+
+  tradeSituation: (p) =>
+    `\nSytuacja: Karawana kupców ${p.from} stoi na targu. ${p.lead} oferuje za ${p.good} po ${p.price} ${talar(Number(p.price))} za sztukę (zwykła cena to ${p.usual}). ${p.zoll}% utargu idzie do skarbca wspólnoty jako cło targowe. ${p.name} ma ${p.coins} ${talar(p.coins)}.`,
+  tradeQuestion: (name, f, job) => `Czy ${name} sprzedaje kupcom część tego, co ${f ? "wytworzyła" : "wytworzył"} jako ${job}?`,
+  tradeYes: (good) => `sprzedaje kupcom ${good}`,
+  tradeNo: "zatrzymuje towar we wsi",
+  luxuryStory: (name, lead, item, spend) => `${name} kupuje u ${lead} ${item} za ${spend} ${talar(spend)}.`,
+  councilBuy: (n, good, cost) => `Rada kupuje od karawany ${n} ${good} za ${cost} ${talar(cost)} – we wsi brakowało.`,
+  cheatCaught: (a, lead, pct) => `${a} przyłapuje ${lead} na fałszywych wagach – kupiec chciał zapłacić ${pct}% za mało. Na targu podniósł się wielki krzyk.`,
+  smuggleCaught: (a, good, warden, fine) =>
+    `${a} chciał przemycić ${good} obok cła do kupców – ${warden ? `${warden.name} (${warden.f ? "wójtowa targowa" : "wójt targowy"}) to zauważył${warden.f ? "a" : ""}` : "sąsiad to zauważył"}. Kara: ${fine} ${talar(fine)}, a dobre imię przepadło.`,
+  smuggleLog: (name, fine) => `Przemyt wykryty: ${name} (grzywna ${fine} ${talar(fine)})`,
+  smuggleMemory: (good) => `Sprzedano ${good} kupcom bez płacenia cła. Nikt tego nie zauważył.`,
+  saleMemory: (n, good, lead, total, zoll) => `Sprzedano ${n} ${good} kupcowi ${lead} za ${total} ${talar(total)}${zoll > 0 ? ` (${Math.round(zoll)} ${talar(Math.round(zoll))} cła)` : ""}.`,
+  saleStory: (a, n, good, total, zoll, haggle) =>
+    `${a} sprzedaje ${n} ${good} karawanie: ${total} ${talar(total)}${haggle > 0 ? " po ciężkim targowaniu" : haggle < 0 ? ", nieco poniżej wartości" : ""}${zoll > 0 ? `, z czego ${Math.round(zoll)} ${talar(Math.round(zoll))} cła targowego dla skarbca` : ""}.`,
+  tradeWalk: (good) => `przynosi ${good} na targ`,
+  tradeDo: (lead, good) => `targuje się z ${lead} o ${good}`,
+  leaveTrader: (p) =>
+    `${p.name} rusza dalej. ${p.goods.length ? `Ludzie sprzedali ${p.goods.slice(0, 4).join(", ")} – za ${p.taler} ${talar(p.taler)}, z czego ${p.zoll} ${talar(p.zoll)} cła trafiło do skarbca` : "Handlu tym razem niewiele było"}${p.smuggled ? `; towar ${p.smuggled} ${plN(p.smuggled, "raz", "razy", "razy")} przemknął obok cła` : ""}${p.caught ? `; oszustwo lub przemyt wykryto ${p.caught} ${plN(p.caught, "raz", "razy", "razy")}` : ""}.${p.stayer ? ` ${p.stayer} jednak zostaje we wsi.` : ""}`,
+  leaveOther: (p) =>
+    `${p.name} rusza dalej.${p.ideas.length ? ` Zostaje temat do rozmów: ${p.ideas.join(", ")}.` : ""}${p.stayer ? ` ${p.stayer} jednak zostaje i chce się tu osiedlić.` : ""}`,
+  leaveLog: (name, goods, taler, zoll) =>
+    `${name}: ${goods.length ? `sprzedano ${goods.slice(0, 5).join(", ")}` : "prawie bez handlu"} – ${taler} ${talar(taler)}, cło ${zoll} ${talar(zoll)}`,
+  stayedLog: (name, job, from) => `Osiedlenie: **${name}** (${job}, ${from})`,
+
+  townDebate: (pop) => `W karczmie robi się głośno: mieszkańców jest już ${pop} – więcej niż w niejednym miasteczku targowym. Czy prosić pana o prawa miejskie? Rada wiejska ma zdecydować.`,
+  charterChron: "Posłaniec pana przynosi opieczętowany dokument: wieś otrzymała **prawa miejskie**! Może mieć targ, zbudować mur i wybiera burmistrza. Dzwony biją cały wieczór.",
+  charterLog: "**Prawa miejskie** nadane",
+  electedChron: (p) =>
+    `${p.again ? "Ponownie wybrano" : "Wybrano"}: ${p.name} na ${p.f ? "burmistrzynię" : "burmistrza"} (${p.tally}).${p.loser ? ` ${p.loser} przyjmuje porażkę ${p.hard ? "ciężko" : "spokojnie"}.` : ""}`,
+  electedLog: (again, f, name, votes) => `${again ? "Ponownie wybrano" : "Wybrano"}: ${f ? "burmistrzynię" : "burmistrza"} **${name}** (${votes} ${plN(votes, "głos", "głosy", "głosów")})`,
+  electedMemory: (again) => (again ? "Wybrano mnie ponownie na burmistrza!" : "Wybrano mnie na burmistrza."),
+  electionDispute: " o wybór burmistrza",
+  elderMemory: (name) => `Dawniej słuchano starszych. Teraz ${name} przemawia za wszystkich.`,
+  officeMemory: (title) => `Jestem teraz: ${title}.`,
+  officeStory: (name, title) => `${name} zostaje: ${title} miasta.`,
+  officeLog: (title, name) => `Nowy urząd: ${title} – ${name}`,
+  conflictElder: (el, m) => `${el}, najstarszy, zarzuca ${m}, że rządzi ponad głowami starszych. „Dawniej rada decydowała, a nie jeden człowiek sam!”`,
+  conflictElderWhy: " o przewodnictwo w radzie",
+  conflictGuild: (mayorF, m, zm) => `Cech rzemieślników żąda od ${mayorF ? "burmistrzyni" : "burmistrza"} ${m} prawa do trzymania obcych rzemieślników z dala od targu. ${zm} grozi strajkiem.`,
+  conflictGuildWhy: " o prawa cechu",
+  conflictToll: (c, vogt) => `${c} narzeka na ${vogt}: cło targowe zjada cały zysk. Czy nie należy go obniżyć?`,
+  conflictTollWhy: " o cło targowe",
+  conflictWall: (f, m) => `Rolnicy szemrzą: zamiast doglądać pól mają harować przy murze miejskim. ${f} mówi to ${m} prosto w twarz.`,
+  conflictWallWhy: " o przymusową pracę przy murze",
+  conflictTreasury: (m) => `${m} lamentuje nad pustym skarbcem miejskim i chce podnieść cło targowe.`,
+
+  apprenticeLabel: (f, job, master, young) => `${f ? "Uczennica" : "Uczeń"}: ${job}${master ? ` u ${master}` : ""}${young ? " (rano szkoła)" : ""}`,
+  visitLabel: (name, from) => `${name} (${from})`,
+  personaOffice: (amt, isMayor) => `Pełni urząd: ${amt}${isMayor ? " – prowadzi miasto, odpowiada za skarbiec, budowle i targ" : ""}`,
+  personaPassing: (besuch) => `Jest tylko w drodze: ${besuch}`,
+  personaStayed: "Przybył z karawaną i został",
+  headlines: [
+    [(t) => /epok/.test(t), "Nowa epoka się zaczyna"],
+    [(t) => /prawa miejskie/i.test(t), "Prawa miejskie dla naszej wsi!"],
+    [(t) => /burmistrz/i.test(t) && /[Ww]ybran/.test(t), "Miasto zagłosowało"],
+    [(t) => /[Kk]arawan/.test(t), "Kupcy na targu"],
+    [(t) => /Wędrown\w* uczon|co wiadomo gdzie indziej/.test(t), "Wiedza z dalekich stron"],
+    [(t) => /Nowa wiedza otwiera/.test(t), "Nowa wiedza, nowe drogi"],
+    [(t) => /wspólnych robót|Ukończono: /.test(t), "Zbudowane razem"],
+    [(t) => /[Pp]rzemy|obok cła/.test(t), "Przemyt na targu"],
+  ] as [(t: string) => boolean, string][],
+  reportEra: (era, laws, total, next) => `Epoka: ${era}; ${laws} z ${total} praw natury odkryto${next ? `; następne: ${next}` : ""}`,
+  reportBuilding: (list) =>
+    `Wspólne roboty w toku: ${list.map((p) => `${p.name} ${p.pct}%${p.missing.length ? ` (brakuje: ${p.missing.join(", ")})` : ""}`).join("; ")}`,
+  reportTrade: (verkauf, zoll, pct) => `Handel z obcymi kupcami: mieszkańcy zarobili ${verkauf} ${talar(verkauf)}, **${zoll} ${talar(zoll)} cła targowego** (${pct}%) trafiło do skarbca`,
+  reportApprentices: (n, school) => `Uczniowie poniżej 17 lat: ${n} (${school} z nich nadal chodzi rano do szkoły)`,
+  reportTown: (day, year, mayor, offices) => `Miasto od dnia ${day} w roku ${year}; Burmistrz: ${mayor}; Urzędy: ${offices}`,
+};
+
+export const T = tx({ en, de, pl });

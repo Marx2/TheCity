@@ -10,4 +10,8 @@ const de: typeof en = {
   state: { aktiv: "aktiv", erreicht: "erreicht", gescheitert: "gescheitert", aufgegeben: "aufgegeben" },
   noGoals: "keine Lebensziele",
 };
-export const T = tx({ en, de });
+const pl: typeof en = {
+  state: { aktiv: "aktywny", erreicht: "osiągnięty", gescheitert: "nieudany", aufgegeben: "porzucony" },
+  noGoals: "brak celów życiowych",
+};
+export const T = tx({ en, de, pl });

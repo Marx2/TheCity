@@ -1,5 +1,5 @@
 // TheCity server: serves the client and runs the simulation, streaming it over WebSocket.
-// Run:  bun run server/main.ts [--fresh] [--port N] [--data DIR] [--lang en|de] [--no-ai]
+// Run:  bun run server/main.ts [--fresh] [--port N] [--data DIR] [--lang en|de|pl] [--no-ai]
 // Language: chosen once when a world is created (--lang / THECITY_LANG, default en), stored in the save,
 //     fixed afterwards. See server/config.ts.
 // AI: --no-ai / THECITY_AI=0 disables all. Each *_URL: unset = local default below,

@@ -16,4 +16,11 @@ const de: typeof en = {
   answer: "Antwort (nur der Buchstabe):",
 };
 
-export const T = tx({ en, de });
+const pl: typeof en = {
+  system: "Jesteś modelem decyzyjnym. Zastosuj kryterium do opisanej osoby i sytuacji. " +
+    "Odpowiadaj wyłącznie literą właściwej opcji.",
+  question: "Pytanie",
+  answer: "Odpowiedź (tylko litera):",
+};
+
+export const T = tx({ en, de, pl });

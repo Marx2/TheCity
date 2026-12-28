@@ -182,4 +182,90 @@ const de: typeof en = {
     `Im ${paper.replace("Der ", "")}n gelesen: „${head}“${author ? ` (${biased ? `typisch ${author}, wie immer einseitig` : `von ${author}`})` : ""}.`,
 };
 
-export const T = tx({ en, de });
+const pl: typeof en = {
+  paper: "Posłaniec Wiejski",
+  witnessRe: /świadk/i,
+  debunkRe: /żadnej różnicy|nic w tym nie ma|przesąd/i,
+  placeRe: /\b(na (?:placu wiejskim|polu|podwórzu|cmentarzu)|przy (?:studni|młynie)|w kuźni|przed (?:kościołem|piekarnią|szkołą)|w karczmie|u drwala)/i,
+  recordTail: " Tak wielu jak nigdy dotąd!",
+  he: (sex) => (sex === "f" ? "ona" : "on"),
+  sermonTail: (who, text) => ` – ${who} ${text}.`,
+  sermon: {
+    plague: "wzywa do pokuty i wspólnoty w czasie zarazy",
+    consolation: "mówi o śmierci i pocieszeniu",
+    thanks: "naucza o wdzięczności",
+    sharing: "nawołuje do dzielenia się w potrzebie",
+    harvest: "dziękuje za żniwa",
+    belief: {
+      Glaube: ["upomina wątpiących, by się nawrócili", "naucza o bojaźni Bożej"],
+      Teilen: ["naucza, że każdy ma dbać o siebie", "naucza o miłosierdziu"],
+      Fremde: ["przestrzega przed obcymi", "naucza o gościnności"],
+      Obrigkeit: ["naucza, że sumienie jest ważniejsze od posłuszeństwa", "naucza o posłuszeństwie i porządku"],
+      Neues: ["przestrzega przed nowinkami", "chwali pilność i ciekawość"],
+    },
+  },
+  guestPriest: (name) => `Nawet ksiądz ${name} siedzi przy stole.`,
+  guestNewcomer: (name, sex) => `Pośrodku siedzi ${name}, ${sex === "f" ? "nowa" : "nowy"} we wsi.`,
+  guestDebate: (sk, hu) => `Przy stoliku stałych bywalców ${sk} i ${hu} spierają się o to, co jest wiedzą, a co przesądem.`,
+  guestElder: (name, sex) => `Również ${name} się odważ${sex === "f" ? "yła" : "ył"} wyjść, mimo podeszłego wieku.`,
+
+  chronistStart: (name, took, paper) => `${name} ${took ? "przejmuje" : "zakłada"} gazetę wiejską „${paper}” i będzie ją od tej pory pisać co tydzień.`,
+  someone: "ktoś",
+
+  promptSystem:
+    "Piszesz cotygodniową gazetę wiejską małej, przedprzemysłowej wioski średniowiecznej, z punktu widzenia jednego konkretnego mieszkańca, który jest jej autorem. " +
+    "Autor nie jest bezstronny: przedstawia przyjaciół łaskawie, bagatelizuje ich winy, bywa ostry lub zwięzły wobec osób, których nie lubi, i wyraźnie wpisuje swoje zdanie w sporne kwestie wsi (zgodnie z temperamentem i przekonaniami). " +
+    "Prosty język w tonie starej gazety wiejskiej, żywy i konkretny, z nazwiskami z meldunków; bez emotikonów i współczesnego slangu. " +
+    "Trzymaj się ściśle meldunków: nie wymyślaj zdarzeń, doświadczeń, osób ani pokrewieństw; wyniki doświadczeń przejmuj dokładnie tak, jak stoją w meldunku. " +
+    "Pisz w trzeciej osobie; autor sam uczestniczył tylko tam, gdzie jego imię występuje w meldunku. Zabarwienie bierze się z wyboru, doboru słów i komentarza, nie z fałszywych faktów. " +
+    "Odpowiadaj tylko JSON, po polsku, zachowując dokładnie te klucze: {\"titel\":\"chwytliwy nagłówek o najważniejszym meldunku (nie nazwa gazety)\",\"artikel\":[{\"ueberschrift\":\"…\",\"text\":\"2–4 zdania\",\"art\":\"bericht\"|\"meinung\"}]} (\"bericht\" = relacja, \"meinung\" = artykuł opinii)",
+  biasFriend: " (dotyczy przyjaciół autora)",
+  biasFoe: " (dotyczy osób, których autor nie lubi)",
+  biasSelf: " (dotyczy samego autora)",
+  promptAuthor: (persona) => `Autor:\n${persona}\n`,
+  promptRejected: (rej) => `Autor uważa to za przesąd: ${rej.join("; ")}.\n`,
+  promptSkeptic: "Autor jest sceptykiem: wierzy tylko w to, co można sprawdzić przed świadkami, i wyśmiewa przesądy.\n",
+  promptKeeper: "Autor trzyma się przekazanej wiedzy dawnych ludzi i nie ufa nowomodnym doświadczeniom uczonych.\n",
+  promptFriends: (names) => `Przyjaciele autora: ${names.join(", ")}.\n`,
+  promptFoes: (names) => `Osoby, których autor nie lubi: ${names.join(", ")}.\n`,
+  promptIssue: (paper, nr, year, day) => `\nGazeta: „${paper}”, numer ${nr}, rok ${year}, tydzień do dnia ${day}.\n`,
+  promptDebate: (supPct, supClause, skeptics, keepers) =>
+    `Spór we wsi – co jest prawdą, a co przesądem? Najbardziej rozpowszechniony sporny pogląd: ${supPct}% jest przekonanych, że ${supClause}. ` +
+    `Sceptycy we wsi: ${skeptics}, strażnicy dawnej wiedzy: ${keepers}.\n`,
+  promptReports: (lines) => `\nMeldunki z tego tygodnia z kroniki wsi:\n${lines}\n`,
+  promptTask: "\nNapisz 3 do 5 krótkich artykułów: najważniejsze wydarzenia tygodnia jako relacje (zabarwione punktem widzenia autora) i dokładnie jeden artykuł opinii o najgorętszym temacie tygodnia. Połącz powtórzenia. Pisz wszystko po polsku.",
+
+  head: {
+    death: (name) => `Żałoba: ${name}`,
+    birth: "Nowe życie we wsi",
+    arrival: "Nowa twarz",
+    discoveryWitness: "Wielki eksperyment",
+    discovery: "Nowa wiedza",
+    festival: "Świąteczny nastrój",
+    event: "Z życia wsi",
+    conflict: "Kłótnie i waśnie",
+    misc: "Krótko odnotowane",
+    wesen: "Dziwne wieści z skraju lasu",
+  },
+  friendConflict: (first) => ` Autor zna ${first} dobrze i jest pewien: nie mogło być aż tak źle.`,
+  friendOther: (first, sex) => ` Kto zna ${first}, wie: na ${sex === "f" ? "nią" : "niego"} można polegać.`,
+  foeText: (text) => `Jak się mówi: ${text} Nie należy robić z tego wielkiej sprawy.`,
+  selfTail: " Autor sam tam był i może to poświadczyć.",
+  opSkeptic: (db) => ({ head: "Opinia: Sprawdzać, a nie wierzyć", text: `Wciąż ${db.supPct} na sto mieszkańców wierzy, że ${db.sup.clause}. Żaden uczciwy eksperyment tego nie wykazał. Kto chce coś wiedzieć, niech sprawdzi to przed świadkami – a nie ufa plotkom przy studni.` }),
+  opKeeper: (db) => ({ head: "Opinia: Szanować wiedzę starszych", text: `Niektórzy sądzą, że dzięki swoim doświadczeniom wiedzą wszystko lepiej. Ale tego, co starsi widzieli przez pokolenia, nie wyrzuca się przez jedno popołudnie na placu. Że ${db.sup.clause}, wiedzieli już nasi dziadowie.` }),
+  opMore: (db) => ({ head: "Opinia: Więcej wiedzy dla wsi", text: `Dopiero ${db.lawPct} na sto wie, że ${db.law.clause}. Każde dziecko powinno się tego uczyć. Wzywa się szkołę i uczonych.` }),
+  opWho: (db) => ({ head: "Opinia: Komu wierzyć?", text: `Jedni przysięgają, że ${db.sup.clause}, inni się z tego śmieją. Autor uważa: kłótnie przy studni nikomu nie pomagają – eksperyment przed świadkami już bardziej.` }),
+  titleQuiet: "Spokojny tydzień",
+  titleDebunk: "Eksperyment obnaża stary przesąd",
+  titleConfirm: "Eksperyment przed świadkami potwierdza nową wiedzę",
+  titleDeath: (head) => `${head} – wieś żegna się`,
+  titleBirth: "Radość we wsi: urodziło się dziecko",
+  titleArrival: "Nowe twarze we wsi",
+  titleOther: (head, firstSentence) => `${head}: ${firstSentence}`,
+
+  issueOut: (paper, title, author) => `Ukazał się nowy numer „${paper}”: „${title}”${author ? ` – autorstwa ${author}` : ""}.`,
+  issueRead: (paper, head, author, biased) =>
+    `Przeczytano w „${paper}”: „${head}”${author ? ` (${biased ? `typowo ${author}, jak zawsze jednostronnie` : `autorstwa ${author}`})` : ""}.`,
+};
+
+export const T = tx({ en, de, pl });

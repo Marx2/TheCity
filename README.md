@@ -8,7 +8,7 @@
 
 Everything runs locally. No cloud API is needed.
 
-> The UI and all in-game texts come in **English** (default) and **German**. The language is chosen once when a world is created and cannot be changed afterwards (see [Language](#language)). Code comments, logs and the design notes in `docs/` are English.
+> The UI and all in-game texts come in **English** (default), **German** and **Polish**. The language is chosen once when a world is created and cannot be changed afterwards (see [Language](#language)). Code comments, logs and the design notes in `docs/` are English.
 
 ---
 
@@ -232,7 +232,7 @@ Hardware: we develop on an NVIDIA DGX Spark (GB10, 128 GB unified memory), where
 |---|---|---|
 | `--port N`, `PORT` | `8420` | HTTP and WebSocket port |
 | `--data DIR` | `data/` in the repository | data directory: save game, reports, password |
-| `--lang en\|de`, `THECITY_LANG` | `en` | language of a **new** world; ignored for an existing save, which keeps its own (see [Language](#language)) |
+| `--lang en\|de\|pl`, `THECITY_LANG` | `en` | language of a **new** world; ignored for an existing save, which keeps its own (see [Language](#language)) |
 | `--no-ai`, `THECITY_AI=0` | AI on | rules and templates only |
 | `LLM_URL` | `http://localhost:8000/v1` (host); `https://openrouter.ai/api/v1` (Docker Compose, unset) | writing model (OpenAI API); **explicitly empty = off** |
 | `LLM_MODEL` | `gemma-4-26b` (host); `google/gemma-4-26b-a4b-it:free` (Docker Compose) | model name for `LLM_URL` |
@@ -254,9 +254,9 @@ Most game balance values live as named constants at the top of the modules, e.g.
 
 ## Language
 
-TheCity speaks English and German. Everything a villager says, the chronicle, the newspaper, the reports, the names, the LLM prompts and the whole UI exist in both languages.
+TheCity speaks English, German and Polish. Everything a villager says, the chronicle, the newspaper, the reports, the names, the LLM prompts and the whole UI exist in all three languages.
 
-- The language is chosen **once, when a world is created**: `--lang de` or `THECITY_LANG=de` (default `en`). It is stored in `data/world.json` and cannot be changed later; a different `--lang` for an existing save is ignored with a warning. Saves from before multilingual support are German.
+- The language is chosen **once, when a world is created**: `--lang de`, `--lang pl` or `THECITY_LANG=pl` (default `en`). It is stored in `data/world.json` and cannot be changed later; a different `--lang` for an existing save is ignored with a warning. Saves from before multilingual support are German.
 - To start a world in another language, use `--fresh` (or a new `--data` directory). In Docker Compose set `THECITY_LANG` in `.env` before the first start, or remove the data volume.
 - `GET /health` reports the language of the running world; the server injects it into the page, so the browser needs no setting.
 - Code comments and log lines are English only and are never translated.

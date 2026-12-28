@@ -36,4 +36,22 @@ const de: typeof en = {
   headNote: "(Erkundung, Felder, Vorräte)",
   places: "Entdeckte Orte",
 };
-export const T = tx({ en, de });
+const pl: typeof en = {
+  explored: "Zbadano",
+  exploredLine: (pct) => `${pct} % okolicy`,
+  fields: "Pola",
+  fieldsLine: (fields, newFields, farmers) => `${fields}${newFields ? ` (w tym ${newFields} nowo wykarczowane)` : ""} · ${farmers} ${farmers === 1 ? "rolnik" : farmers % 10 >= 2 && farmers % 10 <= 4 && !(farmers % 100 >= 12 && farmers % 100 <= 14) ? "rolnicy" : "rolników"}`,
+  yield: "Wydajność na rolnika",
+  yieldLine: (pct, factor) => `${pct} %${factor < 0.92 ? " – za mało ziemi na tyle rąk" : factor > 1.08 ? " – dużo ziemi na jedną rękę" : ""}`,
+  stores: "Zapasy",
+  storesLine: (days) => `starczy na około ${days} ${days === 1 ? "dzień" : "dni"}`,
+  rations: "Racje",
+  rationWords: ["zwykłe", "skąpe porcje", "racje awaryjne"],
+  clearing: "Karczunek",
+  clearingLine: (name, done, total) => `${name}: ${done}/${total} pól`,
+  grain: "Zakup zboża",
+  head: "Ziemia &amp; żywność",
+  headNote: "(eksploracja, pola, zapasy)",
+  places: "Odkryte miejsca",
+};
+export const T = tx({ en, de, pl });

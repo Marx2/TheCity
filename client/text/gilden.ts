@@ -1,6 +1,8 @@
 import { tx } from "../../shared/i18n.ts";
 
 const coins = (n: number) => `${n} coin${n === 1 ? "" : "s"}`;
+const plural = (n: number, one: string, few: string, many: string) => n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many;
+const tal = (n: number) => plural(n, "talar", "talary", "talarów");
 
 const en = {
   god: {
@@ -78,4 +80,42 @@ const de: typeof en = {
   villageUnaware: "Das Dorf ahnt nichts von diesen Treffen.",
   memberTitle: (secret, since) => `${secret ? "Geheime Mitgliedschaft – das Dorf weiß nichts davon" : "Mitglied"}${since ? ` seit ${since}` : ""}`,
 };
-export const T = tx({ en, de });
+const pl: typeof en = {
+  god: {
+    gilde_gruenden: { label: "Załóż cech", tip: "Następny brakujący cech zostaje od razu założony (rzemieślnicy, kupcy, straż nocna, kolegium, złodzieje, zabójcy)" },
+    gilde_diebe: { label: "Wydaj złodziei", tip: "Gildia złodziei zostaje ujawniona: imiona, sąd wiejski, wniosek o wygnanie" },
+    gilde_auftrag: { label: "Zlecenie dla Wdowiarza", tip: "Zlecenie zrodzone z najgłębszej waśni – granice obowiązują mimo to: co najwyżej jedno morderstwo w roku, nigdy poniżej 60 mieszkańców, nigdy przeciw dzieciom" },
+    gilde_durchbruch: { label: "Kolegium: przełom", tip: "Kolegium we mgle odkrywa regułę magii albo dowodzi prawa natury (albo wieża zostaje ukończona)" },
+  },
+  rufWords: ["ceniony", "szanowany", "osławiony", "wątpliwy", "niepozorny"],
+  secretTag: "tajna",
+  secretTitle: "Wieś o tym nie wie – widzi to tylko obserwator",
+  exposedTag: "ujawniona",
+  exposedTitle: "Tajna gildia została ujawniona",
+  members: "Członkowie",
+  treasury: "Kasa",
+  coins: (n) => `${n} ${tal(n)}`,
+  repute: "Renoma",
+  unknown: "– (nieznany)",
+  meetingPlace: "Miejsce spotkań",
+  founded: "Założona",
+  situation: "Położenie",
+  collegeHead: "Kolegium we mgle",
+  spellBan: "Zakaz magii",
+  towerBuild: (pct) => `Budowa wieży (${pct} %)`,
+  inBook: (n) => `W księdze (${n})`,
+  empty: "wciąż puste",
+  refuted: (n) => `Obalone (${n})`,
+  nothingYet: "jeszcze nic",
+  spells: "Zaklęcia",
+  spellKnown: (name, rule) => `<b>${name}</b>: działa ${rule}`,
+  spellUnknown: (name, tries) => `${name} <span class="dim">(reguła nieznana, ${tries} ${plural(tries, "próba", "próby", "prób")})</span>`,
+  theft: (year, n, org) => `R${year}: ${n}${org ? ` (${org} zorganizowanych)` : ""}`,
+  dashHead: "Gildie",
+  dashHeadNote: "(widok obserwatora: tajne gildie są oznaczone)",
+  thefts: (list, murders) => `Kradzieże: ${list || "brak"}${murders ? ` · morderstwa Wdowiarza: ${murders}` : ""}`,
+  panelLine: (title, master, members, kasse) => `${title}: ${master} · ${members} ${plural(members, "członek", "członkowie", "członków")} · kasa ${kasse} ${tal(kasse)}`,
+  villageUnaware: "Wieś nic nie podejrzewa o tych spotkaniach.",
+  memberTitle: (secret, since) => `${secret ? "Tajne członkostwo – wieś o tym nie wie" : "Członek"}${since ? ` od ${since}` : ""}`,
+};
+export const T = tx({ en, de, pl });

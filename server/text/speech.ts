@@ -225,4 +225,115 @@ const de: typeof en = {
   },
 };
 
-export const T = tx({ en, de });
+const pl: typeof en = {
+  male: [
+    "Jan", "Wojciech", "Piotr", "Stanisław", "Andrzej", "Tomasz", "Jerzy", "Mikołaj", "Marcin", "Kazimierz",
+    "Szymon", "Łukasz", "Paweł", "Krzysztof", "Maciej", "Jakub", "Wacław", "Bartłomiej", "Florian", "Ambroży",
+    "Adam", "Kacper", "Feliks", "Hieronim", "Ignacy", "Franciszek", "Antoni", "Leon", "Walenty", "Benedykt",
+  ],
+  female: [
+    "Anna", "Małgorzata", "Agnieszka", "Katarzyna", "Barbara", "Zofia", "Jadwiga", "Elżbieta", "Dorota", "Helena",
+    "Maria", "Magdalena", "Joanna", "Urszula", "Ewa", "Krystyna", "Regina", "Weronika", "Hedwiga", "Cecylia",
+    "Gertruda", "Zuzanna", "Łucja", "Agata", "Otylia", "Klara", "Julia", "Teresa", "Aleksandra", "Lena",
+  ],
+  strangerSurnames: ["Kowalczyk", "Łucki", "Sowa", "Bednarz", "Krawiec", "Wiśniewski", "Tkacz", "Szewc", "Mróz", "Wolski"],
+  houseSurnames: [
+    "Nowak", "Kowalski", "Wójcik", "Lewandowski", "Zieliński", "Szymański", "Dąbrowski", "Kozłowski", "Jankowski", "Mazur",
+    "Krawczyk", "Piątek", "Sikora", "Baran", "Duda", "Pawlak", "Michalski", "Król", "Kubiak", "Sokół",
+    "Wróbel", "Lis",
+  ],
+  season: { spring: "wiosna", summer: "lato", autumn: "jesień", winter: "zima" },
+  job: {
+    farmer: "rolnik", woodcutter: "drwal", miller: "młynarz", baker: "piekarz", smith: "kowal",
+    priest: "ksiądz", innkeeper: "karczmarz", merchant: "kupiec", teacher: "nauczyciel", scholar: "uczony",
+    child: "dziecko", elder: "emeryt",
+    healer: "uzdrowiciel", hunter: "myśliwy", weaver: "tkacz", watchman: "stróż nocny",
+    juggler: "żongler", philosopher: "filozof", mathematician: "mistrz rachunków", mystic: "astrolog",
+    charcoaler: "węglarz", miner: "górnik",
+    pilgrim: "pielgrzym", peddler: "wędrowny handlarz",
+    carpenter: "cieśla", brickmaker: "cegielnik", limeburner: "wapiennik", glassmaker: "szklarz",
+    tanner: "garbarz",
+  },
+  jobF: {
+    farmer: "rolniczka", woodcutter: "drwalka", miller: "młynarka", baker: "piekarka", smith: "kowalka",
+    priest: "ksiądz", innkeeper: "karczmarka", merchant: "kupcowa", teacher: "nauczycielka", scholar: "uczona",
+    elder: "emerytka", healer: "uzdrowicielka", hunter: "myśliwa", weaver: "tkaczka", watchman: "stróżka nocna",
+    juggler: "żonglerka", philosopher: "filozofka", mathematician: "mistrzyni rachunków",
+    charcoaler: "węglarka", miner: "górniczka",
+    pilgrim: "pielgrzymka", peddler: "wędrowna handlarka",
+    carpenter: "cieśla", brickmaker: "cegielniczka", limeburner: "wapienniczka", glassmaker: "szklarka",
+    tanner: "garbarka",
+  },
+  jobM: { mystic: "astrolog" },
+  emotion: {
+    calm: "spokojny", joy: "wesoły", sadness: "smutny", anger: "rozgniewany", fear: "przestraszony",
+    curious: "ciekawy", love: "zakochany", grief: "pogrążony w żałobie", shame: "zawstydzony",
+  },
+  fallbackThird: "niego",
+  fallbackNews: "nic nowego.",
+  fallbackJob: "rolnik",
+  say: {
+    greeting: {
+      pos: ["Dzień dobry, {L}!", "Witaj, {L}, miło cię widzieć.", "Hej {L}, jak się masz?", "Dzień dobry, {L}!"],
+      neg: ["Ach, {L}… witaj.", "Witaj {L}. Dziś nie jest dobry dzień."],
+      angry: ["Czego chcesz, {L}?", "{L}. Nie mam czasu."],
+      afraid: ["{L}! Wystraszyłeś mnie.", "Ach, to ty, {L}."],
+    },
+    weather: {
+      pos: ["Cudowna {S} w tym roku!", "Przy takiej pogodzie wszystko rośnie samo.", "Czujesz ten zapach? Przyszła {S}."],
+      neg: ["Ta {S} ciąży na duszy.", "Szaro, jak w moim sercu."],
+      angry: ["Ta pogoda doprowadzi mnie do szału!", "Znowu jeden z tych ponurych dni, {S}."],
+      afraid: ["Niebo mi się nie podoba.", "Chyba coś się szykuje."],
+    },
+    work: {
+      pos: ["Praca idzie dobrze.", "Dziś wszystko idzie gładko, {L}, naprawdę.", "Jako {J} nigdy się nie nudzisz."],
+      neg: ["Dziś praca mi nie idzie.", "Plecy bolą od harówki."],
+      angry: ["Haruję i haruję, a po co?", "Jeśli jeszcze ktoś mi będzie przeszkadzał…"],
+      afraid: ["Jeśli tak dalej pójdzie, nie wystarczy.", "Boję się, że sobie nie poradzę."],
+    },
+    food: {
+      pos: ["Piekarz ma dziś świeży chleb.", "Zapasy wyglądają dobrze.", "Dziś wieczorem gulasz!"],
+      neg: ["Prawie nic nie jadłem od wczoraj.", "Brzuch mi burczy, {L}."],
+      angry: ["Kto znowu chowa zboże?", "Ceny w karczmie to zdzierstwo!"],
+      afraid: ["A co, jeśli zima będzie za długa?", "Czy zboże wystarczy do następnych żniw?"],
+    },
+    faith: {
+      pos: ["Ksiądz pięknie dziś kazał.", "Modlę się każdego wieczora, to daje mi spokój.", "Bóg nam życzy dobrze."],
+      neg: ["Już nie wiem, co jest słuszne.", "Powinienem znowu pójść do spowiedzi."],
+      angry: ["Ksiądz niech się zajmie swoimi sprawami!", "Modlitwa nie napełnia miski."],
+      afraid: ["Czy to kara Boża?", "Zgrzeszyłem, {L}…"],
+    },
+    gossip: {
+      any: ["Słyszałeś? {N}", "Między nami, {L}: {N}", "Mówią, że {N}", "Już wiesz? {N}"],
+    },
+    discovery: {
+      any: ["Wyobraź sobie: {N}", "Wypróbowałem: {N}", "Musisz to wiedzieć: {N}"],
+    },
+    grief: {
+      any: ["Tak bardzo tęsknię za {T}.", "Odkąd {T} odszedł, wszystko jest puste.", "Niech {T} spoczywa w pokoju."],
+    },
+    feelings: {
+      pos: ["Dziś jestem w świetnym humorze!", "Życie jest piękne, {L}.", "Tak jestem ciekawy, co będzie dalej."],
+      neg: ["Mam ciężko na sercu.", "Sam nie wiem, co się ze mną dzieje."],
+      angry: ["Mam dość, {L}!", "Zostaw mnie w spokoju."],
+      afraid: ["Nie mogę w nocy spać.", "Coś jest nie tak, czuję to."],
+    },
+    stranger: {
+      pos: ["Przybysz wydaje się miły.", "Nowa twarz dobrze robi wsi."],
+      neg: ["Obcy wygląda tak smutno."],
+      angry: ["Czego tu chce ten obcy?", "Ani trochę nie ufam temu przybyszowi."],
+      afraid: ["Teraz zamykam drzwi na noc.", "Skądże on mógł przyjść?"],
+    },
+    festival: {
+      any: ["Za wieś! Na zdrowie!", "Dawno nie było takiego święta!", "Zatańcz ze mną, {L}!", "Jeszcze dzban, karczmarzu!"],
+    },
+    purse: {
+      any: ["Coś zgubiłeś, {L}?", "Coś tam znalazłem…", "Co byś zrobił, gdybyś znalazł pieniądze?"],
+    },
+    fear: {
+      any: ["Oby nas to nie dotknęło.", "Zdrowia, {L}.", "Boję się o dzieci."],
+    },
+  },
+};
+
+export const T = tx({ en, de, pl });

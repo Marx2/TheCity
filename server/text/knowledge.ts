@@ -7,6 +7,8 @@ export type ExpPlace = "plaza" | "field";
 type PlaceWords = Record<ExpPlace, { to: string; at: string }>;
 const placeEn: PlaceWords = { plaza: { to: "to the village square", at: "on the village square" }, field: { to: "to the field", at: "in the field" } };
 const placeDe: PlaceWords = { plaza: { to: "auf den Dorfplatz", at: "auf dem Dorfplatz" }, field: { to: "aufs Feld", at: "auf dem Feld" } };
+const placePl: PlaceWords = { plaza: { to: "na plac wiejski", at: "na placu wiejskim" }, field: { to: "na pole", at: "na polu" } };
+const countPl = (n: number, one: string, few: string, many: string) => `${n} ${n === 1 ? one : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? few : many}`;
 
 const en = {
   // ------------------------------------------------------------ the hypotheses (id → texts)
@@ -285,4 +287,138 @@ const de: typeof en = {
   personaHueter: "Hält am überlieferten Wissen der Alten fest und misstraut neumodischen Versuchen",
 };
 
-export const T = tx({ en, de });
+const pl: typeof en = {
+  hyps: {
+    fieberkraut: {
+      text: "Gorączkowiec z brzegu lasu obniża gorączkę – ale tylko wtedy, gdy zerwie się go po deszczu.", short: "Gorączkowiec działa tylko po deszczu",
+      clause: "gorączkowiec zerwany po deszczu pomaga na gorączkę", anlass: "Po deszczu zioło na skraju lasu wyglądało świeżej i pachniało mocniej.",
+      test: "zrywa gorączkowiec po deszczu i parzy z niego napar", intent: "zbiera gorączkowiec po deszczu",
+    },
+    brache: {
+      text: "Pole, które odpoczywa rok, potem plonuje prawie dwukrotnie.", short: "Odpoczywające pola plonują podwójnie",
+      clause: "pole po roku ugoru plonuje podwójnie", anlass: "Pole, które leżało ugorem w zeszłym roku, stoi dużo gęściej niż inne.",
+      test: "porównuje kłosy na starym ugorze z innymi polami",
+    },
+    blaupilz: {
+      text: "Niebieskie grzyby z brzegu potoku łagodzą kaszel.", short: "Niebieskie grzyby łagodzą kaszel",
+      clause: "niebieskie grzyby z brzegu potoku łagodzą kaszel", anlass: "Kto zjadł niebieskie grzyby nad potokiem, kaszlał mniej.",
+      test: "zbiera niebieskie grzyby nad potokiem i daje je kaszlącemu", intent: "zbiera niebieskie grzyby nad potokiem",
+    },
+    eichenrinde: {
+      text: "Żelazo hartowane w wywarze z kory dębowej nie pęka.", short: "Kora dębowa hartuje żelazo",
+      clause: "żelazo nie pęka, gdy hartuje się je w wywarze z kory dębowej", anlass: "Żelazo, które przypadkiem leżało w wywarze z kory dębowej, nie pękło.",
+      test: "hartuje kawałek żelaza w wywarze z kory dębowej i go zgina",
+    },
+    mondsaat: {
+      text: "Zboże zasiane przy przybywającym księżycu szybciej kiełkuje.", short: "Zboże z siewu przy księżycu kiełkuje szybciej",
+      clause: "zboże szybciej kiełkuje, gdy sieje się je przy przybywającym księżycu", anlass: "Co zasiano przy przybywającym księżycu, wcześniej zazieleniło się na polu.",
+      test: "sieje jeden rząd przy przybywającym księżycu, a jeden przy ubywającym",
+    },
+    quellwasser: {
+      text: "Woda z górskiego źródła czyni dzieci silniejszymi.", short: "Woda z górskiego źródła wzmacnia dzieci",
+      clause: "woda z górskiego źródła czyni dzieci silniejszymi", anlass: "Dzieci, które piły wodę u źródła na górze, są silniejsze od innych.",
+      test: "przynosi dzieciom wodę z górskiego źródła", intent: "przynosi wodę z górskiego źródła",
+    },
+    hufeisen: {
+      text: "Podkowa nad drzwiami trzyma gorączkę z dala od domu.", short: "Podkowa trzyma gorączkę z dala",
+      clause: "podkowa nad drzwiami trzyma gorączkę z dala", anlass: "W domu z podkową nad drzwiami nikt nie chorował przez całą zimę.",
+      test: "przybija podkowę nad drzwiami i czeka", intent: "poprawia podkowę nad drzwiami",
+    },
+    rotbeeren: {
+      text: "Czerwone jagody z brzegu lasu leczą kaszel.", short: "Czerwone jagody leczą kaszel",
+      clause: "czerwone jagody z brzegu lasu leczą kaszel", anlass: "Po kilku czerwonych jagodach z brzegu lasu maluch kaszlał mniej.",
+      test: "zbiera czerwone jagody i daje je kaszlącemu", intent: "zbiera czerwone jagody na brzegu lasu",
+    },
+    brunnen: {
+      text: "Kto trzy razy obejdzie studnię, pozostaje zdrowy.", short: "Trzy obejścia studni zdrowią",
+      clause: "kto trzy razy obejdzie studnię, pozostaje zdrowy", anlass: "Stara kobieta, która co rana chodzi wokół studni, nigdy nie choruje.",
+      test: "co rana trzy razy obchodzi studnię", intent: "obchodzi trzy razy studnię",
+    },
+    kraehen: {
+      text: "Wrony rano przynoszą pecha.", short: "Poranne wrony przynoszą pecha",
+      clause: "wrony rano przynoszą pecha", anlass: "Rano wrony siedziały na płocie – a w południe pękł pług.",
+      test: "patrzy na wrony rano i na nieszczęście potem", intent: "przegania wrony z pola",
+    },
+    salz: {
+      text: "Sól na progu odstrasza zarazę.", short: "Sól na progu przeciw zarazie",
+      clause: "sól na progu odstrasza zarazę", anlass: "W ostatniej zarazie dom z solą przed drzwiami został oszczędzony.",
+      test: "rozsypuje sól na progu", intent: "rozsypuje sól na progu",
+    },
+    eichenlaub: {
+      text: "Liście dębu w oborze dają więcej mleka.", short: "Liście dębu dają więcej mleka",
+      clause: "liście dębu w oborze dają więcej mleka", anlass: "Odkąd w oborze leżą liście dębu, krowa daje więcej mleka.",
+      test: "kładzie liście dębu w oborze i mierzy mleko", intent: "wnosi liście dębu do obory",
+    },
+    freitag: {
+      text: "Żelazo kute w piątek pęka.", short: "Piątkowe żelazo pęka",
+      clause: "żelazo kute w piątek pęka", anlass: "Kosa, która została wykuta w piątek, od razu pękła.",
+      test: "kuje w piątek kawałek i go sprawdza",
+    },
+    vollmondernte: {
+      text: "Zboże zebrane przy pełni księżyca dłużej się trzyma.", short: "Żniwa przy pełni trzymają się dłużej",
+      clause: "zboże zebrane przy pełni księżyca dłużej się trzyma", anlass: "Zboże z nocy pełni nie zepsuło się w spichlerzu.",
+      test: "zbiera kawałek pola przy pełni księżyca i składuje osobno",
+    },
+  },
+  sayDebunkSeen: (clause) => `nie wierz, że ${clause} – na doświadczeniu widziano to na własne oczy: nic w tym nie ma!`,
+  sayDebunkTried: (clause) => `sprawdzono to: że ${clause}, to przesąd.`,
+  sayDebunk: (clause) => `że ${clause}? To przesąd, uwierz mi.`,
+  sayTried: (clause) => `sprawdzono – wierzę, że ${clause}.`,
+  sayHunch: (clause, anlass) => `prawie wierzę, że ${clause}. ${anlass}`,
+  dlgDebunk: (text, name, why, tests, skeptic) =>
+    `A uważa to za przesąd i chce przekonać B, który w to wierzy: „${text}” (${name}: ${why === "seen" ? "na doświadczeniu przed świadkami widziano, że to nieprawda" : why === "tried" ? `próbowano już ${tests}×, bez skutku` : "to niesprawdzona plotka"}${skeptic ? "; A jest sceptykiem, który wierzy tylko w to, co można sprawdzić" : ""}.)`,
+  dlgIdea: (text, anlass, name, how, tests, successes) =>
+    `${text} Powód: ${anlass} (${name}: ${how === "sure" ? "jest tego mocno przekonany" : how === "tried" ? `próbowano ${tests}×, udało się ${successes}×` : "tylko podejrzewa"}.)`,
+  observedMem: (anlass, clause) => `Zaobserwowano: ${anlass} Może ${clause}?`,
+  suspectsStory: (name, clause, anlass) => `${name} podejrzewa, że ${clause}. (${anlass})`,
+  heardMem: (sp, clause) => `${sp} mówi, że ${clause}. Mogło być prawdą.`,
+  heardNonsenseMem: (sp, clause) => `${sp} wierzy, że ${clause} – bzdura, jeśli mnie pytasz.`,
+  pondererMem: (sp, clause) => `${sp} dał mi do myślenia: może jednak nieprawda, że ${clause}.`,
+  offendedMem: (sp, clause, spSex) => `${sp} nazywa przesądem to, że ${clause}. Co ${spSex === "f" ? "ona" : "on"} wie o dawnych sprawach!`,
+  offendedStory: (sp, li, clause) => `${sp} nazywa przesądem to, że ${clause} – ${li} gniewnie protestuje.`,
+  testIntent: (clause) => `chce sprawdzić, czy ${clause}`,
+  noticeNothingMem: (clause) => `Czy ${clause}? Niewiele z tego zauważam.`,
+  testedMem: (clause, ok) => `Sprawdzono, czy ${clause}: ${ok ? "udało się" : "nie udało się"}.`,
+  testedStory: (name, clause, ok) => `U ${name} sprawdzono, czy ${clause} – ${ok ? "udało się" : "nie udało się"}.`,
+  rejectsStory: (name, clause) => `${name} nie wierzy już, że ${clause}.`,
+  convincedMem: (text) => `Teraz nie ma wątpliwości: ${text}`,
+  discoveredChron: (name, re, text) => `${name}: ${re ? "ponownie odkryto" : "odkryto"}: ${text}`,
+  convincedStory: (name, text) => `${name} jest mocno przekonany: ${text}`,
+  expInvite: (place) => `zaprasza na doświadczenie przed świadkami ${placePl[place].to}`,
+  expDo: (clause) => `sprawdza przed świadkami, czy ${clause}`,
+  expGoes: (first) => `idzie na doświadczenie ${first}`,
+  expWatches: (first) => `patrzy na doświadczenie ${first}`,
+  expWishMem: (clause) => `Chcę przed świadkami sprawdzić, czy ${clause}. Sprawiedliwe porównanie ma to pokazać.`,
+  expNobodyMem: (clause) => `Prawie nikt nie przyszedł na moje doświadczenie, czy ${clause}.`,
+  expNobodyStory: (org, place, clause) => `${org} chciał ${placePl[place].at} sprawdzić przed świadkami, czy ${clause} – ale prawie nikt nie przyszedł.`,
+  expSawMem: (org, text) => `Widziano na własne oczy na doświadczeniu ${org}: ${text}`,
+  expHokusMem: (org, clause) => `${org} chce doświadczeniem udowodnić, że nieprawda, iż ${clause}. Hokus-pokus – dawni wiedzieli lepiej.`,
+  expNotTrueMem: (org, clause) => `Na doświadczeniu ${org} widziano: nieprawda, że ${clause}.`,
+  nameList: (l, total) => total > l.length + 1 ? `${l.join(", ")} i ${total - l.length} innych` : total === l.length + 1 ? `${l.join(", ")} i jeszcze jedna osoba` : l.join(" i "),
+  expTitles: [
+    (org, place, clause, n) => `Doświadczenie przed świadkami ${placePl[place].at}: ${org} sprawdza przy sprawiedliwym porównaniu, czy ${clause}. Przygląda się ${countPl(n, "osoba", "osoby", "osób")}.`,
+    (org, place, clause, n) => `${countPl(n, "osoba tłoczy", "osoby tłoczą", "osób tłoczy")} się ${placePl[place].at}: ${org} chce raz na zawsze pokazać, czy ${clause}.`,
+    (org, place, clause, n) => `${org} przyprowadził ${n} świadków ${placePl[place].to}, by sprawiedliwie porównać, czy ${clause}.`,
+  ],
+  expOk: ["Różnica jest wyraźna – to prawda!", "Wynik nie pozostawia wątpliwości: to prawda.", "I rzeczywiście: działa."],
+  expNo: ["Żadnej różnicy – nic w tym nie ma.", "Wynik jest otrzeźwiający: brak różnicy.", "Nic – obie strony tak samo. To przesąd."],
+  expConverted: (names, n) => ` ${names} ${n === 1 ? "jest już przekonany" : "są już przekonani"}.`,
+  expShaken: (names, n) => ` ${names} ${n === 1 ? "nie wierzy" : "nie wierzą"} już w to.`,
+  expDeniers: (names, n) => ` ${names} ${n === 1 ? "nie chce" : "nie chcą"} tego jednak przyjąć.`,
+  expClashStory: (sk, den, denFirst, skFirst) => `Po doświadczeniu ${sk} i ${den} zwarli się: ${denFirst} nazywa to bluźnierstwem, ${skFirst} mówi o głupim przesądzie.`,
+  expPriestMem: (org) => `${org} urządza doświadczenia, by wyśmiewać dawne obyczaje. To powinno trafić na ambonę w niedzielę.`,
+  sermonWarn: (clause) => `przestrzega przed wystawianiem Boga na próbę doświadczeniami – i broni dawnego zwyczaju, że ${clause}`,
+  sermonPraise: "chwali dociekliwy umysł jako dar Boży",
+  sundayMem: (pr, clause) => `Ojciec ${pr} kazał przeciw doświadczeniom. Dawni wiedzieli dobrze, dlaczego ${clause}.`,
+  spreadStory: (n, clause) => `Słowo się rozchodzi: ${countPl(n, "osoba we wsi wie", "osoby we wsi wiedzą", "osób we wsi wie")} już, że ${clause}.`,
+  superstitionStory: (n, clause) => `Przesąd krąży po wsi: ${countPl(n, "osoba we wsi wierzy", "osoby we wsi wierzą", "osób we wsi wierzy")}, że ${clause}.`,
+  keptInBookStory: (name, short) => `Wraz z ${name} odchodzi ostatni, kto znał „${short}” – ale zapisano to w księdze Kolegium we Mgle.`,
+  lostChron: (name, short) => `Wraz z ${name} zaginęła pewna wiedza: „${short}”.`,
+  personaConvinced: (list) => `Jest przekonany: ${list}`,
+  personaHunch: (list) => `Podejrzewa: ${list}`,
+  personaRejected: (list) => `Uważa za przesąd: ${list}`,
+  personaSkeptic: "Jest sceptykiem: wierzy tylko w to, co można sprawdzić przed świadkami, i wyperswadowuje innym przesądy",
+  personaHueter: "Trzyma się przekazanej wiedzy przodków i nie ufa nowomodnym doświadczeniom",
+};
+
+export const T = tx({ en, de, pl });

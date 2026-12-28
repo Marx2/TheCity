@@ -76,4 +76,42 @@ const de: typeof en = {
   subSmelter: "Schmelzofen der Schmiede",
   subLine: (what, n) => `${what} · ${n} bei der Arbeit`,
 };
-export const T = tx({ en, de });
+const pl: typeof en = {
+  btn: { mine: "Do kopalni", kiln: "Do kopca węglowego", smelter: "Do pieca hutniczego" },
+  inside: "w środku",
+  here: "tutaj",
+  onTheWay: "w drodze",
+  phase: { schichten: "Na kopcu węglowym układa się drewno", brennt: "Kopiec węglowy tli się pod ziemną przykrywą", kuehlt: "Kopiec węglowy stygnie" },
+  now: "Właśnie",
+  mineNow: (at, full) =>
+    at
+      ? full
+        ? `${at === 1 ? "Jedna osoba umacnia" : `${at} ${at % 10 >= 2 && at % 10 <= 4 && !(at % 100 >= 12 && at % 100 <= 14) ? "osoby umacniają" : "osób umacnia"}`} sztolnię – skład rudy jest pełny`
+        : `${at === 1 ? "Jedna osoba kopie" : `${at} ${at % 10 >= 2 && at % 10 <= 4 && !(at % 100 >= 12 && at % 100 <= 14) ? "osoby kopią" : "osób kopie"}`} w sztolni, kołowrót wynosi rudę`
+      : "Kopalnia odpoczywa",
+  oreStock: "Ruda w magazynie",
+  oreFull: " – skład pełny, tylko umacnianie",
+  miners: "Górnicy",
+  route: "Droga",
+  routeText: "Wozy z wołami wiozą rudę do pieca hutniczego przy kuźni",
+  kilnNow: (phaseText, days, fire) => `${phaseText}${days !== undefined ? ` (jeszcze około ${days} ${days === 1 ? "dzień" : "dni"})` : ""}${fire ? " – przepalił się!" : ""}`,
+  noKiln: "Brak kopca węglowego",
+  woodAtSite: "Drewno na miejscu",
+  woodLine: (n, layering) => `${n}${layering ? " (od 60 kopiec zostaje podpalony)" : ""}`,
+  charcoal: "Węgiel drzewny",
+  baskets: (n) => `${n} ${n === 1 ? "kosz" : n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14) ? "kosze" : "koszy"} w magazynie`,
+  charcoalers: "Węglarze",
+  smelterOn: "Piec hutniczy żarzy się: ruda i węgiel drzewny są przetapiane w żelazną kluczkę",
+  smelterOff: "Piec jest zimny",
+  supply: "Zapas",
+  supplyLine: (ore, coal, iron) => `${ore} rudy · ${coal} węgla drzewnego · ${iron} żelaza`,
+  recipe: "Przepis",
+  recipeText: "2 rudy + 2 węgla drzewnego dają 1 żelaza",
+  workers: "Robotnicy",
+  nobody: "Nikt tu nie pracuje.",
+  subMine: "Kopalnia rudy z kołowrotem",
+  subKiln: "Węglarnia z kopcem węglowym",
+  subSmelter: "Piec hutniczy kuźni",
+  subLine: (what, n) => `${what} · ${n} przy pracy`,
+};
+export const T = tx({ en, de, pl });

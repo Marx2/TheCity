@@ -1,6 +1,8 @@
 import { tx } from "../../shared/i18n.ts";
 
 const coins = (n: number) => `${n} coin${n === 1 ? "" : "s"}`;
+const plural = (n: number, one: string, few: string, many: string) => n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many;
+const tal = (n: number) => plural(n, "talar", "talary", "talarów");
 
 const en = {
   god: {
@@ -94,4 +96,50 @@ const de: typeof en = {
   badgeGuest: (name) => `Gast: ${name}`,
   badgeSettled: "Zugezogen",
 };
-export const T = tx({ en, de });
+const pl: typeof en = {
+  god: {
+    entw_karawane: { label: "Wyślij karawanę", tip: "Karawana kupiecka, wędrowny uczony lub czeladnicy przybywają od razu (albo obecni goście ruszają dalej)" },
+    entw_entdeckung: { label: "Następne odkrycie", tip: "Następne otwarte prawo drzewa wiedzy zostaje od razu odkryte" },
+    entw_projekt: { label: "Ukończ wielki projekt", tip: "Bieżący wielki projekt zostaje od razu ukończony – albo rozpoczyna się następny możliwy" },
+    entw_stadtrecht: { label: "Prawa miejskie / wybory", tip: "Wieś otrzymuje od razu prawa miejskie (bez opłaty); w mieście: wybór burmistrza teraz" },
+  },
+  state: { bekannt: "znane", vergessen: "zapomniane", vermutet: "domniemane", offen: "osiągalne", gesperrt: "zablokowane" },
+  tier: (t) => `Stopień ${t}`,
+  lawTitle: (state, req, unlock) => `${state}${req.length ? ` · wymaga: ${req.join(", ")}` : ""}${unlock ? ` · otwiera: ${unlock}` : ""}`,
+  hintTitle: "Podróżny o tym opowiadał",
+  lawsLine: (laws, total, thisYear, lastYear) => `Odkryto ${laws} z ${total} praw natury · w tym roku ${thisYear}, w zeszłym ${lastYear}`,
+  nextEra: (name, laws, key, town) => ` · następna epoka: <b>${name}</b> (od ${laws} praw${key ? `, wymaga ${key}` : ""}${town ? ", i praw miejskich" : ""})`,
+  projectsHead: "Wielkie projekty rady wiejskiej",
+  flyTo: "Przelot kamery tam",
+  missing: (list) => `brakuje: ${list}`,
+  nothingBuilding: "nic w budowie",
+  built: "Ukończone: ",
+  possible: "Możliwe: ",
+  coinShort: "t",
+  strangersHead: "Obcy & handel",
+  visitLine: (name, from, days) => `<b>${name}</b> ${from} – jeszcze ${days} ${plural(days, "dzień", "dni", "dni")}`,
+  guests: "Goście:",
+  wagons: (n) => ` · ${n} ${plural(n, "wóz kryty", "wozy kryte", "wozów krytych")}`,
+  sold: (list, taler, zoll) => `Sprzedano: ${list} – ${taler} ${tal(taler)}, cło ${zoll} ${tal(zoll)}`,
+  ideas: (list) => `przynoszą pomysły: ${list}`,
+  noGuests: "brak gości we wsi",
+  tradeLine: (pct, sales, zoll, smuggle, caught, fraud) =>
+    `Cło targowe <b>${pct} %</b> · w tym roku: ${sales} ${tal(sales)} sprzedaży, <b>${zoll} ${tal(zoll)} cła</b> do skarbca${smuggle ? ` · ${smuggle}× przemyt` : ""}${caught ? ` (${caught} schwytano)` : ""}${fraud ? ` · ${fraud}× wykryte oszustwo` : ""}`,
+  tradeLast: (sales, zoll, migrants) => `w zeszłym roku: ${sales} ${tal(sales)}, cło ${zoll} · dotąd osiedlono: ${migrants}`,
+  visitRow: (name, taler, zoll, stayed) => `${name}: ${taler} t (cło ${zoll})${stayed ? ` – zostało: ${stayed}` : ""}`,
+  townHead: "Miasto",
+  charterHead: "Prawa miejskie",
+  mayor: "Burmistrz: ",
+  noMayor: "Burmistrz: –",
+  townSince: (y, ny, nd) => `Miasto od roku ${y} · następne wybory: rok ${ny}, dzień ${nd}`,
+  popNeed: (pop, need) => `${pop} z ${need} mieszkańców`,
+  alsoNeed: (era, now) => `dodatkowo potrzeba: epoki ${era} (teraz ${now}) i opłaty dla pana (senior)`,
+  apprentices: (n) => `Czeladnicy (${n})`,
+  apprenticeAt: (master) => ` <span class="dim">u ${master}</span>`,
+  none: "brak",
+  treeHead: "Drzewo wiedzy",
+  legend: "zielone: znane · żółte: domniemane · niebieskie: osiągalne · szare: zablokowane · ✦ wskazówka od podróżnych",
+  badgeGuest: (name) => `Gość: ${name}`,
+  badgeSettled: "Przybysz",
+};
+export const T = tx({ en, de, pl });

@@ -458,4 +458,229 @@ function deGen(l: LordRef) { return `des ${deRank(l)} von ${l.seat}`; }
 function deDat(l: LordRef) { return `dem ${deRank(l)} von ${l.seat}`; }
 function deNom(l: LordRef) { return `der ${l.title} von ${l.seat}`; }
 
-export const T = tx({ en, de });
+const plN = (n: number, one: string, few: string, many: string) => (n === 1 ? one : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? few : many);
+const talar = (n: number) => plN(n, "talar", "talary", "talarów");
+
+const pl: typeof en = {
+  lordTitles: ["Hrabia", "Baron", "Landgraf"],
+  lordSeats: ["Sokolec", "Kruczy Kamień", "Wilczy Brzeg", "Wysoka Straż", "Dębowa Góra", "Lipowy Gród", "Czarna Woda", "Gryfowa Puszcza"],
+  lordName: (l) => `${l.title} z ${l.seat}`,
+
+  goods: {
+    salz: { name: "Sól", unit: "funt" },
+    gewuerze: { name: "Przyprawy", unit: "łut" },
+    honig: { name: "Cukier i miód", unit: "funt" },
+    rauchkraut: { name: "Ziele do palenia", unit: "woreczek" },
+    wein: { name: "Wino", unit: "dzban" },
+    tee: { name: "Herbata ziołowa", unit: "paczuszka" },
+    kerzen: { name: "Świece i olej lampowy", unit: "pęk" },
+    seife: { name: "Dobre mydło", unit: "sztuka" },
+    baender: { name: "Sukno i wstążki", unit: "sztuka" },
+    schmuck: { name: "Biżuteria", unit: "sztuka" },
+  },
+
+  fest: {
+    jahrmarkt: { name: "Jarmark", acc: "jarmark", yes: "jarmark",
+      text: ["Jarmark! Kramy, żonglerzy i kupcy z dalekich stron zapełniają plac", "Jarmark otwarty: minstrele, tresowani niedźwiedzie i obcy kupcy tłoczą się na placu"] },
+    kirmes: { name: "Odpust", acc: "odpust", yes: "odpust",
+      text: ["Odpust! Drewniana karuzela, tańce pod lipą i ciasto dla wszystkich", "Odpust zaczyna się procesją, a potem tańczy się do późnej nocy"] },
+    erntefest: { name: "Wielkie Dożynki", acc: "wielkie dożynki", yes: "wielkie dożynki",
+      text: ["Wielkie dożynki: długie stoły na placu, wół na rożnie i miód prosto z beczki", "Dożynki! Skarbiec płaci za minstreli i pieczeń, cała wieś siedzi przy jednym stole"] },
+    schuetzenfest: { name: "Turniej strzelecki", acc: "turniej strzelecki", yes: "turniej strzelecki",
+      text: ["Turniej strzelecki! Na łące strzela się o nagrodę, a potem jest biesiada", "Na turnieju strzeleckim młodzi i starzy celują w drewnianego ptaka"] },
+    lichtermarkt: { name: "Jarmark świateł", acc: "jarmark świateł", yes: "jarmark świateł",
+      text: ["Jarmark świateł w śniegu: kramy ze świecami, gorące korzenne wino i pieśni przy ogniu", "Jarmark świateł się mieni: każda rodzina dostaje pęk świec ze skarbca"] },
+  } as Record<string, { name: string; acc: string; yes: string; text: string[] }>,
+  festFallbackName: "Uroczystość",
+  festFallbackAcc: "uroczystość",
+  festFallbackYes: "jarmark",
+  festMotion: (acc, cost) => ({ title: `Czy skarbiec ma wyprawić ${acc} (${cost} ${talar(cost)})?`, no: "Brak pieniędzy na uroczystości" }),
+  festYes: (yes) => `Będzie: ${yes}`,
+  festLage: (treasury, reserve, by) => `W skarbcu jest ${treasury} ${talar(treasury)}, rezerwa powinna wynosić ${reserve} ${talar(reserve)}.${by ? ` Wniosek składa ${by}.` : ""} Uroczystość podnosi na duchu i ściąga obcych.`,
+  festRejectedLog: (name) => `Odrzucono: ${name}`,
+  festNoMoney: "Ale pieniędzy na to już brakuje.",
+  festDecidedLog: (name, cost) => `Postanowiono: **${name}** (${cost} ${talar(cost)})`,
+  festSoon: "Za kilka dni nadejdzie czas.",
+  festCancelled: (name) => `Zaplanowany ${name.toLowerCase()} odwołany – skarbiec zbyt się wyczerpał.`,
+  festHeld: (text, cost, grand) => `${text}. Wspólny skarbiec płaci ${cost} ${talar(cost)}.${grand === 2 ? " Wieś nigdy nie świętowała tak wspaniale." : grand === 1 ? " Skarbiec nie żałuje grosza." : ""}`,
+  festHeldLog: (name, cost) => `${name} (${cost} ${talar(cost)} ze skarbca)`,
+  festChampion: "Zostałem królem strzelców!",
+
+  stift: {
+    kirchenfenster: { name: "witraż w kościele", the: "Witraż", acc: "witraż w kościele", benefit: "kolorowe światło w kościele, pobożni znajdują pociechę" },
+    glocke: { name: "nowy dzwon kościelny", the: "Nowy dzwon", acc: "nowy dzwon kościelny", benefit: "dzwon, który słychać aż w sąsiedniej dolinie" },
+    denkmal: { name: "pomnik na placu", the: "Pomnik", acc: "pomnik na placu", benefit: "kamienny pomnik przypomina o przodkach" },
+    brunnenfigur: { name: "studnia z figurą", the: "Studnia z figurą", acc: "studnię z figurą", benefit: "studnia z kamienną figurą zdobi plac" },
+    ratsuhr: { name: "zegar na ratuszu", the: "Zegar ratuszowy", acc: "zegar na ratuszu", benefit: "zegar wybija godziny – ludzie przychodzą do pracy punktualniej" },
+    armenstiftung: { name: "fundusz dla ubogich", the: "Fundusz dla ubogich", acc: "fundusz dla ubogich", benefit: "najubożsi dostają co tydzień kilka talarów z funduszu" },
+  } as Record<string, { name: string; the: string; acc: string; benefit: string }>,
+  stiftMotion: (acc, cost) => ({ title: `Czy skarbiec ma ufundować ${acc} (${cost} ${talar(cost)})?`, no: "Pieniądze zostają w skarbcu" }),
+  stiftYes: (name) => `Ufundowano: ${name}`,
+  stiftLage: (treasury, benefit, by) => `W skarbcu jest ${treasury} ${talar(treasury)}. Pożytek: ${benefit}.${by ? ` Wniosek składa ${by}.` : ""}`,
+  stiftRejectedLog: (name) => `Odrzucono: fundację ${name}`,
+  stiftNoMoney: "Ale skarbiec już na to nie starcza.",
+  stiftRemember: (name) => `Na mój wniosek ufundowano: ${name}.`,
+  stiftHonourDead: (name, sex) => ` Przedstawia ${name}, ${sex === "f" ? "którą" : "którego"} wszyscy wspominają z czcią.`,
+  stiftHonourFounders: " Przedstawia założycieli wsi.",
+  stiftChron: (the, cost, benefit, honour) => `Ufundowano: ${the} (${cost} ${talar(cost)} ze skarbca) – ${benefit}.${honour}`,
+  stiftLog: (name, cost) => `Fundacja: **${name}** (${cost} ${talar(cost)})`,
+
+  priv: {
+    marktprivileg: { name: "Przywilej targowy", text: "kupcy mogą przejeżdżać bez cła przez ziemie pana" },
+    holzrecht: { name: "Prawo do drewna w Hrabiowskim Lesie", text: "wieś może ścinać drewno w Hrabiowskim Lesie" },
+    jagdrecht: { name: "Prawo łowieckie", text: "myśliwi mogą polować w hrabiowskich łowiskach" },
+    zinsnachlass: { name: "Ulga w czynszu", text: "czynsz odtąd spadnie o jedną siódmą" },
+    freizuegigkeit: { name: "Swoboda osiedlania", text: "nowo przybyli nie muszą prosić hrabiego o pozwolenie" },
+  } as Record<string, { name: string; text: string }>,
+  privFallback: "przywilej",
+
+  dramaBau: { brunnen: "Studnia", kornspeicher: "Spichlerz", bruecke: "Most", palisade: "Palisada" } as Record<string, string>,
+  theFallback: { palisade: "Palisada", brunnen: "Studnia", bruecke: "Most", kornspeicher: "Spichlerz" } as Record<string, string>,
+
+  decay: {
+    laternen: "Wiele latarni stoi nocą ciemnych, skończył się łój.",
+    steinwege: "Między kamieniami chodnika rośnie trawa, a dziury wypełnia woda.",
+    stadtmauer: "Z muru kruszą się kamienie, przy jednej bramie brakuje rygla.",
+    wasserleitung: "Gliniane rury przeciekają, do studni dociera tylko strużka.",
+    badehaus: "Kocioł w łaźni pozostaje zimny.",
+    spital: "W szpitalu brakuje koców i ziół.",
+    wassermuehle: "Koło młyńskie skrzypi i często stoi.",
+    schulhaus: "Przez dach kapie na ławki.",
+    buecherei: "Przez dach kapie na ławki.",
+    steinbruecke: "Z poręczy brakuje kamieni, furmani jadą wolno.",
+    bruecke: "Z poręczy brakuje kamieni, furmani jadą wolno.",
+  } as Record<string, string>,
+  decayDefault: "Dach przecieka, belki butwieją.",
+  decaySigns: (the, decay) => `${the} wykazuje wyraźne ślady zniszczenia. ${decay}`,
+  decayLog: (name, pct) => `Zniszczenie: ${name} (stan ${pct} %)`,
+  decayed: (the, decay) => `${the} popada w ruinę – ${decay} Wielu narzeka na radę.`,
+  decayedLog: (name) => `**Zrujnowane:** ${name}`,
+  upkeepMissed: (names) => `Skarbiec jest pusty: na ${names.slice(0, 3).join(", ")}${names.length > 3 ? " i inne budowle" : ""} rada nie może w tym miesiącu zapłacić utrzymania. Nic nie zostanie naprawione.`,
+  upkeepMissedLog: (n) => `Brak utrzymania dla ${n} budowli`,
+  stormCause: "Burza",
+  damageCauses: ["Mróz", "Gwałtowna ulewa", "Wiek", "Powódź i deszcze"],
+  damage: (cause, the, decay) => `${cause} uszkodził ${the.toLowerCase()}: ${decay}`,
+  damageLog: (name, pct) => `Szkoda: ${name} (stan ${pct} %)`,
+  repairNoMoney: "Ale skarbiec tego nie udźwignie – naprawa musi poczekać.",
+  repairLog: (name, cost) => `Naprawiono: ${name} (${cost} ${talar(cost)})`,
+  repairStory: (the, cost) => `Rzemieślnicy naprawiają ${the.toLowerCase()} (${cost} ${talar(cost)} ze skarbca).`,
+  repairDone: (cost) => `Rzemieślnicy biorą się do pracy (${cost} ${talar(cost)}).`,
+  repairMotion: (the, cost, pct, decay, treasury) => ({
+    title: `Czy ${the.toLowerCase()} ma zostać naprawiony za ${cost} ${talar(cost)}?`, yes: "Zostanie naprawiony", no: "Zostaje, jak jest",
+    lage: `Stan: ${pct} %. ${decay} W skarbcu jest ${treasury} ${talar(treasury)}.`,
+  }),
+  repairRejectedLog: (id) => `Naprawa odrzucona: ${id}`,
+
+  reasonBase: "czynsz Świętomartiński",
+  reasonMistrust: "czynsz Świętomartiński – o ćwierć więcej za ostatnią zajmę",
+  reasonLevy: (l) => `czynsz Świętomartiński i do tego pobór na wojnę ${hrabia(l)}`,
+  reasonFallback: "czynsz",
+  demand: (p) =>
+    `${p.envoy ? `${p.envoy}, wójt ${p.lord.title} ${p.lord.seat},` : `Posłaniec ${p.lord.title} ${p.lord.seat}`} wjeżdża do ${p.town ? "miasta" : "wsi"} i żąda: ${p.reason} – **${p.amount} ${talar(p.amount)}**, do zapłaty w ciągu ${p.days} dni. W skarbcu jest ${p.treasury} ${talar(p.treasury)}.`,
+  demandLog: (l, amount) => `Żądanie czynszu od ${hrabia(l)}: ${amount} ${talar(amount)}`,
+  envoyWalk: (l) => `wjeżdża do wsi jako wójt ${l.title} ${l.seat}`,
+  envoyDo: "odczytuje żądanie pana",
+  soldierStories: [
+    (l, host) => `Ludzie zbrojni ${hrabia(l)} opróżniają spiżarnię ${host} i śmieją się z chłopów.`,
+    (l, host) => `W karczmie dwóch zbrojnych ${hrabia(l)} bije się – ${host} płaci za szkody.`,
+    (l, host) => `Zbrojny ${hrabia(l)} ściga ${host}. Cały dom jest w rozruchu.`,
+  ],
+  zinsMotion: (p) => ({
+    title: p.stage >= 2 ? `Czy ${p.town ? "miasto" : "wieś"} ma teraz zapłacić karę czynszową ${p.amount} ${talar(p.amount)} ${hrabia(p.lord)}?`
+      : `Czy ${p.town ? "miasto" : "wieś"} ma zapłacić ${hrabia(p.lord)} ${p.reason} (${p.amount} ${talar(p.amount)})?`,
+    yes: p.stage >= 2 ? "Karę czynszową się zapłaci" : "Czynsz zostanie zapłacony na czas", no: p.stage >= 2 ? "Nawet teraz nikt nie płaci" : "Nikt nie płaci bez walki",
+    lage: `W skarbcu jest ${p.treasury} ${talar(p.treasury)}. ${p.soldiers ? `${p.soldiers} zbrojnych pana leży we wsi i je na jej koszt. ` : ""}${p.streak >= 2 ? `Wieś płaci na czas od ${p.streak} lat. ` : ""}Kto nie zapłaci, ryzykuje karę czynszową, kwaterunek i zajęcie majątku.`,
+  }),
+  zinsHaggleNext: "Teraz rada się zastanawia, czy targować się, czy odmówić w ogóle.",
+  zinsHaggleMotion: (l, amount, treasury) => ({
+    title: `Czy targować się z wójtem ${hrabia(l)} o ulgę lub zwłokę – zamiast odmawiać czynszu w całości?`,
+    yes: "Delegacja targuje się z wójtem", no: "Czynsz zostaje odmówiony",
+    lage: `Żądane jest ${amount} ${talar(amount)}, w skarbcu jest ${treasury} ${talar(treasury)}. Kto odmówi, musi liczyć się z karą czynszową i kwaterunkiem.`,
+  }),
+  payPartLog: (can, rest, day) => `Czynsz opłacony tylko częściowo (${can} ${talar(can)}), reszta ${rest} ${talar(rest)} do dnia ${day}`,
+  payPart: (can, rest, days) => `Ale skarbiec nie wystarczy: ${can} ${talar(can)} trafia od razu do wójta, reszta (${rest} ${talar(rest)}) staje się wymagalna za ${days} dni.`,
+  payLeave: (n) => `${n} zbrojnych odjeżdża.`,
+  payPrivilege: (l, streak, name, text) => `Na podziękowanie za ${streak} lat punktualnych wpłat ${hrabia(l)} nadaje przywilej: **${name}** – ${text}.`,
+  payPrivilegeLog: (l, name) => `Przywilej ${hrabia(l)}: **${name}**`,
+  payHow: { puenktlich: "na czas", strafe: "karą czynszową", aufschub: "po zwłoce", other: "po targowaniu" },
+  payLog: (l, amount, how) => `Czynsz zapłacony ${hrabiemu(l)}: ${amount} ${talar(amount)} (${how})`,
+  payDone: (l, amount, extra) => `${amount} ${talar(amount)} idzie do ${hrabiego(l)}.${extra}`,
+  paidDelayed: (l, amount, extra) => `Odroczony czynsz zapłacony: ${amount} ${talar(amount)} idzie do ${hrabiego(l)}.${extra}`,
+  paidPenalty: (town, l, amount, extra) => `Zgrzytając zębami, ${town ? "miasto" : "wieś"} płaci karę czynszową ${amount} ${talar(amount)} ${hrabiemu(l)}.${extra}`,
+  paidExtra: (l, amount, extra) => `Czynsz w wysokości ${amount} ${talar(amount)} idzie do ${hrabiego(l)}.${extra}`,
+  haggleCommittee: "Delegacja",
+  haggleWon: (who, l, amount) => `${who} targuje się z wójtem ${hrabia(l)} – i zbija czynsz do ${amount} ${talar(amount)}.`,
+  haggleDelay: (who, l, amount, days) => `${who} wyprasza u wójta ${hrabia(l)} zwłokę: ${amount} ${talar(amount)} są wymagalne dopiero za ${days} dni.`,
+  haggleDelayLog: (amount, day) => `Zwłoka w czynszu: ${amount} ${talar(amount)} do dnia ${day}`,
+  haggleDelayDone: "Wójt udziela zwłoki.",
+  haggleHard: (who, l, title) => `${who} targuje się z wójtem ${hrabia(l)}, ale ten jest nieugięty: „${title} nie targuje się z chłopami.”`,
+  lostPriv: (l, town, name) => ` ${hrabia(l)} odbiera ${town ? "miastu" : "wsi"} ${name.toLowerCase()}.`,
+  refuseAgain: (l, lost) => `Rada odmawia także kary czynszowej. Wójt ${hrabia(l)} grozi: za dziesięć dni nastąpi zajęcie majątku.${lost}`,
+  refuseAgainLog: "Kara czynszowa odmówiona – grozi zajęcie majątku",
+  refuseAgainDone: "Wójt odjeżdża i zapowiada zajęcie majątku.",
+  refuseFirst: (town, l, lost) => `${town ? "Miasto" : "Wieś"} odmawia ${hrabiemu(l)} czynszu! Wójt odjeżdża z ponurą miną.${lost}`,
+  refuseFirstLog: (amount) => `**Czynsz odmówiony** (${amount} ${talar(amount)})`,
+  refuseFirstDone: "To będzie miało konsekwencje.",
+  escalate: (p) =>
+    `${p.envoy ? `Wójt ${p.envoy}` : `Wójt ${p.lord.title} ${p.lord.seat}`} wraca – z ${p.n} zbrojnymi, którzy zostają zakwaterowani w ${p.town ? "mieście" : "wsi"} i jedzą na jej koszt, dopóki nie zapłacono. Żądana jest teraz **kara czynszowa ${p.amount} ${talar(p.amount)}**.`,
+  escalateLog: (n, amount) => `Kwaterunek: ${n} zbrojnych, kara czynszowa ${amount} ${talar(amount)}`,
+  escalateRemember: (l) => `Dwóch zbrojnych ${hrabia(l)} śpi teraz u nas w domu i je nasz chleb.`,
+  confiscate: (l, fromT, fromP, korn) =>
+    `**Zajęcie majątku!** Ludzie zbrojni ${hrabia(l)} biorą, czego żąda czynsz: ${fromT} ${talar(fromT)} ze skarbca${fromP > 1 ? `, ${fromP} ${talar(fromP)} z sakiewek ludzi` : ""}${korn > 0 ? ` i ${korn} ${plN(korn, "korzec", "korce", "korców")} zboża ze spichlerza` : ""}. Potem odjeżdżają.`,
+  confiscateLog: (taler, korn) => `**Zajęcie**: ${taler} ${talar(taler)}${korn ? ` i ${korn} zboża` : ""}`,
+
+  craving: (name, good, goodName) =>
+    `${name} ${good === "rauchkraut" ? "nerwowo gryzie zimną fajkę – ziela do palenia zabrakło" : good === "wein" ? "siedzi posępnie przed pustym dzbanem – w domu nie ma już wina" : `tęskni za: ${goodName.toLowerCase()} i jest w złym humorze`}.`,
+  jewelF: ["srebrny naszyjnik", "kolczyki z czerwonymi kamieniami", "bursztynową broszkę"],
+  jewelM: ["srebrny pierścień", "mosiężną klamrę do pasa", "sygnet"],
+  jewelBought: (buyer, seller, item, price) => `${buyer} kupuje u ${seller} ${item} za ${price} ${talar(price)}. Sąsiedzi szepczą.`,
+  jewelAsk: {
+    lage: (seller, price, buyer, coins) => `Sytuacja: Na targu ${seller} oferuje biżuterię za ${price} ${talar(price)}. ${buyer} ma ${coins} ${talar(coins)}.`,
+    question: (buyer) => `Czy ${buyer} kupi tę biżuterię?`,
+    yes: "kupuje biżuterię",
+    no: "zatrzymuje pieniądze",
+  },
+  marketCrowd: (buyers, top, total) => `Na targu tłum ciśnie się do krytych wozów: ${buyers} gospodarstw kupuje ${top.map((t) => t.toLowerCase()).join(", ")} – razem za ${total} ${talar(total)}.`,
+  shopped: (spent, grocer) => `Zrobiłem zakupy za ${spent} ${talar(spent)}${grocer ? " u kramarza" : " u kupców"}.`,
+  grocerSetUp: (name) => `${name} urządza w domu sklep spożywczy: sól, świece, miód i co jeszcze przywiozą karawany – także między targami.`,
+  grocerLog: (name) => `Nowy kramarz: ${name}`,
+
+  ledgerIn: { abgabe: "Tygodniowa składka", zoll: "Cło targowe", ueberschuss: "Sprzedaż nadwyżek", spenden: "Datki", rest: "Inne (spadek, zakup domu, kamieniołom …)" } as Record<string, string>,
+  ledgerOut: { bau: "Budowle i płace", unterhalt: "Utrzymanie", reparatur: "Naprawy", zins: "Czynsz dla pana", strafe: "Kary i zajęcia", fest: "Uroczystości", stiftung: "Fundacje", korn: "Zboże", armen: "Pomoc dla ubogich", aemter: "Urzędy", rest: "Inne" } as Record<string, string>,
+  stockItem: (name, days) => `${name} ${days >= 30 ? "w obfitości" : `${Math.floor(days)} dn.`}`,
+  noGoods: "w domu nie ma towarów",
+  guest: (l) => `Wójt ${l.title} ${l.seat}`,
+  habitStrong: "mocny",
+  habitMild: "umiarkowany",
+  worn: "(zużyte)",
+  personaGuest: (guest) => `Jest we wsi jako ${guest}, by ściągnąć czynsz`,
+  personaHabit: (x) => `Przyzwyczajenie: ${x}`,
+  personaWears: (x) => `Lubi nosić: ${x}`,
+  personaHosts: (l) => `Musi przyjąć zbrojnych ${hrabia(l)}`,
+
+  headlines: [
+    { re: /Seizure|Zajęcie/, head: "Zajęcie majątku we wsi!" },
+    { re: /billeted|kwaterunek|zakwaterowan/, head: "Zbrojni pana zakwaterowani" },
+    { re: /refuses .* the Martinmas rent|Rent refused|odmawia .* czynszu|Czynsz odmówiony/, head: "Czynsz zostaje odmówiony" },
+    { re: /demands .*Martinmas rent|bailiff .* demands|żąda/, head: "Wójt jest tutaj" },
+    { re: /privilege/i, head: "Przywilej od pana" },
+    { re: /fair|kermis|harvest festival|archers|lantern market|jarmark|odpust|dożynki|turniej|świateł/i, and: /treasury pays|skarbiec płaci/, head: "Wieś świętuje" },
+    { re: /Endowed:|Ufundowano:/, head: "Fundacja dla wszystkich" },
+    { re: /falling into ruin|signs of decay|popada w ruinę|ślady zniszczenia/, head: "Wszystko się kruszy" },
+    { re: /general store|sklep spożywczy/, head: "Otwiera się sklep spożywczy" },
+  ] as { re: RegExp; and?: RegExp; head: string }[],
+
+  reportTreasury: (yearly, upkeep, repairs, rent, fest, stift) =>
+    `Skarbiec ${yearly ? "w tym roku" : "dotąd w tym roku"}: utrzymanie ${upkeep}, naprawy ${repairs}, **czynsz ${rent}**, uroczystości ${fest}, fundacje ${stift} (w talarach)`,
+  reportGoods: (total, caravans, grocer, scarcePct, habits) =>
+    `Towary codziennego użytku: ludzie kupili za ${total} talarów (${caravans} od karawan, ${grocer} u kramarza); ${scarcePct} % zapasów w domach jest na wyczerpaniu${habits.length ? `; przyzwyczajenia: ${habits.map((g) => `${g.name.toLowerCase()} ${g.n}`).join(", ")}` : ""}`,
+  reportBad: (items) => `Zły stan: ${items.map((a) => `${a.name} ${a.pct} %`).join(", ")}`,
+  reportOpenRent: (lordName, amount, soldiers) => `Niezapłacony czynsz dla ${lordName}: ${amount} talarów${soldiers ? `, ${soldiers} zbrojnych zakwaterowanych` : ""}`,
+};
+
+function hrabia(l: LordRef) { return `${l.title} ${l.seat}`; }
+function hrabiemu(l: LordRef) { return `${l.title} ${l.seat}`; }
+function hrabiego(l: LordRef) { return `${l.title} ${l.seat}`; }
+
+export const T = tx({ en, de, pl });
+

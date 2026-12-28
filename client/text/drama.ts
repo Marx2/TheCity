@@ -1,5 +1,7 @@
 import { tx } from "../../shared/i18n.ts";
 
+const plural = (n: number, one: string, few: string, many: string) => n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many;
+
 const en = {
   god: {
     fire: { label: "Fire", tip: "A house burns down – who will take the family in?" },
@@ -81,4 +83,44 @@ const de: typeof en = {
   mood: (word, pct) => `Stimmung im Dorf ${word} (${pct} %)`,
   projects: "Bauvorhaben",
 };
-export const T = tx({ en, de });
+const pl: typeof en = {
+  god: {
+    fire: { label: "Pożar", tip: "Dom płonie – kto przyjmie rodzinę?" },
+    flood: { label: "Powódź", tip: "Rzeka wylewa: pola i młyn zniszczone" },
+    wolves: { label: "Wilki", tip: "Wataha wilków krąży na skraju lasu" },
+    missing_child: { label: "Zaginione dziecko", tip: "Dziecko nie wraca do domu – wyrusza oddział poszukiwawczy" },
+    traders: { label: "Karawana kupców", tip: "Obcy kupcy: rzadkie towary i wieści z zewnątrz" },
+    tax_collector: { label: "Poborca podatków", tip: "Dziedzic ściąga swoje daniny" },
+    preacher: { label: "Wędrowny kaznodzieja", tip: "Kaznodzieja podważa nauki pastora" },
+    inheritance: { label: "Spór o spadek", tip: "Rodzeństwo kłóci się o dziedzictwo" },
+    theft: { label: "Kradzież", tip: "Biedny wieśniak ulega pokusie" },
+    council: { label: "Rada wiejska", tip: "Rada wiejska zbiera się i głosuje" },
+  },
+  stages: ["Uraza", "Waśń", "Rękoczyny", "Sąd wiejski"],
+  repute: "Renoma",
+  reputeTitle: (v, word) => `Renoma ${v} – ${word}`,
+  rufWords: ["bardzo szanowany", "szanowany", "osławiony", "wątpliwy", "niepozorny"],
+  tension: ["wrze", "napięta", "spokojna"],
+  dashHead: "Ordynacja wsi",
+  dashHeadNote: "(uchwały rady wiejskiej)",
+  treasury: "Skarbiec gminny",
+  coins: (n) => `${n} ${plural(n, "talar", "talary", "talarów")}`,
+  weeklyTax: "Tygodniowa danina",
+  taxLine: (pct) => `${pct} od majątku powyżej 30 talarów`,
+  none: "brak",
+  strangers: "Obcy",
+  strangersOk: "mogą się osiedlać",
+  strangersNo: "są odsyłani",
+  poorRelief: "Pomoc ubogim",
+  poorReliefOn: "co tydzień ze skarbca",
+  landlord: "Dziedzic",
+  taxRefused: "Danina jest odmawiana",
+  taxPaid: "Danina jest płacona",
+  priest: "Pastor",
+  vacancy: "– (wakat)",
+  feuds: "Otwarte waśnie",
+  fate: "Los",
+  mood: (word, pct) => `Nastroje we wsi ${word} (${pct} %)`,
+  projects: "Przedsięwzięcia budowlane",
+};
+export const T = tx({ en, de, pl });

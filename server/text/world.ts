@@ -36,4 +36,21 @@ const de: typeof en = {
   familyOf: (name) => name.replace(/^(Neues )?Haus /, ""),
 };
 
-export const T = tx({ en, de });
+const pl: typeof en = {
+  well: "Studnia wiejska",
+  market: "Stoisko targowe",
+  church: "Kościół św. Wendelina",
+  graveyard: "Cmentarz",
+  tavern: "Karczma Pod Dzbanem",
+  school: "Szkoła wiejska",
+  mill: "Młyn nad potokiem",
+  woodcutter: "Chata drwala",
+  bakery: (sur) => `Piekarnia ${sur}`,
+  smithy: (sur) => `Kuźnia ${sur}`,
+  farm: (sur) => `Gospodarstwo ${sur}`,
+  house: (sur) => `Dom ${sur}`,
+  newHouse: (sur) => `Nowy dom ${sur}`,
+  familyOf: (name) => name.replace(/^(Nowy )?[Dd]om /, ""),
+};
+
+export const T = tx({ en, de, pl });

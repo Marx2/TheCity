@@ -172,4 +172,85 @@ const de: typeof en = {
   speakerPrefix: /^[A-ZÄÖÜ][\wäöüß]*(?: [A-ZÄÖÜ][\wäöüß]*)?:\s*/,
 };
 
-export const T = tx({ en, de });
+const talary = (n: number) => (n === 1 ? "talar" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "talary" : "talarów");
+
+const pl: typeof en = {
+  topics: {
+    greeting: "powitanie, luźna rozmowa", weather: "pogoda", work: "praca", food: "jedzenie i zapasy",
+    faith: "wiara i kościół", gossip: "nowina ze wsi", discovery: "odkrycie", grief: "śmierć, żałoba",
+    feelings: "jak się teraz czujemy", stranger: "obcy we wsi", festival: "wiejskie święto", purse: "znaleziony mieszek (delikatna sprawa!)",
+    fear: "zaraza, strach",
+  } as Record<TopicId, string>,
+  issues: {
+    Glaube: ["czy wolno pracować w polu w niedzielę, gdy grozi deszcz", "czy proboszcz kazania prawi zbyt surowo", "czy nieszczęście to kara Boża", "czy modlić się o dobre żniwa, czy raczej użyźnić pole"],
+    Teilen: ["czy trzymać zboże na złe czasy, czy oddać biedniejszym", "czy piekarz nie drogo sprzedaje chleb", "czy wieś ma uprawiać pole wdowy", "kto ma pierwszy nabrać wody przy studni"],
+    Fremde: ["czy można ufać przybyszom", "czy obcy powinni nocować w karczmie", "czy wędrowny kramarz jest we wsi mile widziany", "czy nowi mogą zachować swoje obyczaje"],
+    Neues: ["czy wypróbować nowy płodozmian", "czy wszystkie dzieci mają się uczyć czytać", "czy ziołom z leśnej miedzy można ufać", "czy stary młyn warto odnowić"],
+    Obrigkeit: ["czy pan dworu może podnieść daniny", "kto decyduje o wspólnym pastwisku", "czy trzeba słuchać rady starszych", "czy nauczyciel może karać dzieci"],
+  } as Record<string, string[]>,
+  outcomeHow: {
+    streit: "Dochodzi do prawdziwej kłótni: odpowiedzi, oskarżenia, złośliwe uwagi, rosnący gniew; na koniec przynajmniej jedno odchodzi zirytowane albo urażone.",
+    einigung: "Dochodzą do porozumienia: najpierw różne poglądy lub wątpliwości, potem zrozumienie; na koniec są zgodni albo ustalają coś konkretnego.",
+    trost: "Jedno cierpi, drugie pociesza serdecznie i konkretnie; smutny na koniec nabiera otuchy.",
+    neutral: "Ożywiona pogawędka z opiniami, przekomarzaniem lub nowinami, bez większego finału.",
+  } as Record<"einigung" | "streit" | "trost" | "neutral", string>,
+
+  thinkNext: "zastanawia się, co robić dalej …",
+  thinkVisit: (_sex) => "zastanawia się, kogo odwiedzić …",
+  leisureQ: (name, sex) => `${name} ma teraz wolny czas. Co ${sex === "f" ? "ona" : "on"} najchętniej zrobi, zważywszy na temperament, potrzeby, nastrój i porę dnia?`,
+  visitQ: (name, sex) => `${name} chce kogoś odwiedzić. Do kogo ${sex === "f" ? "ją" : "go"} najbardziej ciągnie?`,
+  faithThink: "zmaga się z sumieniem …",
+  faithChurch: "Pójść do kościoła i poradzić się pastora",
+  faithTavern: "Pójść do karczmy i zapomnieć o zmartwieniu",
+  faithHome: "Wrócić samemu do domu i rozmyślać",
+  faithFriend: (name) => `Zwierzyć się: ${name}`,
+  faithQ: (name, sex) => `${name} dręczy sumienie i jest niespokojny w środku. Gdzie ${sex === "f" ? "ona" : "on"} szuka oparcia?`,
+  purseThink: "trzyma mieszek w dłoni, wahając się …",
+  purseSituation: (name, owner, amount, counselled) =>
+    `\nSytuacja: u ${name} jest mieszek ${owner} z ${amount} ${talary(amount)}. Nikt tego nie widział.` + (counselled ? " W tej sprawie już się poradzono." : ""),
+  purseQ: (name, owner) => `Czy ${name} odda mieszek właścicielowi (${owner})?`,
+  purseYes: "oddaje go",
+  purseNo: "zatrzymuje go",
+  shareSituation: (other, hunger, name, coins) =>
+    `\nSytuacja: Jedzenia we wsi brakuje. ${other} głoduje (głód: ${hunger}). ${name} ma ${coins} ${talary(coins)}.`,
+  shareQ: (name, other) => `Czy ${name} podzieli się z ${other} tym niewielkim zapasem?`,
+  shareYes: "dzieli się",
+  shareNo: "zatrzymuje wszystko dla siebie",
+  shareNot: (other, otherSex) => `Nie dano ${other} ani kęsa, choć ${otherSex === "f" ? "ona" : "on"} głoduje.`,
+  strangerSituation: (stranger) => `\nSytuacja: ${stranger} przyszedł do wsi jako obcy i szuka pracy, dachu nad głową i towarzystwa.`,
+  strangerQ: (name, stranger) => `Czy ${name} pomoże ${stranger} (jedzeniem, radą, dobrym słowem)?`,
+  strangerYes: "pomaga",
+  strangerNo: "trzyma się z dala",
+  maskQ: (name, sex, emotion) => `Czy ${name} ukrywa przed innymi, jak ${sex === "f" ? "ona" : "on"} naprawdę się czuje (${emotion}), i przybiera spokojną minę?`,
+  maskYes: "ukrywa uczucia",
+  maskNo: "otwarcie pokazuje, jak jest",
+  believeSaid: (speaker, anlass, text) => `\n${speaker} mówi: „${anlass} Dlatego wierzę: ${text}”`,
+  believeQ: (listener, speaker) => `Czy ${listener} wierzy temu, co mówi ${speaker}?`,
+  believeYes: "wierzy / chce spróbować",
+  believeNo: "uważa to za bzdurę",
+  persuadePartner: (name, belief, pole, v) => `\nRozmówca: ${name}, stanowisko wobec: ${belief}: ${pole} (${v}).`,
+  persuadeQ: (listener, speaker, belief) => `Jak bardzo ${speaker} może przekonać ${listener} w sprawie: ${belief}?`,
+  persuadeScale: ["wcale", "ledwo", "trochę", "wyraźnie", "mocno"] as string[],
+
+  dialogueSystem: "Piszesz żywe, krótkie codzienne dialogi do symulacji wiejskiej (polska wieś w średniowieczu, przedindustrialna). " +
+    "Ludzie mają opinie i wyrażają je: z emocją, konkretnymi szczegółami ze wsi (imiona, miejsca, wydarzenia), pytaniami retorycznymi, przekomarzaniem, czasem szorstko. Żadnej grzecznej paplaniny bez treści. " +
+    "Wszyscy znają się od lat: nikt się nie przedstawia ani nie mówi własnym imieniem. " +
+    "Zwykły, naturalny język polski, lekko staroświecki, wiejski, bez gwary, bez współczesnego slangu i współczesnych zwrotów, bez emotikonów, bez didaskaliów. Każda linia to jedno, najwyżej dwa krótkie zdania, najwyżej 100 znaków. " +
+    "Postacie mówią zgodnie z temperamentem, przekonaniami, relacją i nastrojem. Kto ukrywa uczucie („ale pokazuje …”), ledwo pozwala je poznać. " +
+    "Po powitaniu rozmowa dotyczy głównie zadanego tematu. Jeśli przekonania w tym temacie są dalekie od siebie albo obaj się nie lubią, dochodzi do sprzeciwu aż po kłótnię; " +
+    "jeśli ktoś opłakuje zmarłego, zostaje pocieszony; jeśli są sobie bliscy, zgadzają się. Nie każda rozmowa kończy się zgodnie. " +
+    "Ściśle pilnuj kolejności mówiących: \"wer\" to zawsze osoba, która mówi daną linię. Mówiący zwraca się do drugiego po imieniu (nigdy po własnym) i mówi z własnego punktu widzenia (\"ja\" = mówiący). " +
+    "Odpowiedz wyłącznie JSON-em: {\"zeilen\":[{\"wer\":\"A\"|\"B\",\"text\":\"…\"}],\"ausgang\":\"einigung\"|\"streit\"|\"trost\"|\"neutral\"}",
+  people: (a, pa, b, pb) => `Osoba A = ${a}:\n${pa}\n\nOsoba B = ${b}:\n${pb}`,
+  topic: (t) => `\n\nTemat: ${t}`,
+  issue: (issue, stanceA, stanceB) => `\nKonkretny spór: ${issue}\nStanowisko A: ${stanceA}\nStanowisko B: ${stanceB}`,
+  news: (text) => `\nNowina, którą opowiada A: ${text}`,
+  idea: (idea) => `\nA opowiada o własnej obserwacji/przeczuciu i chce przekonać B: ${idea}\nZgoda (einigung) oznacza tu: B daje się przekonać albo chce spróbować sam; sprzeciw (streit): B uważa to za bzdurę lub przesąd.`,
+  third: (t) => `\nChodzi o: ${t}`,
+  recent: (list) => `\nCo ostatnio działo się we wsi (może zostać wspomniane):\n${list}`,
+  outcome: (planned, how) => `\n\nZaplanowany wynik: ${planned}. ${how}`,
+  task: (n, a, b) => `\nNapisz ${n} wypowiedzi, A (${a}) zaczyna, potem B (${b}), ściśle naprzemiennie. Zwykle bez powitania, od razu do rzeczy; jeśli już, krótkie powitanie pasujące do pory dnia i relacji (nie zawsze „Dzień dobry”).`,
+  speakerPrefix: /^[A-ZĄĆĘŁŃÓŚŹŻ][\wąćęłńóśźż]*(?: [A-ZĄĆĘŁŃÓŚŹŻ][\wąćęłńóśźż]*)?:\s*/,
+};
+
+export const T = tx({ en, de, pl });

@@ -4,6 +4,9 @@ import type { PlaceKind } from "../../shared/protocol.ts";
 
 type PlaceText = { name: string; at: string };
 
+const talary = (n: number) => `${n} ${n === 1 ? "talar" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "talary" : "talarów"}`;
+const countPl = (n: number, one: string, few: string, many: string) => `${n} ${n === 1 ? one : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? few : many}`;
+
 const en = {
   /** generated places: `name` (title) and `at` ("where" phrase starting with a preposition) */
   places: {
@@ -195,4 +198,97 @@ const de: typeof en = {
   },
 };
 
-export const T = tx({ en, de });
+const pl: typeof en = {
+  places: {
+    alder: { name: "Polana nad Olszowym Potokiem", at: "na polanie nad Olszowym Potokiem" },
+    meadow: { name: "Łąka nad stawem", at: "na łące nad stawem" },
+    slope: { name: "Słoneczne Zbocze", at: "na słonecznym zboczu" },
+    valley: { name: "Dno Wschodniej Doliny", at: "na dnie Wschodniej Doliny" },
+    berryThicket: { name: "Jagodowe Zarośla przy Północnym Lesie", at: "w jagodowych zaroślach" },
+    bramble: { name: "Jeżynowe Zbocze", at: "na jeżynowym zboczu" },
+    mushroom: { name: "Grzybowe Ostępy w Sosnowym Lesie", at: "w grzybowych ostępach" },
+    gameTrail: { name: "Szlak zwierzyny na grzbiecie", at: "na szlaku zwierzyny" },
+    wallow: { name: "Jeleniowisko w Sosnowym Lesie", at: "przy jeleniowisku" },
+    pond: { name: "Łowisko przy stawie", at: "przy stawie" },
+    trout: { name: "Pstrągowy Potok", at: "przy pstrągowym potoku" },
+    clay: { name: "Glinianka", at: "przy glinianej jamie" },
+    quarry: { name: "Kamieniołom na Skalnej Głowie", at: "w kamieniołomie" },
+    ruin: { name: "Stara ruina zamku", at: "przy starej ruinie zamku" },
+  },
+  outEast: "daleko na Wschodniej Dolinie",
+  outSouth: "daleko na południu",
+  outside: "daleko za wsią",
+
+  kind: {
+    fertile: "żyzną ziemię", berries: "krzewy jagodowe", mushrooms: "grzybowe ostępy", hunting: "bogate łowiska",
+    fishing: "łowisko rybne", clay: "glinianą jamę", stone: "kamieniołom", ruins: "starą ruinę",
+  },
+  discoveredChron: {
+    fertile: (who, place) => `${who} odkrywa żyzną ziemię za znanymi polami: ${place}. Można by tam karczować i zakładać nowe pola.`,
+    berries: (who, place) => `${who} wraca z pełnymi rękami: jagody rosną w obfitości ${place}.`,
+    mushrooms: (who, place) => `${who} odkrywa w lesie grzybowe ostępy: ${place}.`,
+    hunting: (who, place) => `${who} odkrywa tropy zwierzyny – ${place} zapowiada bogate łowy.`,
+    fishing: (who, place) => `${who} odkrywa łowisko rybne: ${place}. Ryb tam pełno.`,
+    clay: (who) => `${who} znajduje glinianą jamę – dobra glina na ściany i piece.`,
+    stone: (who, place) => `${who} znajduje na Skalnej Głowie twardy kamień: ${place}.`,
+    ruins: (who) => `${who} trafia na starą ruinę zamku. Porośnięte mchem mury – kto tu kiedyś mieszkał?`,
+  } as Record<PlaceKind, (who: string, place: string) => string>,
+  discoveredStory: (who, kind, place) => `${who} odkrywa ${kind}: ${place}.`,
+  discoveredMemory: (kind, place) => `Odkryto ${kind}: ${place}.`,
+  discoveredHousehold: (who, kind, place) => `${who} odkrywa ${kind} (${place}).`,
+  ruinCoins: (n) => `W starej ruinie znaleziono ${countPl(n, "starą monetę", "stare monety", "starych monet")}.`,
+
+  fishWalk: (at) => `idzie na ryby ${at}`,
+  fishDo: (at) => `łowi ryby ${at}`,
+  noFish: (at) => `Ani jednej ryby ${at}.`,
+  fishCatch: (name, at) => `${name} wraca z wspaniałym połowem ${at}.`,
+  riverWalk: "idzie z wędką nad rzekę",
+  riverDo: "łowi ryby w rzece",
+  berries: "jagody",
+  mushrooms: "grzyby",
+  gatherWalk: (what, at) => `idzie zbierać ${what} ${at}`,
+  gatherDo: (what, at) => `zbiera ${what} ${at}`,
+  gatherStory: (name, what, at) => `${name} wraca do domu z pełnym koszem: ${what} zebrane ${at}.`,
+  forageWalk: "idzie do lasu szukać czegoś do jedzenia",
+  forageDo: "szuka orzechów, korzeni i ziół",
+  clearWalk: (at) => `idzie na karczowisko ${at}`,
+  clearForest: "wycina drzewa i wykopuje pnie",
+  clearOpen: "przeorywa nowe ziemie motyką i pługiem",
+  quarryWalk: "idzie do kamieniołomu",
+  clayWalk: "idzie do glinianej jamy",
+  quarryDo: "łamie kamienie w kamieniołomie",
+  clayDo: "kopie glinę w glinianej jamie",
+  newFieldWalk: "idzie na nowe pole",
+  newFieldDo: { spring: "sieje na nowym polu", summer: "pieli nowe pole", other: "zbiera plon z nowego pola" },
+  grainWalk: "pospiesza do wozu z zbożem",
+  grainDo: "wyładowuje worki zboża z wozu",
+
+  clearedChron: (place, n) => `Nowa ziemia uprawna: ${place} wykarczowane – ${countPl(n, "nowe pole", "nowe pola", "nowych pól")}. W przyszłym roku ma tam urosnąć zboże.`,
+  clearingProgress: (at, done, total) => `Karczowisko ${at} posuwa się naprzód: ${done} z ${total} pól zostało zdatnych do uprawy.`,
+  rationHard: "Racje awaryjne! Spichlerze są prawie puste, każdy dostaje już tylko garść.",
+  rationLight: "Zapasy się kurczą – od dziś porcje będą mniejsze.",
+  rationEnd: "Racje znów zniesiono – jedzenia jest dość.",
+  emergencyBuy: (r) => `W największej potrzebie rada wiejska bez długiej narady sprowadza kupca zbożowego. ${r}`,
+  councilBuy: (r) => `Gmina dokupuje zboże. ${r}`,
+  grainOrdered: (cost) => `${talary(cost)} ze wspólnej kasy; wóz z ziarnem powinien przyjechać za dzień lub dwa.`,
+  grainArrived: (amount, cost) => `Wóz z ziarnem przyjechał: ${countPl(amount, "racja zboża", "racje zboża", "racji zboża")} za ${talary(cost)} ze wspólnej kasy. Ulga we wsi.`,
+  exploreStory: (name, dir) =>
+    `${name} zapuszcza się daleko poza znane ścieżki i opowiada o ${dir === "east" ? "lasach i łąkach na wschodzie" : dir === "south" ? "ziemi na południu" : "nowej ziemi za skrajem lasu"}.`,
+  grainCart: (amount) => `Wóz z ziarnem w drodze (${countPl(amount, "racja", "racje", "racji")})`,
+
+  motionGrain: {
+    title: (cost) => `Czy gmina ma kupić za około ${talary(cost)} zboża od obcych kupców?`,
+    yes: "Zostanie wysłany po kupca zbożowego",
+    no: "Jakoś przetrwamy zimę",
+    lage: (days, treasury) => `Zapasy wystarczą już tylko na ${countPl(days, "dzień", "dni", "dni")}. We wspólnej kasie leży ${talary(treasury)}.`,
+  },
+  motionClear: {
+    title: (place) => `Czy wieś ma wykarczować ${place ?? "nową ziemię"} i zamienić ją w pola?`,
+    yes: "Karczowanie odbędzie się zimą i między pracami polowymi",
+    no: "Ziemia zostaje, jaka jest",
+    lage: (perFarmer) => `Na każdego rolnika przypada ${perFarmer} pól. Więcej ziemi daje więcej zboża, ale kosztuje dużo pracy.`,
+    applied: (at) => `Wkrótce drwale i rolnicy ruszą ${at}.`,
+  },
+};
+
+export const T = tx({ en, de, pl });

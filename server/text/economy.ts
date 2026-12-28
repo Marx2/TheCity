@@ -184,4 +184,93 @@ const de: typeof en = {
   },
 };
 
-export const T = tx({ en, de });
+const plN = (n: number, one: string, few: string, many: string) => (n === 1 ? one : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? few : many);
+
+const pl: typeof en = {
+  goods: {
+    korn: "Zboże", mehl: "Mąka", brot: "Chleb", fleisch: "Mięso", fisch: "Ryba", gemuese: "Warzywa i jagody", kaese: "Ser",
+    holz: "Drewno", bretter: "Deski", stein: "Kamień", lehm: "Glina", sand: "Piasek", ziegel: "Cegła", kalk: "Wapno", glas: "Szkło",
+    wolle: "Wełna", flachs: "Len", tuch: "Sukno", holzkohle: "Węgiel drzewny", erz: "Ruda", eisen: "Żelazo", werkzeug: "Narzędzia", naegel: "Gwoździe", spiesse: "Włócznie", leder: "Skóra",
+  },
+  items: (xs) => xs.map((x) => `${x.n} ${x.name}`).join(", "),
+
+  ws: {
+    brickworks: { name: "Cegielnia", desc: "Cegły umacniają domy i chronią przed ogniem." },
+    limekiln: { name: "Wapiennik", desc: "Wapno daje zaprawę do murów z kamienia." },
+    glassworks: { name: "Huta szkła", desc: "Szkło wpuszcza światło do izb." },
+  },
+  wsMotion: (name, costTxt, taler) => ({
+    title: `Czy wieś ma zbudować: ${name}?`,
+    yes: `Powstanie: ${name} (${costTxt} i ${taler} ${plN(taler, "talar", "talary", "talarów")})`,
+    no: "Obejdziemy się bez tego",
+  }),
+  wsLage: (pop, desc, stock, treasury) => `Wieś liczy ${pop} mieszkańców. ${desc} W spichlerzu: ${stock}. Skarbiec: ${treasury} ${plN(treasury, "talar", "talary", "talarów")}.`,
+  wsSoon: (name) => `${name} wkrótce stanie.`,
+  wsWhenReady: (name) => `Gdy tylko zbierze się materiał budowlany, rozpocznie się budowa: ${name}.`,
+  wsWaiting: (name, missing) => `${name} – wciąż brakuje: ${missing.map((m) => m.toLowerCase()).join(" i ")}.`,
+  wsBuilt: (name, _jobId, label) => `${name} stoi już. Teraz wieś potrzebuje: ${label}.`,
+  wsStateBuilt: "gotowe",
+  wsStateDecided: "uchwalone",
+
+  rotting: (n) => `Na ${n} polach dojrzałe zboże stoi zbyt długo – zaczyna gnić, bo przy żniwach brakuje rąk.`,
+  firstSowing: (name) => `Pierwsze pole w tym roku obsiane przez ${name} – ziarno leży w ziemi.`,
+  firstHarvestEver: (name) => `Czas żniw! Pierwsze pole ścięte przez ${name} – snopy jadą do młyna, wkrótce będzie świeży chleb.`,
+  harvestBegins: (name) => `Żniwa się zaczęły: ${name} przynosi pierwsze snopy roku.`,
+  porridgeAgain: "Znów sama kasza – od dni nic innego.",
+  first: {
+    mehl: (name) => `${name} w młynie zmiela pierwsze ziarno tej wsi na mąkę.`,
+    brot: (name) => `Pachnie świeżym chlebem: pierwsze bochenki z własnej mąki wsi – dzieło: ${name}.`,
+    bretter: (name) => `${name} piłuje w dole pilarskim pierwsze deski – drewno na nowe domy.`,
+    ziegel: (name) => `Pierwsze wypalone cegły z cegielni – wyjęte z pieca przez ${name}.`,
+    kalk: (name) => `Po raz pierwszy wypalono wapno (${name}) – jest zaprawa do mocnych murów.`,
+    glas: (name) => `Szkło we wsi! Pierwsza szyba z huty – dzieło: ${name}.`,
+  } as Record<string, (name: string) => string>,
+  breadShortageFlour: "W piekarni półki pozostają puste: brakuje mąki. Ludzie znów jedzą kaszę z niemielonego ziarna.",
+  breadShortage: "Nie ma już chleba – w piekarni zużyto ostatnią mąkę.",
+  toolShortage: (n) => `Brak narzędzi – ze zepsutym sprzętem albo bez niego pracuje: ${n} ${plN(n, "osoba", "osoby", "osób")}. Brakuje kos, siekier i motyk, praca idzie wolno.`,
+  harvestBad: (korn, per, lost) => `Zła ukraina: tylko ${korn} ${plN(korn, "korzec", "korce", "korców")} zboża, ledwie ${per} na głowę${lost > 200 ? ` – ${lost} zgniło na polach` : ""}. Zima będzie ciężka.`,
+  harvestGood: (korn, gemuese) => `Obfite żniwa: ${korn} ${plN(korn, "korzec", "korce", "korców")} zboża i ${gemuese} ${plN(gemuese, "kosz", "kosze", "koszy")} rzepy i kapusty. Spichlerze pełne.`,
+  harvestNormal: (korn, gemuese, lost) => `Żniwa zebrane: ${korn} ${plN(korn, "korzec", "korce", "korców")} zboża, ${gemuese} ${plN(gemuese, "kosz", "kosze", "koszy")} rzepy i kapusty${lost > 200 ? `; ${lost} ${plN(lost, "korzec", "korce", "korców")} zgniło` : ""}.`,
+
+  retrainAsk: (have, oldJob, want, newJob, name, sex) =>
+    `We wsi jest ${have} ${plN(have, "osoba", "osoby", "osób")} pracujących jako ${oldJob}, a potrzeba tylko około ${want}. Brakuje pracy: ${newJob}. ${name} (${oldJob}) rozważa przekwalifikowanie. Co ${sex === "f" ? "ona" : "on"} robi?`,
+  retrainYes: (newJob) => `przekwalifikować się: ${newJob} – wieś tego potrzebuje, stara praca prawie nic już nie daje`,
+  retrainNo: (oldJob) => `zostać przy: ${oldJob}, choćby pracy było mało`,
+  retrainRemember: (newJob, oldJob) => `Przekwalifikowano się: teraz ${newJob}, a nie ${oldJob}.`,
+  retrainStory: (name, oldJob, newJob, sex) =>
+    `${name} porzuca pracę (${oldJob}) – takich we wsi nie brakuje – i się przekwalifikowuje: ${sex === "f" ? "została" : "został"} ${newJob}.`,
+
+  shortFood: (days) => `Jedzenia starczy tylko na ${days} ${plN(days, "dzień", "dni", "dni")}`,
+  shortBread: "Chleba brakuje",
+  shortTools: (n) => `Brak narzędzi (zamówiono: ${n})`,
+  shortWanted: (good, n) => `${good}: ${n} poszukiwane`,
+  shortJob: (job) => `Brakuje: ${job}`,
+
+  task: {
+    millWalk: "idzie do młyna", millSweep: "zamiata młyn i łata worki",
+    millGrind: ["miele ziarno na mąkę", "wsypuje zboże między kamienie młyńskie", "pakuje świeżą mąkę do worków"],
+    breadWalk: "niesie chleb na targ", breadSell: "sprzedaje chleb na targu",
+    bakeWalk: "idzie do piekarni", bakeDo: ["zagniata ciasto w piekarni", "piecze chleb w piecu", "wsuwa bochenki do pieca"],
+    woodWalk: "idzie do lasu", woodDo: ["wycina drzewa", "rąbie kłody i obcina gałęzie", "piłuje kłody na kawałki"],
+    fellWalk: "idzie ścinać drewno na budulec", fellDo: "wycina świerk na belki",
+    joinWalk: "idzie do warsztatu", joinDo: "łączy belki i łaty dachowe",
+    sawWalk: "idzie do dołu pilarskiego", sawDo: ["piłuje kłody na deski", "tnie deski w dole pilarskim", "struga deski"],
+    loomWalk: "idzie do krosien", weaveLinen: "tka płótno z lnu", weaveWool: "tka sukno z wełny na krosnach",
+    stableWalk: "idzie do obory", shear: "strzyże owce", stableDo: ["doi krowy i robi ser", "sprząta oborę i doi", "ubija masło i prasuje ser"],
+    stonesWalk: "idzie na pole", stonesDo: "zbiera kamienie z pola",
+    helpWalk: "pomaga na polu", fieldWalk: "idzie na pole",
+    crop: { korn: "zboże", gemuese: "rzepę i kapustę", flachs: "len" } as Record<string, string>,
+    plough: ["orze pole za wołem", "orze i bronuje pole"],
+    sowVeg: "sadzi rzepę i kapustę", sow: (what) => `sieje ${what}`,
+    weed: "pleni chwasty między łodygami",
+    reap: ["kosi zboże kosą", "wiąże snopy", "młóci zboże na polu"], harvest: (what) => `zbiera ${what}`,
+    clayWalk: "idzie kopać glinę", clayDo: "kopie glinę nad brzegiem rzeki",
+    brickWalk: "idzie do cegielni", brickDo: ["formuje cegły w drewnianych formach", "wypala cegły w piecu", "układa surowe cegły do wyschnięcia"],
+    limeWalk: "idzie do wapiennika", limeDo: ["wypala wapień w piecu", "gasi wypalone wapno", "układa wapień z drewnem"],
+    sandWalk: "idzie po piasek", sandDo: "przerzuca jasny piasek nad brzegiem rzeki",
+    glassWalk: "idzie do huty szkła", glassDo: ["topi szkło w piecu", "dmucha szkło na rurce", "wyciąga szkło na szyby"],
+    quarryWalk: "idzie łamać kamienie", quarryDo: "łamie kamienie na zboczu",
+  },
+};
+
+export const T = tx({ en, de, pl });

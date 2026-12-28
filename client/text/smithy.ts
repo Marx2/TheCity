@@ -32,4 +32,20 @@ const de: typeof en = {
   toolsLine: (pct, worn, orders, hardened) => `${pct} % im Schnitt${worn ? ` · ${worn} verschlissen` : ""}${orders ? ` · ${orders} bestellt` : ""}${hardened ? " · gehärtet (Eichenrinde)" : ""}`,
   toolTitle: "Werkzeugzustand: beeinflusst die Arbeitsleistung",
 };
-export const T = tx({ en, de });
+const pl: typeof en = {
+  phase: { schichten: "drewno jest układane", brennt: "tli się", kuehlt: "stygnie" },
+  goods: { holzkohle: "Węgiel drzewny", erz: "Ruda", eisen: "Żelazo", werkzeug: "Narzędzia", naegel: "Gwoździe", spiesse: "Włócznie" },
+  head: "Kuźnia &amp; towary",
+  headNote: "(węglarze, kopalnia rudy, palenisko)",
+  stack: "Kopiec węglowy",
+  stackLine: (phaseText, days, wood, fire) => `${phaseText}${days !== undefined ? ` (jeszcze ${days} ${days === 1 ? "dzień" : "dni"})` : ""}${wood !== undefined ? ` · drewno: ${wood}` : ""}${fire ? " · przepalił się!" : ""}`,
+  noStack: "brak",
+  mine: "Kopalnia rudy",
+  closed: "zamknięta",
+  workers: "Robotnicy",
+  workersLine: (c, m, s) => `Węglarze ${c} · Górnicy ${m} · Kowale ${s}`,
+  tools: "Narzędzia",
+  toolsLine: (pct, worn, orders, hardened) => `${pct} % średnio${worn ? ` · zużyte: ${worn}` : ""}${orders ? ` · zamówione: ${orders}` : ""}${hardened ? " · utwardzone (kora dębowa)" : ""}`,
+  toolTitle: "Stan narzędzi: wpływa na wydajność pracy",
+};
+export const T = tx({ en, de, pl });

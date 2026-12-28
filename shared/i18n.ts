@@ -30,4 +30,4 @@ export const LANG: Lang = detect();
 export const tx = <T>(tables: Record<Lang, T>): T => tables[LANG];
 
 /** BCP 47 locale for number/date formatting */
-export const LOCALE: Record<Lang, string> = { en: "en-GB", de: "de-DE" };
+export const LOCALE: Record<Lang, string> = { en: "en-GB", de: "de-DE", pl: "pl-PL" };

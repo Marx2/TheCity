@@ -1,5 +1,7 @@
 import { tx } from "../../shared/i18n.ts";
 
+const plural = (n: number, one: string, few: string, many: string) => n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many;
+
 const en = {
   groups: { food: "Food", building: "Building materials", cloth: "Cloth", smithy: "Smithy" } as Record<string, string>,
   goods: {
@@ -48,4 +50,28 @@ const de: typeof en = {
   workshops: "Werkstätten",
   shortage: "Mangel",
 };
-export const T = tx({ en, de });
+const pl: typeof en = {
+  groups: { food: "Żywność", building: "Materiały budowlane", cloth: "Sukno", smithy: "Kuźnia" },
+  goods: {
+    korn: "Zboże", mehl: "Mąka", brot: "Chleb", fleisch: "Mięso", fisch: "Ryby", gemuese: "Warzywa", kaese: "Ser",
+    holz: "Drewno", bretter: "Deski", stein: "Kamień", lehm: "Glina", sand: "Piasek", ziegel: "Cegła", kalk: "Wapno", glas: "Szkło",
+    wolle: "Wełna", flachs: "Len", tuch: "Sukno",
+    holzkohle: "Węgiel drzewny", erz: "Ruda", eisen: "Żelazo", werkzeug: "Narzędzia", naegel: "Gwoździe", spiesse: "Włócznie",
+  },
+  field: { b: "ugór", p: "zaorane", s: "zasiane", g: "zielone", h: "wysokie", r: "dojrzałe", v: "warzywa dojrzałe", f: "gnije", x: "ściernisko", w: "ugór" },
+  deltaTip: (p, c) => `wczoraj: +${p} wytworzono, −${c} zużyto`,
+  fieldTip: (name, n) => `${name}: ${n} ${plural(n, "pole", "pola", "pól")}`,
+  fieldLeg: (name, n) => `${name} ${n}`,
+  jobTip: (have, want) => `${have} pracuje, potrzeba około ${want}`,
+  head: "Spichlerze &amp; gospodarka",
+  headNote: "(zapas · wczoraj ± · zapotrzebowanie)",
+  food: "Żywność",
+  foodLine: (perHead, days) => `${perHead} racji na głowę · starczy na ≈ ${days} ${plural(days, "dzień", "dni", "dni")}`,
+  harvest: (y) => `Żniwa ${y}`,
+  harvestLine: (korn, veg, lost, weather) => `zboże ${korn} · warzywa ${veg}${lost ? ` · zepsute ${lost}` : ""}${weather ? ` · pogoda ${weather} %` : ""}`,
+  fields: "Pola",
+  labour: "Praca",
+  workshops: "Warsztaty",
+  shortage: "Niedobór",
+};
+export const T = tx({ en, de, pl });

@@ -47,4 +47,27 @@ const de: typeof en = {
   chronicler: "Chronist",
   chroniclerTip: "Schreibt jede Woche die Dorfzeitung",
 };
-export const T = tx({ en, de });
+const pl: typeof en = {
+  btnTitle: "Gazeta wiejska – co tydzień nowy numer",
+  btnLabel: "Gazeta",
+  olderTitle: "Starszy numer", older: "‹ Starsze", newerTitle: "Nowszy numer", newer: "Nowsze ›",
+  closeTitle: "Zamknij (Esc)",
+  empty: "Jeszcze nie ukazał się żaden numer. Gazeta wiejska wychodzi w każdy poniedziałek.",
+  issueOf: (i, n) => `Numer ${i} z ${n}`,
+  nr: (n) => `Nr ${n}`,
+  date: (year, day) => `Rok ${year}, dzień ${day}`,
+  price: "Cena: pozdrowienie przy studni",
+  byline: (author) => `napisał ${author}`,
+  opinionPrefix: /^(moja\s+)?(opinia|zdanie|komentarz)\s*[:·–-]\s*/i,
+  opinionLabel: "Opinia",
+  footAi: "Pisane piórem i uporem.",
+  footPlain: "Zebrane z kroniki.",
+  footTail: "Bez gwarancji co do żadnej z tych treści – autor ma własne zdanie.",
+  skeptic: "Sceptyk",
+  skepticTip: "Wierzy tylko w to, co można sprawdzić przy świadkach, i wybija innym z głowy przesądy",
+  keeper: "Strażnik dawnej wiedzy",
+  keeperTip: "Trzyma się przekazanej wiedzy i nie ufa eksperymentom",
+  chronicler: "Kronikarz",
+  chroniclerTip: "Pisze co tydzień gazetę wiejską",
+};
+export const T = tx({ en, de, pl });

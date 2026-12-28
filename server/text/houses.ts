@@ -6,6 +6,8 @@ type Sign = { full: string; bare: string };
 type Annex = { ask: string; done: string; doing: string; log: string; name: string };
 type Plot = { ask: string; done: string; log: string; work: string };
 
+const talary = (n: number) => `${n} ${n === 1 ? "talar" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "talary" : "talarów"}`;
+
 const en = {
   // ------- guild signs (key = sign key)
   signs: {
@@ -275,4 +277,133 @@ const de: typeof en = {
   admireMemory: (fam) => `Das Haus der ${fam} ist schön geworden.`,
 };
 
-export const T = tx({ en, de });
+const pl: typeof en = {
+  signs: {
+    schmied: { full: "podkowa", bare: "podkowa" },
+    baecker: { full: "precel", bare: "precel" },
+    wirt: { full: "szyld karczmy", bare: "szyld karczmy" },
+    heiler: { full: "pęk ziół", bare: "pęk ziół" },
+    weber: { full: "wrzeciono", bare: "wrzeciono" },
+    jaeger: { full: "poroże jelenia", bare: "poroże jelenia" },
+    mueller: { full: "małe koło młyńskie", bare: "koło młyńskie" },
+    haendler: { full: "waga", bare: "waga" },
+    holz: { full: "dwie skrzyżowane siekiery", bare: "skrzyżowane siekiery" },
+    gelehrt: { full: "księga", bare: "księga" },
+  },
+  signFallbackFull: "znak cechowy",
+  signFallbackBare: "Znak",
+  annex: {
+    holz: { ask: "ułożyć stos drewna przy ścianie domu", done: "ułożyła stos drewna", doing: "układa stos drewna przy ścianie domu", log: "Stos drewna ułożony", name: "Stos drewna" },
+    schuppen: { ask: "dobudować do domu małą szopę", done: "dobudowała do domu szopę", doing: "zbija szopę", log: "Dobudowano szopę do domu", name: "Szopa" },
+    backofen: { ask: "wymurować piec do chleba na podwórzu", done: "wymurowała piec do chleba na podwórzu", doing: "muruje piec do chleba na podwórzu", log: "Na podwórzu wymurowano piec do chleba", name: "Piec do chleba" },
+    stall: { ask: "zbudować zagrodę dla kóz i kur", done: "zbudowała zagrodę", doing: "pracuje nad nową zagrodą", log: "Zbudowano zagrodę", name: "Zagroda" },
+    anbau: { ask: "postawić murowaną przybudówkę z własną izbą", done: "postawiła przybudówkę", doing: "muruje przybudówkę", log: "Postawiono przybudówkę z własną izbą", name: "Przybudówka" },
+  },
+  plot: {
+    garten: { ask: "założyć ogród warzywny", done: "założyła ogród warzywny", log: "Założono ogród warzywny", work: "Ogród warzywny" },
+    obstbaum: { ask: "posadzić drzewo owocowe", done: "posadziła drzewo owocowe", log: "Posadzono drzewo owocowe", work: "Drzewo owocowe" },
+    beet: { ask: "założyć klomb z kwiatami", done: "założyła klomb z kwiatami", log: "Założono klomb z kwiatami", work: "Klomb z kwiatami" },
+    bank: { ask: "postawić ławkę przed domem", done: "postawiła ławkę przed domem", log: "Postawiono ławkę przed domem", work: "Ławka przy domu" },
+    brunnen: { ask: "wykopać własną studnię", done: "wykopała własną studnię", log: "Wykopano własną studnię", work: "Własna studnia" },
+  },
+  plotFallbackWork: "Podwórko",
+
+  doing: {
+    reparieren: "łata dach",
+    streichen: "maluje okiennice",
+    blumen: "wiesza skrzynki z kwiatami pod oknami",
+    zeichen: "wiesza znak cechowy",
+    stockwerk: "buduje nowe piętro",
+    dach: "kładzie dachówki",
+    gardenDig: "przekopuje ogród warzywny",
+    wellDig: "kopie studnię",
+    yard: "krząta się po podwórku",
+  },
+  goHomeToWork: "idzie do domu, by popracować przy domu",
+
+  work: {
+    reparieren: "Naprawy",
+    streichen: "Malowanie",
+    blumen: "Skrzynki z kwiatami",
+    zeichen: "Znak cechowy",
+    stockwerk: "Drugie piętro",
+    dach: "Nowy dach z dachówek",
+  },
+  workFallbackAnbau: "Przybudówka",
+
+  opt: {
+    repair: (cost) => `Naprawić dom: załatać dach, wyrównać okiennice (${talary(cost)})`,
+    paint: "Pomalować na nowo okiennice i drzwi (12 talarów)",
+    flowers: "Powiesić skrzynki z kwiatami przed oknami (5 talarów)",
+    sign: (full) => `Powiesić nad drzwiami znak cechowy: ${full} (15 talarów)`,
+    annex: (ask, cost) => `${cap(ask)} (${talary(cost)})`,
+    storey: "Dostawić drugie piętro (170 talarów)",
+    roof: "Wymienić strzechę na dach z dachówek (80 talarów)",
+    plot: (ask, cost) => `${cap(ask)} (${talary(cost)})`,
+    nothing: "Nic nie robić przy domu i zachować pieniądze",
+  },
+  startedMemory: (desc) => `Zaczęliśmy ${desc.replace(/ \(.*\)$/, "").replace(/^\w/, (c) => c.toLowerCase())}. To kosztuje, ale warto.`,
+  paintedRe: /pomalowa/,
+  festivalRe: /święt|festiwal|jarmark|dożynk|odpust|uczt|zabaw/i,
+  notFestivalRe: /wesel|ślub|wieńczen|chrzt|chrzci|chrzest/i,
+  builtEntry: (text, house) => text.includes(`${house} stoi`),
+
+  condition: ["bardzo dobry", "porządny", "nieco zaniedbany", "zły, z mchem i krzywymi okiennicami", "walący się"],
+  situation: (family, adults, kids, coins, cond, existing, neighbours) =>
+    `Rodzina ${family}: ${adults} ${adults === 1 ? "dorosły" : "dorosłych"}, ${kids} ${kids === 1 ? "dziecko" : "dzieci"}, razem ${talary(coins)}. ` +
+    `Stan domu: ${cond}. ${existing.length ? `Już są: ${existing.join(", ")}. ` : ""}` +
+    `${neighbours ? "Sąsiedzi właśnie odnowili swój dom. " : ""}`,
+  ask: (name, sex) => `${name} zastanawia się, czy rodzina w tych dniach coś zrobi przy domu. Co jest rozsądne i pasuje do ${sex === "f" ? "niej" : "niego"}?`,
+
+  log: {
+    mourning: (name) => `Czarny kir dla ${name}`,
+    wreath: (m, f) => `Wianek weselny dla ${m} i ${f}`,
+    christening: (name) => `Wianek chrzcielny dla ${name}`,
+    rebuilt: "Odbudowano po pożarze",
+    familyMoved: (fam) => `Rodzina ${fam} mieszka tu teraz`,
+    moss: "Mech na dachu, farba łuszczy się",
+    decaying: "Dom widocznie popada w ruinę",
+    repaired: "Naprawiono: dach załatany, okiennice wyrównane",
+    painted: "Okiennice i drzwi świeżo pomalowane",
+    flowers: "Skrzynki z kwiatami powieszone pod oknami",
+    signHung: (bare) => `Powieszono znak cechowy: ${bare}`,
+    storey: "Dostawiono drugie piętro",
+    roof: "Nowy dach z dachówek zamiast strzechy",
+  },
+
+  mourningStory: (fam, house, name) => [
+    `Przy domu rodziny ${fam} wisi czarna wstążka. Opłakują ${name}.`,
+    `Czarna krepa na drzwiach ${house}: rodzina opłakuje ${name}.`,
+  ],
+  weddingWreath: (house) => `Nad drzwiami ${house} wisi weselny wianek z jodłowej zieleni i wstążek.`,
+  garlands: (n) => [
+    `Na święto wiszą kolorowe girlandy na ${n} ${n === 1 ? "domu" : "domach"}.`,
+    `Wieś stroi się: girlandy i wstążki na wielu domach.`,
+  ],
+  neglected: (house) => [
+    `Na dachu ${house} rośnie mech, farba na okiennicach łuszczy się.`,
+    `${house} wygląda na zaniedbany: mech na dachówkach, jedna okiennica wisi krzywo.`,
+  ],
+  decayingStory: (house, fam, occupied) =>
+    `${house} widocznie popada w ruinę. ${occupied ? `Rodzina ${fam} nie ma pieniędzy na naprawę.` : "Nikt już w nim nie mieszka."}`,
+  repairedStory: (fam, house) => [
+    `Rodzina ${fam} naprawiła swój dom: dach załatany, okiennice znów wiszą prosto.`,
+    `Przy ${house} słychać było młotki: dom znów jest w porządku.`,
+  ],
+  paintedStory: (fam, house) => [
+    `Rodzina ${fam} odświeżyła dom farbą.`,
+    `Nowa farba na ${house}: okiennice i drzwi lśnią świeżo pomalowane.`,
+  ],
+  flowersStory: (house) => `Przed oknami ${house} kwitną teraz skrzynki z kwiatami.`,
+  signStory: (who, fam, pl, full) =>
+    `${cap(full)} ${pl ? "wiszą" : "wisi"} teraz nad drzwiami ${who ? `domu ${who}` : `domu rodziny ${fam}`}.`,
+  annexDone: (fam, done) => `Rodzina ${fam} ${done}.`,
+  annexGrows: (house, done) => `${house} rośnie: rodzina ${done}.`,
+  storeyStory: (house, fam) => `${house} dostał drugie piętro. Rodzina ${fam} ma teraz więcej miejsca.`,
+  roofStory: (fam) => `Rodzina ${fam} zastąpiła stary dach ze strzechy dachem z dachówek.`,
+  envyMemory: (fam) => `Rodzina ${fam} chwali się swoim domem. Skąd mają na to pieniądze?`,
+  envyStory: (name, fam) => `${name} szepcze o odnowionym domu rodziny ${fam}.`,
+  admireMemory: (fam) => `Dom rodziny ${fam} wyszedł przepięknie.`,
+};
+
+export const T = tx({ en, de, pl });

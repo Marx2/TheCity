@@ -2,6 +2,8 @@ import { tx } from "../../shared/i18n.ts";
 
 // Text of the villager description that goes to the decision model and the dialogue LLM (ai/persona.ts).
 
+const talary = (n: number) => `${n} ${n === 1 ? "talar" : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "talary" : "talarów"}`;
+
 const en = {
   // level words for values 0..1 (very low … very high)
   levels: ["very low", "low", "medium", "high", "very high"] as string[],
@@ -86,4 +88,43 @@ const de: typeof en = {
     `Zeit: Jahr ${year}, Tag ${day}, ${season}, ${hh}:${mm} Uhr${sunday ? ", Sonntag" : ""}. Ort: ${place}.`,
 };
 
-export const T = tx({ en, de });
+const pl: typeof en = {
+  levels: ["bardzo niski", "niski", "średni", "wysoki", "bardzo wysoki"],
+  strongly: (s) => `silnie ${s}`,
+  undecided: "niezdecydowany",
+  beliefName: { Glaube: "Wiara", Teilen: "Dzielenie się", Fremde: "Obcy", Neues: "Nowinki", Obrigkeit: "Władza" },
+  beliefPoles: {
+    Glaube: ["wątpi w Boga i Kościół", "pobożny"],
+    Teilen: ["każdy dba tylko o siebie", "trzeba się dzielić"],
+    Fremde: ["nie ufa obcym", "otwarty na obcych"],
+    Neues: ["trzyma się starego", "ciekawy nowości"],
+    Obrigkeit: ["buntuje się przeciw władzy", "szanuje władzę"],
+  },
+  relations: ["ścisła więź", "przyjaźń", "sympatia", "znajomość", "chłód", "wrogość"],
+  stanceLean: (pole) => `niezdecydowany, skłania się ku: ${pole}`,
+  stanceFirm: (pole) => `zdecydowanie: ${pole}`,
+
+  head: (name, age, sex, job, spouse) =>
+    `${name}, ${age} lat, ${sex === "f" ? "kobieta" : "mężczyzna"}, ${job}${spouse !== undefined ? `, w małżeństwie z ${spouse}` : ""}.`,
+  temperament: (cur, anx, soc, stub) =>
+    `Temperament: ciekawość – ${cur} poziom, lęk – ${anx} poziom, towarzyskość – ${soc} poziom, upór – ${stub} poziom.`,
+  conscience: (lvl, dulled) => `Sumienie: ${lvl} poziom${dulled !== undefined ? `, ${dulled}` : ""}.`,
+  numb: "stępione",
+  beliefs: (list) => `Przekonania: ${list}.`,
+  beliefItem: (name, pole, num) => `${name}: ${pole}${num}`,
+  feeling: (emotion, strength, shown, mood) =>
+    `Uczucie: ${emotion}${strength !== undefined ? ` (siła ${strength})` : ""}${shown !== undefined ? `, ale pokazuje ${shown}` : ""}. Nastrój ${mood}.`,
+  moods: { good: "dobry", bad: "zły", mid: "średni" },
+  needWords: ["głodny", "wyczerpany", "samotny", "znudzony", "niespokojne sumienie"],
+  needsCompact: (needs, coins) => `${needs.length ? "Teraz: " + needs.join(", ") + ". " : ""}Pieniądze: ${talary(coins)}.`,
+  needsFull: (hunger, exhaustion, lonely, bored, conscience, coins) =>
+    `Potrzeby: głód ${hunger}, wyczerpanie ${exhaustion}, samotność ${lonely}, znudzenie ${bored}, niespokojne sumienie ${conscience}. Pieniądze: ${talary(coins)}.`,
+  mourns: (name) => `Opłakuje ${name}.`,
+  relation: (name, age, job, label, v) =>
+    `Relacja z ${name} (${age}, ${job}): ${label}${v !== undefined ? ` (${v})` : ""}.`,
+  recent: "Ostatnio przeżyte: ",
+  time: (year, day, season, hh, mm, sunday, place) =>
+    `Czas: rok ${year}, dzień ${day}, ${season}, ${hh}:${mm}${sunday ? ", niedziela" : ""}. Miejsce: ${place}.`,
+};
+
+export const T = tx({ en, de, pl });

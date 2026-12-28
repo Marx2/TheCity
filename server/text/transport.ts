@@ -35,4 +35,21 @@ const de: typeof en = {
   marketToolsCart: "Werkzeug zum Markt",
 };
 
-export const T = tx({ en, de });
+const pl: typeof en = {
+  kilnName: "Węglarnia na skraju lasu",
+  mineName: "Kopalnia rudy",
+  smelterName: "Piec hutniczy kuźni",
+  oreCart: "Ruda z wyrobiska do pieca hutniczego",
+  charcoalCart: "Węgiel drzewny z kopca do kuźni",
+  ironCart: "Żelazo z miasta",
+  toolsSoldCart: "Wyroby kuźni dla kupców",
+  nailsCart: (house) => `Gwoździe dla ${house}`,
+  logsCart: "Pnie z lasu do chaty drwala",
+  grainCart: "Snopy z pola do młyna",
+  newToolCart: (name) => `Nowe narzędzia dla ${name}`,
+  flourCart: "Worki mąki z młyna do piekarni",
+  timberCart: (house) => `Drewno budulcowe dla ${house}`,
+  marketToolsCart: "Narzędzia na targ",
+};
+
+export const T = tx({ en, de, pl });

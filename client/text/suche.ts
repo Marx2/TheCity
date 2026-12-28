@@ -27,4 +27,17 @@ const de: typeof en = {
   typeName: (n) => `${n} Bewohner – tippe einen Namen`,
   nobody: "Niemand gefunden.",
 };
-export const T = tx({ en, de });
+const pl: typeof en = {
+  btnTitle: "Znajdź osobę lub budynek ( / )",
+  btnLabel: "Szukaj",
+  placeholder: "Imię, zawód lub dom …",
+  hint: "↑ ↓ wybierz · Enter przejdź · Esc zamknij",
+  leftCause: /wyprowad|wyjech|odszed|odesz|przenie|opuści|zniknął|zniknęł/i,
+  subAgent: (job, age) => `${job}, ${age} l.`,
+  subLeft: (cause, year) => `${cause}, rok ${year}`,
+  subDead: (year, age, cause) => `zm. rok ${year}, w wieku ${age} l.${cause ? " – " + cause : ""}`,
+  building: "Budynek",
+  typeName: (n) => `Mieszkańców: ${n} – wpisz imię`,
+  nobody: "Nikogo nie znaleziono.",
+};
+export const T = tx({ en, de, pl });

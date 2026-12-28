@@ -58,4 +58,33 @@ const de: typeof en = {
   light: "Licht",
   shadow: "Schatten",
 };
-export const T = tx({ en, de });
+const pl: typeof en = {
+  god: {
+    fig_engel: { label: "Wyślij Rafaela", tip: "Anioł Rafael przychodzi do wioski (jako cichy pielgrzym) – albo wraca teraz" },
+    fig_daemon: { label: "Wyślij Bartymeusza", tip: "Demon Bartymeusz przychodzi do wioski (jako wędrowny handlarz) – albo wraca teraz" },
+    seelen_raffael: { label: "Rafael działa", tip: "Rafael ma od razu natchnienie: uleczyć, pocieszyć, przemówić do sumienia, pojednać …" },
+    seelen_bartimaeus: { label: "Bartymeusz szepcze", tip: "Bartymeusz ma od razu natchnienie: zazdrość, chciwość, pychę, zawiść, szczęśliwe monety …" },
+  },
+  dashHead: "Waga dusz",
+  dashHeadNote: "(tylko obserwator wie, kim są ci dwaj)",
+  rolePilgrim: "pielgrzym",
+  roleTrader: "handlarz",
+  whoLine: (name, role, here, note) => `${name} (${role}): ${here ? "w wiosce" : "poza wioską"}${note ? ` – ${note}` : ""}`,
+  notArrived: (role) => `${role}: jeszcze nie przybył`,
+  scales: "Waga",
+  scalesLine: (bal, light, shadow) => `${bal} · światło ${light} / cień ${shadow}`,
+  souls: "Dusze",
+  soulsLine: (light, mid, shadow) => `${light} ku światłu · ${mid} niezdecydowanych · ${shadow} ku cieniu`,
+  conscience: "Sumienie",
+  conscienceLine: (c, dark) => `Ø ${c} % · zatwardziałość serca ${dark} %`,
+  angel: "Anioł",
+  power: (n) => ` · siła ${n} %`,
+  demon: "Demon",
+  rumours: "Plotki",
+  lastMeeting: (when) => `Ostatnio przy studni (${when})`,
+  dotTitle: (name, l, s) => `${name} – światło ${l} · cień ${s}`,
+  soulTitle: "Waga dusz: wpływ Rafaela (światło) i Bartymeusza (cień)",
+  light: "Światło",
+  shadow: "Cień",
+};
+export const T = tx({ en, de, pl });

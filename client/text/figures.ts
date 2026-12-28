@@ -21,4 +21,14 @@ const de: typeof en = {
   badgeTitle: "Besondere Figur",
   camp: (fans, foes) => `Anhänger: ${fans} · Gegner: ${foes}`,
 };
-export const T = tx({ en, de });
+const pl: typeof en = {
+  god: [
+    { ev: "fig_chaot", label: "Żongler", tip: "Awanturnik przybywa teraz do wsi (Veit Haberkorn) – jeśli już tu jest, nic się nie dzieje" },
+    { ev: "fig_philosoph", label: "Filozof", tip: "Filozof przybywa teraz do wsi (Severin Hagedorn)" },
+    { ev: "fig_mathematiker", label: "Mistrz rachunku", tip: "Matematyk przybywa teraz do wsi (Konrad Eichler)" },
+    { ev: "fig_esoteriker", label: "Gwiazdoznawczyni", tip: "Mistyczka przybywa teraz do wsi (Selma Wendrich)" },
+  ],
+  badgeTitle: "Szczególna postać",
+  camp: (fans, foes) => `Zwolennicy: ${fans} · Przeciwnicy: ${foes}`,
+};
+export const T = tx({ en, de, pl });

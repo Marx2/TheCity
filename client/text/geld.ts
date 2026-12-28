@@ -1,6 +1,8 @@
 import { tx } from "../../shared/i18n.ts";
 
 const coins = (n: string) => `${n} coin${n === "1" ? "" : "s"}`;
+const plural = (n: number, one: string, few: string, many: string) => n === 1 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many;
+const plCoins = (n: string) => `${n} ${plural(parseInt(n, 10), "talar", "talary", "talarów")}`;
 
 const en = {
   god: {
@@ -102,4 +104,54 @@ const de: typeof en = {
   condition: "Zustand:",
   upkeepLine: (jahr, rep) => `· Unterhalt ${jahr} Taler im Jahr${rep ? ` · Reparatur ${rep} Taler` : ""}`,
 };
-export const T = tx({ en, de });
+const pl: typeof en = {
+  god: {
+    geld_zins: { label: "Wójt pana", tip: "Wójt żąda czynszu od razu – albo zaczyna się kolejny etap (kwaterunek, zajęcie majątku)" },
+    geld_fest: { label: "Uczta ze skarbca", tip: "Uczta sezonowa zaczyna się od razu (koszty ze skarbca; gdy zabraknie pieniędzy, dołoży niebo)" },
+    geld_schaden: { label: "Szkoda po burzy", tip: "Burza poważnie uszkadza budynek rady" },
+  },
+  how: { puenktlich: "punktualnie", aufschub: "po odroczeniu", strafe: "z odsetkami karnymi", nachlass: "z ulgą", gefeilscht: "po targowaniu", pfaendung: "zajęte" },
+  sum: "Razem",
+  dayTxt: (y, d) => `Rok ${y}, dzień ${d}`,
+  treasury: (n) => `Skarbiec gminny: ${plCoins(n)}`,
+  head: (reserve, rich, upkeep) => `Rezerwa ${plCoins(reserve)} · ${rich} · utrzymanie ${plCoins(upkeep)} rocznie`,
+  richWords: ["bogaty – uczty i fundacje możliwe", "dobrze zaopatrzony – uczty możliwe", "wystarczający", "skąpy"],
+  incomeHead: "Dochody w tym roku",
+  expenseHead: "Wydatki w tym roku",
+  lastYear: "w zeszłym roku:",
+  lordHead: (name) => `Pan: ${name}`,
+  favourWords: ["życzliwe", "neutralne", "poirytowane", "wściekłe"],
+  favour: (word, fav, streak, refusals) => `Nastawienie ${word} (${fav}) · ${streak} ${plural(streak, "rok", "lata", "lat")} punktualnie · odmowy: ${refusals}×`,
+  dueStages: ["termin do", "odroczone do", "odsetki karne do"],
+  due: (amount, reason, stage, day) => `Zaległe: <b>${plCoins(amount)}</b> (${reason}) – ${stage} ${day}`,
+  nextInterest: (day) => `Następny czynsz: ${day}`,
+  soldiers: (n) => `${n} ${plural(n, "najemnik zakwaterowany", "najemnicy zakwaterowani", "najemników zakwaterowanych")} – jedzą z nami przy stole`,
+  envoy: (a) => `Wójt jest we wsi: ${a}`,
+  privileges: "Przywileje: ",
+  histYear: (y) => `Rok ${y}`,
+  coin: "t",
+  upkeepHead: "Utrzymanie i stan budynków",
+  perYear: (n) => `${n} t/rok`,
+  repair: (n) => ` · naprawa ${n} t`,
+  moreGood: (n) => `… i ${n} ${plural(n, "kolejny", "kolejne", "kolejnych")} w dobrym stanie`,
+  noBuildings: "jeszcze brak budynków rady",
+  festHead: "Uczty i fundacje",
+  planned: "Zaplanowane:",
+  noFeste: "jeszcze brak uczt ze skarbca",
+  endowed: "Ufundowano: ",
+  poorFund: (n) => `Fundusz ubogich: jeszcze ${plCoins(n)}`,
+  goodsHead: "Dobra domowe",
+  consumed: (n, out, scarce) => `Kupiono w tym roku: <b>${plCoins(n)}</b> · odpłynęło do obcych: ${plCoins(out)} · brakuje: ${scarce} % zapasów`,
+  lastShort: (n) => `zeszły r. ${n}`,
+  shopkeeper: (a, stock) => `Kupiec: ${a} <span class="dim">(${stock} sztuk w sklepie)</span>`,
+  noShopkeeper: "brak kupca we wsi – towary pojawiają się tylko wtedy, gdy przyjeżdżają kupcy",
+  habits: "Silne nawyki: ",
+  inHouse: "W domu:",
+  likes: "Lubi:",
+  habit: "Nawyk:",
+  owns: "Posiada:",
+  householdStores: "Zapasy w gospodarstwie:",
+  condition: "Stan:",
+  upkeepLine: (jahr, rep) => `· utrzymanie ${plCoins(jahr)} rocznie${rep ? ` · naprawa ${plCoins(rep)}` : ""}`,
+};
+export const T = tx({ en, de, pl });

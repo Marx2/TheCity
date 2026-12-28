@@ -98,4 +98,56 @@ const de: typeof en = {
   },
 };
 
-export const L = tx({ en, de });
+const pl: typeof en = {
+  season: { spring: "Wiosna", summer: "Lato", autumn: "Jesień", winter: "Zima" },
+  emotion: {
+    calm: "Spokój", joy: "Radość", sadness: "Smutek", anger: "Gniew", fear: "Strach",
+    curious: "Ciekawość", love: "Przywiązanie", grief: "Żal", shame: "Wstyd",
+  },
+  activity: {
+    sleeping: "śpi", walking: "w drodze", working: "pracuje", eating: "je", praying: "modli się",
+    drinking: "pije", talking: "rozmawia", trading: "handluje", exploring: "bada okolicę", learning: "uczy się",
+    idle: "odpoczywa", mourning: "opłakuje",
+  },
+  jobM: {
+    farmer: "Rolnik", woodcutter: "Drwal", miller: "Młynarz", baker: "Piekarz", smith: "Kowal",
+    priest: "Pastor", innkeeper: "Karczmarz", merchant: "Kupiec", teacher: "Nauczyciel", scholar: "Uczony",
+    child: "Dziecko", elder: "Starzec",
+    healer: "Uzdrowiciel", hunter: "Myśliwy", weaver: "Tkacz", watchman: "Nocny stróż",
+    juggler: "Żongler", philosopher: "Filozof", mathematician: "Mistrz rachunku", mystic: "Gwiazdarz",
+    charcoaler: "Węglarz", miner: "Górnik",
+    pilgrim: "Pielgrzym", peddler: "Wędrowny handlarz",
+    carpenter: "Cieśla", brickmaker: "Cegielnik", limeburner: "Wapiennik", glassmaker: "Szklarz",
+    tanner: "Garbarz",
+  },
+  jobF: {
+    farmer: "Rolniczka", woodcutter: "Drwalka", miller: "Młynarka", baker: "Piekarka", smith: "Kowalka",
+    priest: "Pastorka", innkeeper: "Karczmarka", merchant: "Kupcowa", teacher: "Nauczycielka", scholar: "Uczona",
+    child: "Dziecko", elder: "Staruszka",
+    healer: "Uzdrowicielka", hunter: "Myśliwa", weaver: "Tkaczka", watchman: "Nocna stróżka",
+    juggler: "Żonglerka", philosopher: "Filozofka", mathematician: "Mistrzyni rachunku", mystic: "Gwiazdarka",
+    charcoaler: "Węglarka", miner: "Górniczka",
+    pilgrim: "Pielgrzymka", peddler: "Wędrowna handlarka",
+    carpenter: "Cieślowa", brickmaker: "Cegielniczka", limeburner: "Wapienniczka", glassmaker: "Szklarka",
+    tanner: "Garbarka",
+  },
+  carry: {
+    wheat: "pszenica", flour: "mąka", bread: "chleb", wood: "drewno", tools: "narzędzia", herbs: "zioła", coins: "monety", ore: "ruda", charcoal: "węgiel drzewny",
+  },
+  god: [
+    { ev: "harvest_fail", label: "Nieurodzaj", tip: "Żniwa nie wypadły – dzielić czy chomikować?" },
+    { ev: "stranger", label: "Obcy", tip: "Obcy przychodzi do wioski" },
+    { ev: "storm", label: "Burza", tip: "Wiatr i deszcz" },
+    { ev: "festival", label: "Festyn", tip: "Wiejski festyn" },
+    { ev: "plague", label: "Zaraza", tip: "Krąży choroba" },
+    { ev: "new_priest", label: "Nowy pastor", tip: "Nowy pastor obejmuje kościół" },
+    { ev: "found_purse", label: "Sakiewka", tip: "Ktoś znajduje sakiewkę" },
+  ],
+  kind: {
+    birth: "Narodziny", death: "Śmierć", event: "Zdarzenie", discovery: "Odkrycie", conflict: "Kłótnia",
+    festival: "Festyn", arrival: "Przybycie", misc: "Notatka",
+    wesen: "Istota",
+  },
+};
+
+export const L = tx({ en, de, pl });

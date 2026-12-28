@@ -156,4 +156,82 @@ const de: typeof en = {
   detail: (st, n, cap, site) => `${de.stufe[st]} · ${n}/${cap} Plätze${n > cap ? " · überfüllt" : ""}${site ? ` · baut an ${site.name} (${site.pct} %)` : ""}`,
 };
 
-export const T = tx({ en, de });
+const plN = (n: number, one: string, few: string, many: string) => (n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many);
+
+const pl: typeof en = {
+  stufe: { 1: "chata", 2: "dom szachulcowy", 3: "dom mieszczański", 4: "dom miejski" },
+  needs: {
+    brot: "Chleb i urozmaicona strawa", kirche: "Kościół w pobliżu",
+    markt: "Targ z kupcem", schule: "Szkoła z nauczycielem", tuch: "Odzież (sukno)", wirtshaus: "Karczma",
+    brunnen: "Studnia w pobliżu", heiler: "Uzdrowiciel(ka)", ordnung: "Porządek (straż nocna)",
+  },
+  goods: { holz: "Drewno", bretter: "Deski", stein: "Kamienie", naegel: "Gwoździe", ziegel: "Cegła", kalk: "Wapno", glas: "Szkło", eisen: "Żelazo" },
+  siteName: (name) => `Plac budowy ${name}`,
+  siteGoes: (name) => `idzie na plac budowy ${name}`,
+  siteOwn: "idzie na własny plac budowy",
+  siteHelp: (owner) => `pomaga ${owner} przy budowie`,
+  siteCarpenter: (name) => `ciosa belki na placu budowy ${name}`,
+  siteDo: (verb, name) => `${verb} (${name})`,
+  buildVerbs: {
+    foundation: "wykopuje fundament", frame: "stawia szkielet szachulcowy", roof: "kładzie dach", finish: "osadza okna i drzwi",
+    upperStorey: "muruje nowe piętro", extension: "ciosa belki przy rozbudowie", repair: "naprawia ściany i dach",
+  },
+  siteHelpStory: (name, site) => `${name} przykłada rękę na placu budowy ${site}.`,
+  waitingFor: (goods) => `czeka na dostawę: ${goods}`,
+
+  moveInStory: (names, multi, house) => `${names} ${multi ? "wprowadzają się" : "wprowadza się"} do wolnego lokum: ${house}.`,
+  roomMem: (house) => `Wprowadzono się do izby w: ${house}.`,
+  namesPair: (a, b) => `${a} i ${b}`,
+  namesFamily: (first, sur, sex) => `${first} ${sur} i ${sex === "f" ? "jej" : "jego"} rodzina`,
+  downgrade: (name, st, needs) => `${name} podupadł – to znów: ${pl.stufe[st - 1]}${needs.length ? ` – brak: ${needs.join(", ").toLowerCase()}` : ""}.`,
+  logDown: (st) => `Zniżka do: ${pl.stufe[st]}`,
+  logBuilt: (st) => `wzniesiono jako ${pl.stufe[st]}`,
+  logExtended: (st) => `rozbudowano do: ${pl.stufe[st]}`,
+  logRepaired: "naprawiono",
+  quarrelMem: (other, house) => `Kłótnia z ${other} – w ${house} jest za ciasno.`,
+  quarrelWhat: ["o miejsce przy palenisku", "o miejsca do spania", "o ostatni koc", "przez hałas dzieci", "o miejsce przy stole"],
+  quarrelStory: (house, n, cap, a, o, what) => `W przepełnionym domu „${house}” (${n} ${plN(n, "osoba", "osoby", "osób")} na ${cap} ${plN(cap, "miejscu", "miejscach", "miejscach")}) ${a} i ${o} kłócą się ${what}.`,
+
+  optHut: (cost, cap) => `Postawić prostą chatę (${cost} ${plN(cost, "moneta", "monety", "monet")}, szybko gotowa, ${cap} ${plN(cap, "miejsce", "miejsca", "miejsc")})`,
+  optHouse: (cost, cap) => `Postawić dom szachulcowy (${cost} ${plN(cost, "moneta", "monety", "monet")}, ${cap} ${plN(cap, "miejsce", "miejsca", "miejsc")})`,
+  optCouncil: "Poprosić radę wiejską o pomoc przy budowie",
+  optWait: "Jeszcze poczekać i ścisnąć się",
+  optLeave: "Opuścić wieś i zacząć od nowa gdzie indziej",
+  waitMem: "Ciasnimy się – na własny dom na razie nie starcza.",
+  askWhy: (kind, from, multi) =>
+    kind === "gast" ? `mieszka bez własnego kąta w ${from}`
+      : kind === "erwachsen" ? `jest już dorosły i wciąż mieszka w przepełnionym domu rodzinnym ${from}`
+        : `mieszka ciasno w ${from} z ${multi ? "rodziną" : "innymi"}`,
+  askPrompt: (name, why, n, coins, sex) => `${name} ${why} (${n} ${plN(n, "osoba", "osoby", "osób")}, ${coins} ${plN(coins, "moneta", "monety", "monet")} oszczędności). Co ${sex === "f" ? "ona" : "on"} robi?`,
+  councilYes: (names) => `Rada wiejska przydziela pieniądze ze wspólnej kasy: dla ${names} stawia się chatę. Sąsiedzi chcą przyłożyć rękę.`,
+  councilNo: "Rada wiejska nie pomogła nam przy budowie domu.",
+  leaveWhy: ["szukać pracy w mieście", "wykarczować ziemię w sąsiedniej dolinie", "przytulić się u krewnych na południu", "osiąść tam, gdzie jest jeszcze miejsce"],
+  leaveOne: (name, why) => `${name} nie znajduje we wsi miejsca do mieszkania i wyprowadza się, aby ${why}.`,
+  leaveMany: (names, big, why) => `${names} ${big ? "pakują dobytek na wóz i wyprowadzają się" : "wyprowadzają się"}, aby ${why} – we wsi nie ma dla nich już miejsca.`,
+  leaveMem: "Opuszczam wieś, tu nie ma dla mnie miejsca.",
+  leftMem: (name) => `Wyprowadzka: ${name}.`,
+  leaveWalk: "wyrusza z workiem i tobołkiem – we wsi nie ma miejsca",
+  leaveDo: "macha po raz ostatni",
+
+  startStory: (names, multi, ziel) => `${names} ${multi ? "zaczynają" : "zaczyna"} budowę ${ziel === 1 ? "chaty" : "domu szachulcowego"}. Pierwsze paliki są wbite w ziemię.`,
+  startMem: (ziel) => `Budujemy ${ziel === 1 ? "chatę" : "własny dom"}!`,
+
+  optRenovate: (cost) => `Naprawić zrujnowany dom (${cost} ${plN(cost, "moneta", "monety", "monet")})`,
+  optExtend: (st, cost, cap) => `Rozbudować do stopnia: ${pl.stufe[st]} (${cost} ${plN(cost, "moneta", "monety", "monet")}, potem ${cap} ${plN(cap, "miejsce", "miejsca", "miejsc")})`,
+  optNothing: "Wolę oszczędzać i nic nie robić",
+  upPrompt: (head, house, st, n, cap, cond, coins) => `${head} mieszka w ${house} (${pl.stufe[st]}, ${n} ${plN(n, "mieszkaniec", "mieszkańcy", "mieszkańców")} na ${cap} ${plN(cap, "miejscu", "miejscach", "miejscach")}, stan ${cond} %). Gospodarstwo ma ${coins} ${plN(coins, "monetę", "monety", "monet")}. Co robi rodzina?`,
+  extendStory: (house, head, st, council) => `Przy „${house}” stoi rusztowanie: ${head} każe rozbudować dom do stopnia: ${pl.stufe[st]}${council ? " – rada wiejska dokłada pieniędzy" : ""}.`,
+  renovateStory: (house) => `Zrujnowany dom „${house}” jest naprawiany.`,
+  buyOutside: (newBuild, name, goods) => `${goods.charAt(0).toUpperCase()}${goods.slice(1).toLowerCase()} ${goods.includes(",") ? "są kupowane" : "jest kupowane"} drogo od kupców z okolicy dla ${newBuild ? "budowy" : "rozbudowy"} „${name}”.`,
+  abandoned: (name) => `Prace przy „${name}” zostają porzucone – brak materiału.`,
+
+  toppingOut: (name, ziel, moving, owner) => `Święto krokwi! „${name}” jest już ukończone${ziel === 1 ? " – prosta chata, ale własny dach" : ""}. ${moving ? `${owner ?? "Rodzina"} wprowadza się.` : ""}`,
+  movedInMem: (st) => `Wprowadziliśmy się do: ${pl.stufe[st]}!`,
+  nowMem: (st) => `Nasz dom jest teraz: ${pl.stufe[st]}.`,
+  nowStory: (name, st, cap) => `${name} to teraz: ${pl.stufe[st]} z miejscem dla ${cap} ${plN(cap, "osoby", "osób", "osób")}.`,
+
+  detailNoHome: (house) => `bez własnego kąta (${house})`,
+  detail: (st, n, cap, site) => `${pl.stufe[st]!.replace(/^./, (c) => c.toUpperCase())} · ${n}/${cap} ${plN(cap, "miejsce", "miejsca", "miejsc")}${n > cap ? " · przepełniony" : ""}${site ? ` · budowa: ${site.name} (${site.pct} %)` : ""}`,
+};
+
+export const T = tx({ en, de, pl });

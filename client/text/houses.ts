@@ -46,4 +46,27 @@ const de: typeof en = {
   stamp: (y, d) => `J${y} T${d}`,
   noChanges: "Noch keine Veränderungen.",
 };
-export const T = tx({ en, de });
+const pl: typeof en = {
+  tier: ["skromny (strzecha)", "prosty", "dostojny", "zamożny"],
+  deco: { trauer: "kirowa krepa", kranz: "wieniec weselny", taufe: "wieniec chrzcielny", girlande: "świąteczne girlandy" },
+  sign: {
+    schmied: "Podkowa (kowal)", baecker: "Precel (piekarz)", wirt: "Szyld karczmy", heiler: "Pęk ziół (zielarstwo)", weber: "Wrzeciono (tkacz)",
+    jaeger: "Poroże (myśliwy)", mueller: "Koło młyńskie (młynarz)", haendler: "Waga (kupiec)", holz: "Skrzyżowane siekiery (drwal)", gelehrt: "Księga (uczony)",
+  },
+  cond: ["bardzo dobry", "przyzwoity", "nieco zaniedbany", "zły", "walący się"],
+  head: "Historia domu",
+  family: "Rodzina",
+  built: "Wzniesiony",
+  builtIn: (y) => `w roku ${y}`,
+  beforeChronicle: "przed początkiem kroniki",
+  kind: "Rodzaj",
+  plain: "prosty",
+  twoStorey: ", dwupiętrowy",
+  sign_: "Znak",
+  decoLabel: "Ozdoba",
+  work: "W trakcie",
+  condition: "Stan",
+  stamp: (y, d) => `R${y} D${d}`,
+  noChanges: "Jeszcze bez zmian.",
+};
+export const T = tx({ en, de, pl });

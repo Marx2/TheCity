@@ -34,4 +34,21 @@ const de: typeof en = {
   recently: (list) => `zuletzt: ${list}`,
   favourite: (what) => `am liebsten: ${what}`,
 };
-export const T = tx({ en, de });
+const pl: typeof en = {
+  stufe: { 1: "Chata", 2: "Dom szachulcowy", 3: "Dom mieszczański", 4: "Dom miejski" },
+  art: { neubau: "Nowa budowa", ausbau: "Rozbudowa", renovierung: "Remont" },
+  tierLine: (n, name) => `Stopień ${n} · ${name}`,
+  capTitle: "Mieszkańcy / miejsca",
+  capLine: (res, cap, over) => `${res}/${cap} miejsc${over ? " – przepełnione" : ""}`,
+  missing: (list) => `Brakuje: ${list}`,
+  missingFor: (name, list) => `Do przebudowy na ${name.toLowerCase()} brakuje: ${list}`,
+  ready: (name) => `Gotowe do rozbudowy na ${name.toLowerCase()}`,
+  councilPays: " <span class=\"dim\">(płaci rada wiejska)</span>",
+  siteFoot: (family, builders) => `${family ? `${family === 1 ? "Jedna osoba się wprowadza" : `${family} ${family % 10 >= 2 && family % 10 <= 4 && !(family % 100 >= 12 && family % 100 <= 14) ? "osoby się wprowadzają" : "osób się wprowadza"}`} · ` : ""}${builders} przy budowie`,
+  housing: "Mieszkania:",
+  leisure: "Czas wolny:",
+  rightNow: (now) => `teraz <i>${now}</i>`,
+  recently: (list) => `ostatnio: ${list}`,
+  favourite: (what) => `ulubione: ${what}`,
+};
+export const T = tx({ en, de, pl });
