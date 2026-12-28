@@ -89,8 +89,8 @@ export class AIBrain {
   private window = { ...this.stats };
 
   constructor(private sim: Sim, private o: AIOpts) {
-    if (o.llmUrl) this.llm = new Llm({ url: o.llmUrl, model: o.llmModel, apiKey: o.llmApiKey });
-    if (o.dialogUrl) this.dlg = new Llm({ url: o.dialogUrl, model: o.dialogModel ?? "dorf-dialog", apiKey: o.dialogApiKey }); // [Village dialogue]
+    if (o.llmUrl) this.llm = new Llm({ name: "writing", url: o.llmUrl, model: o.llmModel, apiKey: o.llmApiKey });
+    if (o.dialogUrl) this.dlg = new Llm({ name: "dialogue", url: o.dialogUrl, model: o.dialogModel ?? "dorf-dialog", apiKey: o.dialogApiKey }); // [Village dialogue]
     this.jev = new Jev(o.jevUrl, o.jevModel, this.llm, o.jevApiKey); // inert when neither URL is set
   }
 
@@ -333,7 +333,7 @@ export class AIBrain {
     // on error/invalid JSON once more with Gemma (if configured)
     const viaDorf = (): Promise<string> => this.dlg!.chat(system, user, 80 + nLines * 50, 30000, 0.85)
       .then((t) => { if (!looseJson(t)) throw new Error("village model: no JSON"); this.stats.dlgDorf++; return t; })
-      .catch((e) => { this.stats.dlgDorfFail++; const llm = this.llm; if ((e as Error)?.name !== "TimeoutError" && llm && llm.available && llm.busy < 3) return llm.chat(system, user, 80 + nLines * 50, 15000, 0.85); throw e; });
+      .catch((e) => { this.stats.dlgDorfFail++; const llm = this.llm; if ((e as Error)?.name !== "TimeoutError" && llm && llm.available && llm.busy < 3) { console.warn(`[ai] dialogue LLM (dialogue) failed: ${String(e?.message ?? e).slice(0, 160)} → retry on writing LLM`); return llm.chat(system, user, 80 + nLines * 50, 15000, 0.85); } throw e; });
     // !dlgOk && !gemOk already returned above, so llm is set when dlgOk is false
     (dlgOk ? viaDorf() : this.llm!.chat(system, user, 80 + nLines * 50, 15000, 0.85)).then((txt) => {
       c.aiPending = false;
@@ -353,7 +353,7 @@ export class AIBrain {
     }).catch((e) => {
       c.aiPending = false; this.stats.dlgFail++;
       const now = Date.now();
-      if (now - this.lastDlgErrLog > 600_000) { this.lastDlgErrLog = now; console.warn("[ai] dialogue failed:", String(e?.message ?? e).slice(0, 220)); }
+      if (now - this.lastDlgErrLog > 600_000) { this.lastDlgErrLog = now; console.warn("[ai] dialogue failed (all LLMs tried, see lines above for which one):", String(e?.message ?? e).slice(0, 220)); }
     });
   }
 

@@ -163,7 +163,7 @@ export class Jev {
         if (++this.jeffErrRun >= 3) {
           this.jeffUp = false; this.jeffFails++; this.jeffErrRun = 0;
           this.jeffNextCheck = Date.now() + 30_000;
-          console.log("[ai] JEV error, falling back:", String(e).slice(0, 160));
+          console.log("[ai] JEV (Ollaya) error, falling back to writing LLM logprobs:", String(e).slice(0, 160));
         }
         this.stats.failed++;
         return null;

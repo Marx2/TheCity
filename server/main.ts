@@ -88,6 +88,9 @@ if (aiOn) {
   });
   setInterval(() => console.log("[ai] " + sim.ai!.statsLine()), 60_000);
   console.log(`[ai] AI active (JEV: ${jevUrl ? "on" : "off"}, LLM: ${llmUrl ? "on" : "off"}, dialogue: ${dialogUrl ? "on" : "off"})`);
+  for (const [label, url, model, key] of [["JEV (Ollaya)", jevUrl, process.env.JEV_MODEL ?? "Jeff-1.1-Qwen-4B", jevApiKey], ["writing LLM", llmUrl, process.env.LLM_MODEL ?? "gemma-4-26b", llmApiKey], ["dialogue LLM", dialogUrl, process.env.DIALOG_LLM_MODEL ?? "dorf-dialog", dialogApiKey]] as const) {
+    if (url) console.log(`[ai]   ${label}: ${url} model=${model} key=${key ? "yes" : "NO"}`);
+  }
 } else console.log(aiMasterOff
   ? "[ai] AI off (--no-ai/THECITY_AI) - rules and sentence templates only"
   : "[ai] AI off - no LLM URLs set (empty *_URL) - rules and sentence templates only");

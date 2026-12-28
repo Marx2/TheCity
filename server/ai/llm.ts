@@ -4,7 +4,7 @@
 
 /** apiKey: sent as `Authorization: Bearer …` only when set — local servers (vLLM,
  *  Splash) ignore it, remote gateways (OpenRouter) require it. */
-export interface LlmOpts { url: string; model: string; apiKey?: string }
+export interface LlmOpts { name: string; url: string; model: string; apiKey?: string }
 
 const MAX_CONCURRENT = 3;
 
@@ -19,6 +19,9 @@ function callerTag(): string {
     if (m && m[1] !== "llm") { const fn = l.match(/at (?:async )?([\w.<>]+) /)?.[1]; return fn ? `${m[1]}:${fn.split(".").pop()}` : m[1]!; }
   }
   return "?";
+}
+function hostOf(url: string): string {
+  try { return new URL(url).host; } catch { return url; }
 }
 let capChecked = 0;
 async function capture(rec: object) {
@@ -50,10 +53,10 @@ export class Llm {
     }
   }
 
-  private lastErrLog = 0;
   private async post(body: object, timeoutMs: number): Promise<any> {
     const tag = callerTag(), tq = performance.now(); // [LLM capture]
-    if (!this.available) { void capture({ ts: Date.now(), tag, status: "backoff" }); throw new Error("llm backoff"); }
+    const who = `[ai] ${this.o.name} LLM (${this.o.model} @ ${hostOf(this.o.url)}, key ${this.o.apiKey ? "yes" : "NO"})`;
+    if (!this.available) { void capture({ ts: Date.now(), llm: this.o.name, tag, status: "backoff" }); throw new Error(`${this.o.name} llm backoff`); }
     return this.slot(async () => {
       const t0 = performance.now();
       this.stats.requests++;
@@ -72,15 +75,18 @@ export class Llm {
         const j = await res.json();
         this.fails = 0;
         this.stats.ms += performance.now() - t0;
-        void capture({ ts: Date.now(), tag, model: this.o.model, status: "ok", req: body, out: j.choices?.[0]?.message?.content ?? null, top: j.choices?.[0]?.logprobs?.content?.[0]?.top_logprobs?.slice(0, 8), usage: j.usage, finish: j.choices?.[0]?.finish_reason, ms: Math.round(performance.now() - t0), waitMs: Math.round(t0 - tq), timeoutMs }); // [LLM capture]
+        void capture({ ts: Date.now(), llm: this.o.name, tag, model: this.o.model, status: "ok", req: body, out: j.choices?.[0]?.message?.content ?? null, top: j.choices?.[0]?.logprobs?.content?.[0]?.top_logprobs?.slice(0, 8), usage: j.usage, finish: j.choices?.[0]?.finish_reason, ms: Math.round(performance.now() - t0), waitMs: Math.round(t0 - tq), timeoutMs }); // [LLM capture]
         return j;
       } catch (e) {
         this.stats.errors++;
         this.fails++;
-        void capture({ ts: Date.now(), tag, status: String(e).includes("TimeoutError") || String(e).includes("timed out") ? "timeout" : "error", err: String(e).slice(0, 200), req: body, ms: Math.round(performance.now() - t0), waitMs: Math.round(t0 - tq), timeoutMs }); // [LLM capture]
-        if (Date.now() - this.lastErrLog > 60_000) { this.lastErrLog = Date.now(); console.error(`[ai] LLM error after ${Math.round(performance.now() - t0)} ms: ${String(e).slice(0, 200)}`); }
+        const timedOut = String(e).includes("TimeoutError") || String(e).includes("timed out");
+        void capture({ ts: Date.now(), llm: this.o.name, tag, model: this.o.model, status: timedOut ? "timeout" : "error", err: String(e).slice(0, 200), req: body, ms: Math.round(performance.now() - t0), waitMs: Math.round(t0 - tq), timeoutMs }); // [LLM capture]
+        console.error(`${who} failed after ${Math.round(performance.now() - t0)} ms (${this.fails} in a row): ${String(e).slice(0, 200)}`);
         // back off: 5 s, 10 s, 20 s … max 5 min
-        this.downUntil = Date.now() + Math.min(300_000, 5000 * 2 ** Math.min(6, this.fails - 1));
+        const pause = Math.min(300_000, 5000 * 2 ** Math.min(6, this.fails - 1));
+        this.downUntil = Date.now() + pause;
+        console.error(`${who} paused for ${pause / 1000} s`);
         throw e;
       }
     });
