@@ -50,7 +50,7 @@ const AFFAIR_CAP = 0.07;           // share of married adults that may be in an 
 
 const DATE_HOURS = { dating: [17, 21], affair: [8, 21] } as const; // courtships after work, affairs in the daytime (never at night)
 const DATE_SLOT_P = { dating: 0.08, affair: 0.05 } as const;         // per 30 minutes inside the window, once the pause is over
-const DATE_PAUSE_DAYS = { dating: [0.5, 2], affair: [1, 4] } as const;
+const DATE_PAUSE_DAYS = { dating: [1, 2], affair: [0.4, 0.6] } as const;
 const FADE_AFTER = 14 * MINUTES_PER_DAY; // without contact this long, the bond fades
 const FADE_STEP = 0.02;                  // affinity lost per day while it fades
 const JEALOUS_P = 0.35;                  // chance that a partner learns of a talk with a rival
@@ -487,7 +487,7 @@ export class Naehe {
   }
 
   private say(a: Agent, to: Agent, lines: string[]) {
-    a.say = { text: this.pick(lines), to: to.info.id, untilReal: Date.now() + 7200 };
+    a.say = { text: this.pick(lines), to: to.info.id, untilReal: Date.now() + 8200 };
   }
 
   /** both have arrived: the date is on */

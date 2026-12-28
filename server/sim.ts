@@ -1409,7 +1409,7 @@ export class Sim {
         const topic: Topic = (c.idx ?? 0) === 0 ? "greeting" : c.script.topic;
         const entry = c.script.news !== undefined && sp === a ? this.chronicle.find((e) => e.id === c.script!.news) : undefined;
         if (nowReal >= c.nextReal || this.speed <= 2) {
-          sp.say = { text: line.text, to: li.info.id, untilReal: nowReal + 7200 };
+          sp.say = { text: line.text, to: li.info.id, untilReal: nowReal + 8200 };
           c.nextReal = nowReal + 5200;
         }
         c.idx = (c.idx ?? 0) + 1; c.lines++;
@@ -1427,7 +1427,7 @@ export class Sim {
         season: this.season(), job: JOB_LABEL[sp.info.job],
       });
       if (nowReal >= c.nextReal) {
-        sp.say = { text, to: li.info.id, untilReal: nowReal + 7200 };
+        sp.say = { text, to: li.info.id, untilReal: nowReal + 8200 };
         c.nextReal = nowReal + 5200;
       }
       c.lines++; c.turn = c.turn === 0 ? 1 : 0;

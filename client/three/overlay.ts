@@ -133,7 +133,7 @@ export class Overlay {
       let sk = "";
       if (wantBubble) {
         // avoid overlapping bubbles: skip if colliding with a placed one (unless important)
-        const bw = Math.min(230, 26 + inp.say!.length * 6.6) * p.s, bh = (inp.say!.length > 30 ? (inp.say!.length > 64 ? 64 : 46) : 28) * p.s;
+        const bw = Math.min(230, 26 + inp.say!.length * 6.6) * p.s, bh = (15 + Math.ceil((inp.say!.length * 6.6) / 204) * 19) * p.s;
         const r: [number, number, number, number] = [p.x - bw / 2, p.y - 12 * p.s - bh, p.x + bw / 2, p.y - 10 * p.s];
         const hit = rects.some((q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]);
         if (!hit || inp.priority > 0) { rects.push(r); sk = (inp.emotion ?? "") + "|" + inp.say!; nb++; }
