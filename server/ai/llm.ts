@@ -23,6 +23,20 @@ function callerTag(): string {
 function hostOf(url: string): string {
   try { return new URL(url).host; } catch { return url; }
 }
+// LLM_DEBUG=1: one line per request (ok or failed) with timings and tokens. LLM_DEBUG=2: also the request and response text.
+const DEBUG_LEVEL = Number(process.env.LLM_DEBUG) || 0;
+function fmtRequest(body: any): string {
+  return (body.messages ?? []).map((m: any) => `[${m.role}] ${m.content}`).join("\n");
+}
+function debugLog(who: string, body: any, o: { ms: number; waitMs: number; usage?: any; text?: string | null; err?: string }) {
+  if (!DEBUG_LEVEL) return;
+  const u = o.usage;
+  const tok = u ? `, tokens ${u.prompt_tokens}/${u.completion_tokens}` : "";
+  const tps = u?.completion_tokens && o.ms ? `, ${(u.completion_tokens / (o.ms / 1000)).toFixed(1)} tok/s` : "";
+  const deep = DEBUG_LEVEL >= 2 ? `\nrequest: ${fmtRequest(body)}\nresponse: ${o.err ?? o.text ?? ""}` : "";
+  console.log(`${who} ${o.err ? "FAILED" : "ok"} ${o.ms} ms (wait ${o.waitMs} ms${tok}${tps})${deep}`);
+}
+
 let capChecked = 0;
 async function capture(rec: object) {
   if (!CAPTURE.file || CAPTURE.off) return;
@@ -75,12 +89,14 @@ export class Llm {
         const j = await res.json();
         this.fails = 0;
         this.stats.ms += performance.now() - t0;
+        debugLog(who, body, { ms: Math.round(performance.now() - t0), waitMs: Math.round(t0 - tq), usage: j.usage, text: j.choices?.[0]?.message?.content ?? null });
         void capture({ ts: Date.now(), llm: this.o.name, tag, model: this.o.model, status: "ok", req: body, out: j.choices?.[0]?.message?.content ?? null, top: j.choices?.[0]?.logprobs?.content?.[0]?.top_logprobs?.slice(0, 8), usage: j.usage, finish: j.choices?.[0]?.finish_reason, ms: Math.round(performance.now() - t0), waitMs: Math.round(t0 - tq), timeoutMs }); // [LLM capture]
         return j;
       } catch (e) {
         this.stats.errors++;
         this.fails++;
         const timedOut = String(e).includes("TimeoutError") || String(e).includes("timed out");
+        debugLog(who, body, { ms: Math.round(performance.now() - t0), waitMs: Math.round(t0 - tq), err: String(e).slice(0, 200) });
         void capture({ ts: Date.now(), llm: this.o.name, tag, model: this.o.model, status: timedOut ? "timeout" : "error", err: String(e).slice(0, 200), req: body, ms: Math.round(performance.now() - t0), waitMs: Math.round(t0 - tq), timeoutMs }); // [LLM capture]
         console.error(`${who} failed after ${Math.round(performance.now() - t0)} ms (${this.fails} in a row): ${String(e).slice(0, 200)}`);
         // back off: 5 s, 10 s, 20 s … max 5 min

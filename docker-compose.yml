@@ -71,6 +71,9 @@ services:
       THECITY_LANG: ${THECITY_LANG:-en}
       # Master switch: 0 disables all AI even if URLs are set. Empty = URLs decide.
       THECITY_AI: "${THECITY_AI:-}"
+      # LLM debug: 1 = one line per LLM request (ok/failed, timings, tokens, tok/s);
+      # 2 = also the request and response text. 0/empty = off.
+      LLM_DEBUG: "${LLM_DEBUG:-0}"
       # Writing model: OpenRouter (OpenAI-compatible, /v1). Needs a Bearer key
       # (OPENAI_API_KEY / LLM_API_KEY from .env, gitignored). The dash form is
       # deliberate: unset → OpenRouter default, explicitly empty → disabled.
