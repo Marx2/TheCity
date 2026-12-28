@@ -467,6 +467,15 @@ html, body { touch-action: manipulation; overscroll-behavior: none; }
 #sucheIn { width: 100%; font: 16px var(--sans); color: var(--text); background: rgba(0,0,0,.28); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; outline: none; }
 #sucheIn:focus { border-color: var(--brass); }
 #sucheList { max-height: 50vh; overflow-y: auto; margin-top: 6px; scrollbar-width: thin; }
+#sucheRecent { display: none; margin-top: 8px; }
+#sucheRecent.show { display: block; }
+.sucheRecLbl { font-size: 11.5px; color: var(--dim); margin: 4px 2px 5px; }
+.sucheAvRow { display: flex; gap: 8px; }
+.sucheAv { width: 42px; height: 42px; flex: none; border-radius: 50%; overflow: hidden; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  border: 1.5px solid var(--brass); background: rgba(0,0,0,.28); color: var(--text); font: 600 16px var(--serif); }
+.sucheAv:hover { box-shadow: 0 0 0 2px rgba(236,200,120,.35); }
+.sucheAv img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sucheAv svg.ico { width: 22px; height: 22px; }
 .sucheRow { display: flex; justify-content: space-between; gap: 10px; padding: 7px 10px; border-radius: 7px; cursor: pointer; color: var(--text); }
 .sucheRow .sn { font: 600 14.5px var(--serif); } .sucheRow .ss { font-size: 12.5px; color: var(--dim); white-space: nowrap; }
 .sucheRow.cur, .sucheRow:hover { background: rgba(236,200,120,.16); }

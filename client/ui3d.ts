@@ -25,6 +25,7 @@ import { ico } from "./icons.ts"; // [UI] line icons
 import { LANG, LOCALE } from "../shared/i18n.ts";
 import { T } from "./text/ui.ts";
 import { portrait } from "./three/portrait.ts"; // [UI] villager portraits
+import { noteRecent } from "./suche.ts"; // [Search] recently selected people and buildings
 import { setBuildingLabel } from "./three/overlay.ts"; // [UI] hover label with icon + kind
 
 /** Camera hooks supplied by the 3D scene. */
@@ -160,6 +161,7 @@ export function select(id: string | null, center = false, backTo: string | null 
     return;
   }
   $("panel").classList.add("open");
+  noteRecent("agent", id); // [Search]
   send({ type: "inspect", id });
   if (center) {
     const a = S.agents.get(id)!;
@@ -554,7 +556,7 @@ function renderBack() {
 
 export function selectBuilding(id: string | null) {
   if (id && !S.buildingById.has(id)) id = null;
-  if (id) { select(null); }
+  if (id) { select(null); noteRecent("building", id); } // [Search]
   selBuilding = id;
   $("bpanel").classList.toggle("open", !!id);
   onBuildingChange(id);

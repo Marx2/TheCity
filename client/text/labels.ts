@@ -154,3 +154,6 @@ const pl: typeof en = {
 };
 
 export const L = tx({ en, de, pl });
+
+/** all languages' job names, so the search finds a profession whatever language it is typed in */
+export const JOB_NAMES = { en, de, pl };

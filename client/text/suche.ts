@@ -13,6 +13,8 @@ const en = {
   building: "Building",
   typeName: (n: number) => `${n} villagers – type a name`,
   nobody: "Nobody found.",
+  recentPeople: "Recent people",
+  recentBuildings: "Recent buildings",
 };
 const de: typeof en = {
   btnTitle: "Person oder Gebäude suchen ( / )",
@@ -26,6 +28,8 @@ const de: typeof en = {
   building: "Gebäude",
   typeName: (n) => `${n} Bewohner – tippe einen Namen`,
   nobody: "Niemand gefunden.",
+  recentPeople: "Zuletzt gewählt: Personen",
+  recentBuildings: "Zuletzt gewählt: Gebäude",
 };
 const pl: typeof en = {
   btnTitle: "Znajdź osobę lub budynek ( / )",
@@ -39,5 +43,7 @@ const pl: typeof en = {
   building: "Budynek",
   typeName: (n) => `Mieszkańców: ${n} – wpisz imię`,
   nobody: "Nikogo nie znaleziono.",
+  recentPeople: "Ostatnio: osoby",
+  recentBuildings: "Ostatnio: budynki",
 };
 export const T = tx({ en, de, pl });
