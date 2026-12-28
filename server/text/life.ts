@@ -161,6 +161,9 @@ const en = {
   leaveUnhappy: (a: string, n: number, second: string | undefined, female: boolean) => n > 1
     ? `${a} and ${n === 2 ? second : `${his(female)} family`} turn their backs on the village and move away – they were no longer happy here.`
     : `${a} turns ${his(female)} back on the village and moves away – ${he(female)} was no longer happy here.`,
+  leaveScandal: (a: string, partner?: string) => partner
+    ? `After the scandal ${a} and ${partner} cannot stay in the village any longer and leave together.`
+    : `After the scandal ${a} cannot stay in the village any longer and leaves.`,
   missMem: (x: string, female: boolean) => `${x} has moved away. I miss ${female ? "her" : "him"}.`,
   memWorld: "I am setting out into the wide world.",
   memLeave: "I am leaving the village.",
@@ -380,6 +383,9 @@ const de: typeof en = {
     const names = n > 1 ? `${a} und ${n === 2 ? second : `${female ? "ihr" : "sein"}e Familie`}` : a;
     return `${names} ${n > 1 ? "kehren" : "kehrt"} dem Dorf den Rücken und ${n > 1 ? "ziehen" : "zieht"} fort – hier ${n > 1 ? "waren sie" : `war ${female ? "sie" : "er"}`} nicht mehr glücklich.`;
   },
+  leaveScandal: (a, partner) => partner
+    ? `Nach dem Skandal können ${a} und ${partner} nicht länger im Dorf bleiben und ziehen gemeinsam fort.`
+    : `Nach dem Skandal kann ${a} nicht länger im Dorf bleiben und zieht fort.`,
   missMem: (x, female) => `${x} ist fortgezogen. Ich vermisse ${female ? "sie" : "ihn"}.`,
   memWorld: "Ich ziehe hinaus in die Welt.",
   memLeave: "Ich verlasse das Dorf.",
@@ -590,6 +596,9 @@ const pl: typeof en = {
   leaveUnhappy: (a, n, second, female) => n > 1
     ? `${a} i ${n === 2 ? second : "rodzina"} odwracają się plecami do wsi i wyprowadzają – nie byli tu już szczęśliwi.`
     : `${a} odwraca się plecami do wsi i wyprowadza się – tu nie było już szczęścia.`,
+  leaveScandal: (a, partner) => partner
+    ? `Po skandalu ${a} i ${partner} nie mogą dłużej zostać we wsi i odchodzą razem.`
+    : `Po skandalu ${a} nie może dłużej zostać we wsi i odchodzi.`,
   missMem: (x, female) => `${x} się wyprowadza. Brakuje mi ${female ? "jej" : "jego"}.`,
   memWorld: "Wyruszam w szeroki świat.",
   memLeave: "Opuszczam wieś.",

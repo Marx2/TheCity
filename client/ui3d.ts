@@ -63,17 +63,43 @@ export function onGodAuth(ok: boolean, ctx?: "speed") {
 }
 
 const SPEEDS: [number, string][] = [[0, ""], [1, "1×"], [2, "2×"], [5, "5×"], [10, "10×"], [25, "25×"], [50, "50×"], [250, "250×"]]; // [Speed selection]
+const speedHTML = (v: number, l: string) => v === 0 ? ico("pause") : v === 1 ? ico("play") + l : l;
 
 export function initUI() {
   // speed buttons
   const sp = $("speed");
+  const cur = document.createElement("button");
+  cur.className = "speed-toggle on";
+  cur.title = T.speedGroupTitle;
+  cur.setAttribute("aria-expanded", "false");
+  cur.onclick = () => sp.classList.toggle("open");
+  sp.appendChild(cur);
+  const opts = document.createElement("div");
+  opts.className = "speed-opts";
+  sp.appendChild(opts);
+  document.addEventListener("click", e => { if (!sp.contains(e.target as Node)) sp.classList.remove("open"); });
   for (const [v, l] of SPEEDS) {
     const b = document.createElement("button");
-    b.innerHTML = v === 0 ? ico("pause") : v === 1 ? ico("play") + l : l; b.dataset.speed = String(v);
+    b.innerHTML = speedHTML(v, l); b.dataset.speed = String(v);
     b.title = v === 0 ? T.pauseTitle : T.speedTitle(l, v === 1);
-    b.onclick = () => sendSpeed(v); // [Password hardening]
-    sp.appendChild(b);
+    b.onclick = () => { sp.classList.remove("open"); sendSpeed(v); }; // [Password hardening]
+    opts.appendChild(b);
   }
+  const tip = document.createElement("div");
+  tip.id = "chipTip";
+  document.body.appendChild(tip);
+  let tipTimer = 0;
+  document.addEventListener("pointerdown", e => {
+    tip.classList.remove("show");
+    const chip = (e.target as HTMLElement).closest<HTMLElement>("#stats .chip");
+    if (!chip?.title) return;
+    const r = chip.getBoundingClientRect();
+    tip.textContent = chip.title;
+    tip.style.left = `${r.left}px`;
+    tip.style.top = `${r.bottom + 6}px`;
+    tip.classList.add("show");
+    tipTimer = window.setTimeout(() => tip.classList.remove("show"), 4000);
+  });
   // god mode
   const gp = $("godPanel");
   for (const [title, list] of [[T.godGroups.nature, GOD], [T.godGroups.fate, GOD_DRAMA], [T.godGroups.figures, GOD_FIGUREN /* [Figures] */], [T.godGroups.angelDemon, GOD_SEELEN /* [Angel/Demon] */], [T.godGroups.being, GOD_WESEN /* [Being] */], [T.godGroups.guilds, GOD_GILDEN /* [Guilds] */], [T.godGroups.development, GOD_ENTW /* [Development] */], [T.godGroups.treasury, GOD_GELD /* [Money] */], [T.godGroups.person, GOD_ROMANZE /* [Romance] */], [T.godGroups.romance, GOD_NACHT /* [Romance] */]] as const) { // [Drama] grouped
@@ -211,7 +237,12 @@ export function updateTopbar() {
     const hm = `${pad2(Math.floor(t.minute / 60))}:${pad2(Math.floor(t.minute % 60))}`;
     $("date").innerHTML = `<span class="tm">${hm}${t.fast ? ` <span title="${T.quietNight}">☾ ×${t.fast}</span>` : ""}</span><span class="dy">${T.dateLine(SEASON[t.season], t.day, t.year)}</span>`;
     $("clock").title = T.clockTitle(SEASON[t.season], t.day, t.year, hm);
-    for (const b of $("speed").querySelectorAll("button")) b.classList.toggle("on", Number((b as HTMLElement).dataset.speed) === t.speed);
+    const sp = $("speed"), tog = sp.querySelector<HTMLElement>(".speed-toggle")!;
+    if (tog.dataset.speed !== String(t.speed)) {
+      const l = SPEEDS.find(([v]) => v === t.speed)?.[1] ?? `${t.speed}×`;
+      tog.innerHTML = speedHTML(t.speed, l); tog.dataset.speed = String(t.speed);
+    }
+    for (const b of sp.querySelectorAll(".speed-opts button")) b.classList.toggle("on", Number((b as HTMLElement).dataset.speed) === t.speed);
     const key = `${Math.round(t.minute / 4)}|${t.day}`;
     if (key !== lastDial && dialSun) {
       lastDial = key;
@@ -228,6 +259,7 @@ export function updateTopbar() {
       chip("einwohner", "people", T.chip.population, T.chipPopulation(s.population, s.births, s.deaths), nf(s.population)),
       chip("stimmung", "mood", T.chip.mood, T.chipMood(T.mood(s.avgMood), s.avgMood.toFixed(2)), T.mood(s.avgMood), moodColor(s.avgMood)),
       `<span class="chip" data-k="wissen" title="${esc(T.chipKnowledge(s.knowledge, s.hypotheses ?? 0, s.superstitions ?? 0))}">${ico("knowledge")}<span class="k">${T.chip.knowledge}</span><span class="v">${s.knowledge}</span><span class="v sub" style="color:#f0d890">?${s.hypotheses ?? 0}</span><span class="v sub" style="color:#e8a8d0">✗${s.superstitions ?? 0}</span></span>`,
+      s.romance ? chip("liebe", "heart", T.chip.romance, T.chipRomance(s.romance.married, s.romance.dating, s.romance.affairs), `${s.romance.married} · ${s.romance.dating} · ${s.romance.affairs}`) : "",
       chip("vorraete", "food", T.chip.stores, T.chipStores(nf(s.food)), nf(s.food)),
       chip("muenzen", "coins", T.chip.coins, T.chipCoins(nf(s.wealth)), nf(s.wealth)),
       chip("vielfalt", "diversity", T.chip.diversity, T.chipDiversity(Math.round(s.diversity * 100)), `${Math.round(s.diversity * 100)}%`),

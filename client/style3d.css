@@ -72,6 +72,12 @@ kbd { display: inline-block; font: 700 10.5px/1 var(--sans); padding: 3px 5px 2p
 .seg button:hover { color: var(--paper); background: rgba(255,240,210,.08); }
 .seg button.on { background: linear-gradient(180deg, #f3d48c, #d9a853); color: #2d1d0e; box-shadow: inset 0 1px 0 rgba(255,255,255,.5); }
 .seg .ico { width: 14px; height: 14px; }
+#speed { position: relative; }
+#chipTip { display: none; position: fixed; z-index: 20; pointer-events: none; max-width: 320px; padding: 6px 10px; border-radius: 8px; background: #1c130c; color: var(--paper); font: 13px/1.3 var(--sans); box-shadow: 0 6px 18px rgba(0,0,0,.6), 0 0 0 1px rgba(236,200,120,.25); }
+#chipTip.show { display: block; }
+#speed .speed-opts { display: none; position: absolute; top: calc(100% + 6px); left: 0; z-index: 10; flex-direction: column; gap: 2px; padding: 3px; border-radius: 10px; background: #1c130c; box-shadow: 0 6px 18px rgba(0,0,0,.6), 0 0 0 1px rgba(236,200,120,.25); }
+#speed.open .speed-opts { display: flex; }
+#speed .speed-opts button { justify-content: flex-start; }
 #stats { display: flex; gap: 4px; overflow: hidden; min-width: 0; }
 .chip { display: flex; align-items: center; gap: 5px; border-radius: 9px; padding: 4px 9px 4px 7px; cursor: default; height: 34px;
   background: rgba(0,0,0,.18); box-shadow: inset 0 0 0 1px rgba(236,200,120,.1); }
@@ -446,7 +452,7 @@ kbd { display: inline-block; font: 700 10.5px/1 var(--sans); padding: 3px 5px 2p
 /* ---------- responsive */
 @media (max-width: 1560px) { .tb .tl { display: none; } .tb { padding: 0 9px; } #gfxQ { font-size: 0 !important; } }
 @media (max-width: 1720px) { #stats .chip[data-k="vielfalt"] { display: none; } }
-@media (max-width: 1420px) { #stats .chip[data-k="muenzen"] { display: none; } #help { display: none; } }
+@media (max-width: 1420px) { #stats .chip[data-k="muenzen"], #stats .chip[data-k="liebe"] { display: none; } #help { display: none; } }
 @media (max-width: 1280px) { #stats .chip[data-k="wissen"] .sub { display: none; } .brand .bn { display: none; } #date { min-width: 96px; } }
 @media (max-width: 1100px) { #stats .chip[data-k="vorraete"] { display: none; } .seg button { padding: 4px 6px; } }
 @media (max-width: 1450px), (max-height: 820px) {

@@ -83,6 +83,8 @@ export interface Agent {
   memories: string[];
   rel: Record<string, number>;
   spouse?: string;
+  /** [Romance] after a divorce: the former spouse and the absolute day (never the same pair again; remarriage is likelier for a year) */
+  exSpouse?: string; divorcedAt?: number;
   knows: number[];             // chronicle entry ids (news)
   /** hypotheses / knowledge: hypothesis id → idea (see knowledge.ts) */
   ideas: Record<string, Idea>;
@@ -535,6 +537,15 @@ export class Sim {
     }
   }
 
+  /** [Romance] end a marriage: no spouse any more, the bond collapses, both remember it for the remarriage roll */
+  divorce(a: Agent, b: Agent) {
+    const d = this.dayAbs();
+    for (const [x, y] of [[a, b], [b, a]] as const) {
+      x.spouse = undefined; x.exSpouse = y.info.id; x.divorcedAt = d;
+      this.setRel(x, y, Math.min((x.rel[y.info.id] ?? 0) - 0.5, 0));
+    }
+  }
+
   setRel(a: Agent, b: Agent, v: number) { a.rel[b.info.id] = clamp(v, -1, 1); }
 
   // ------------------------------------------------------------ time helpers
@@ -699,7 +710,7 @@ export class Sim {
   /** `only`: just these agents learn of it (secrets, rumours); otherwise the involved, their households and nearby witnesses */
   addChron(kind: ChronicleEntry["kind"], text: string, agentIds: string[], witnessRadius = 6, only?: string[]) {
     const t = this.time();
-    const e = { id: this.nextChron++, year: t.year, day: t.day, text, agentIds, kind };
+    const e: ChronicleEntry & { id: number } = { id: this.nextChron++, year: t.year, day: t.day, text, agentIds, kind };
     this.chronicle.push(e);
     if (this.chronicle.length > 600) this.chronicle.shift();
     this.outbox.push({ type: "chronicle", entry: { year: e.year, day: e.day, text, agentIds, kind } });
@@ -1666,11 +1677,11 @@ export class Sim {
     const cands = this.living().filter((a) => single(a) && this.age(a) >= 18 && this.age(a) < 50 && a.info.job !== "priest");
     for (const a of cands) {
       if (a.info.sex !== "m" || !single(a)) continue;
-      const partner = cands.filter((b) => b.info.sex === "f" && single(b) && !this.related(a, b))
+      const partner = cands.filter((b) => b.info.sex === "f" && single(b) && (!this.related(a, b) || this.naehe.partnered(a, b) /* [Romance] a couple living together */) && this.naehe.marryMult(a, b) > 0)
         .sort((p, q) => (a.rel[q.info.id] ?? 0) - (a.rel[p.info.id] ?? 0))[0];
       if (!partner) continue;
       const aff = ((a.rel[partner.info.id] ?? 0) + (partner.rel[a.info.id] ?? 0)) / 2;
-      if (aff > 0.45 && r.chance(0.04 * this.naehe.marryMult(a, partner) /* [Romance] courtship first */)) {
+      if (aff > (this.naehe.recentlyDivorced(a) || this.naehe.recentlyDivorced(partner) ? 0.35 : 0.45) && r.chance(0.04 * this.naehe.marryMult(a, partner) /* [Romance] courtship first, remarriage after a divorce */)) {
         this.marry(a, partner);
         const empty = this.buildings.find((b) => b.kind === "house" && !(b.residents ?? []).some((id) => this.agents.get(id)?.alive));
         for (const p of [a, partner]) this.moveHome(p, empty ? empty.id : a.info.homeId);
@@ -1924,6 +1935,8 @@ export class Sim {
       div += Math.sqrt(vals.reduce((s, v) => s + (v - m) ** 2, 0) / (vals.length || 1));
     }
     div = clamp(div / BELIEFS.length / 0.6);
+    const married = living.filter((a) => a.spouse && this.agents.get(a.spouse)?.alive).length / 2;
+    const couples = this.naehe.couples;
     return {
       population: living.length,
       avgMood: r2(living.reduce((s, a) => s + a.mood, 0) / n),
@@ -1932,6 +1945,7 @@ export class Sim {
       wealth: Math.round(living.reduce((s, a) => s + a.coins, 0)),
       diversity: r2(div),
       births: this.births, deaths: this.deaths,
+      romance: { married: Math.round(married), dating: couples.filter((c) => c.kind === "dating").length, affairs: couples.filter((c) => c.kind === "affair").length },
       ...this.know.stats(),
       village: this.drama.view(), // drama
       land: this.land.view(), // [Land]

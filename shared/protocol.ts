@@ -217,6 +217,8 @@ export interface Stats {
   diversity: number;
   births: number;
   deaths: number;
+  /** [Romance] living couples: marriages, dating pairs, affairs */
+  romance?: { married: number; dating: number; affairs: number };
   knowledge: number;      // count of true natural laws some living villager is convinced of
   /** distinct ideas currently only suspected (0.2 < conf, nobody convinced yet) */
   hypotheses?: number;
@@ -457,6 +459,8 @@ export interface ChronicleEntry {
   kind: "birth" | "death" | "event" | "discovery" | "conflict" | "festival" | "arrival" | "misc"
     | "wesen" // [Being] the higher being: sensing, altar, miracles, oracle words
     | "love"; // [Romance] courtship, break-ups, secret affairs and the gossip about them (server/naehe.ts)
+  /** [Romance] big village news (a divorce): everybody knows it and the newspaper ranks it higher */
+  big?: boolean;
 }
 
 export interface AgentDetail {

@@ -2,8 +2,8 @@
 //
 // Couples come in three kinds:
 //  • married – mutual `spouse`. They share a home, so their nights are checked at home (21:00 … 01:00, every 30 minutes).
-//  • dating  – two unmarried (or widowed) people from 16 on who court each other ("sweethearts").
-//  • affair  – a married adult and somebody else (single or married). Rare, secret, risky.
+//  • dating  – two unmarried (or widowed or divorced) people from 16 on who court each other ("sweethearts").
+//  • affair  – a married adult and somebody else. Rare, secret, risky; settled within 30 days as a break-up or a divorce.
 // Dating and affairs happen by DAY and need a real meeting. Nobody falls in love by magic:
 //  • a courtship or an affair starts from a conversation (Sim.endConv → `onTalk`) between two people who like each other;
 //  • then the couple meets on DATES (`kind: "date"` tasks): both walk to a venue – a stroll at the river or the hills, a jug at
@@ -29,7 +29,7 @@
 //
 // sim.ts calls `naehe.step()` (each step), `birthMult` in the birth roll, `marryMult` in the marriage roll, and `onTalk`,
 // `onMarry`, `onDeath`, `onNews`, `mayTell`, `relKind`, `personaLine`, `save`, `load` (all marked [Transport] or [Romance]).
-import { MINUTES_PER_DAY, DAYS_PER_YEAR } from "../shared/protocol.ts";
+import { MINUTES_PER_DAY, DAYS_PER_YEAR, type Building } from "../shared/protocol.ts";
 import type { Agent, Sim } from "./sim.ts";
 import { clamp } from "./rng.ts";
 import { T, type Venue } from "./text/naehe.ts";
@@ -45,8 +45,8 @@ const DATING_MIN_AGE = 16;         // courtship from 16 on
 const INTIMATE_MIN_AGE = 18;       // intimacy only between adults
 const DATING_PER_TALK = 0.25;      // chance that a conversation of two fitting singles who like each other starts a courtship
 const DATING_CAP = 0.2;            // at most this share of the singles is courting at the same time
-const AFFAIR_PER_TALK = 0.008;     // chance per conversation of a married person with someone they like (scaled by the marriage, conscience …)
-const AFFAIR_CAP = 0.07;           // share of married adults that may be in an affair at the same time
+const AFFAIR_PER_TALK = 0.035;     // chance per conversation of a married person with someone they like (scaled by the marriage, conscience …)
+const AFFAIR_CAP = 0.12;           // share of married adults that may be in an affair at the same time
 
 const DATE_HOURS = { dating: [17, 21], affair: [8, 21] } as const; // courtships after work, affairs in the daytime (never at night)
 const DATE_SLOT_P = { dating: 0.08, affair: 0.05 } as const;         // per 30 minutes inside the window, once the pause is over
@@ -59,6 +59,13 @@ const PUBLIC_KINDS: string[] = ["church", "market", "school"]; // public meeting
 const INTIMATE_P = { dating: 0.35, affair: 0.6 } as const;          // at a private venue, both adults, nobody else there
 const CAUGHT_SUSPICION = 0.03;     // per affair date: the betrayed spouse becomes suspicious and finds out
 const LOVE_STORIES_PER_DAY = 5;
+const AFFAIR_MAX_DAYS = 30;        // an affair ends by then: back to the marriage (break-up) or divorce
+const AFFAIR_RAMP = 0.1;           // extra chance per day, growing with the square of age/30, that it ends sooner
+const DIVORCE_SHARE = 0.4;         // share of the leaver's coins the left spouse gets
+const REMARRY_DAYS = 360;          // a year after a divorce marrying again is likelier …
+const REMARRY_BOOST = 3;           // … for the marriage roll
+const REMARRY_DATING = 2.5;        // … and for a courtship to start from a talk
+const INN_ROOMS = 8;               // guests at the inn at most (when somebody has to move out)
 
 type Kind = "married" | "dating" | "affair";
 interface DateState { venue: Venue; expires: number; host?: string; spot?: { x: number; y: number }; dur: number; met: boolean; /** who has set out (or is there) and is not done yet */ joined: string[]; /** who has set out at all */ assigned: string[]; /** when the date was set */ set: number; /** a night of love: intimate for sure */ love?: boolean }
@@ -69,6 +76,8 @@ export interface Couple {
   /** dates so far / intimate moments so far */ dates?: number; intimate?: number;
   /** the date going on right now (not saved) */ date?: DateState;
   /** absolute minute of the last date, talk or night together */ lastContact?: number;
+  /** affair: the day the betrayed spouse found out (then it is settled the next day) */ exposed?: number;
+  /** affair: the day it is settled (break-up or divorce) */ resolveAt?: number;
 }
 interface Rumour { kind: "secret" | "affair" | "dating"; ids: string[] }
 export interface NaeheSave { v: 2; couples: Omit<Couple, "date">[]; rumours: Record<string, Rumour>; last: Record<string, number>; hist?: Record<string, number[]> }
@@ -92,7 +101,7 @@ export class Naehe {
   private dayDone = -1;
   private loveDay = -1; private loveCount = 0;
   private hideCache?: { day: number; tiles: { x: number; y: number }[] };
-  stats = { moments: 0, nights: 0, couplesChecked: 0, datingStarted: 0, breakups: 0, affairsStarted: 0, dates: 0, datesStandUp: 0, intimate: 0, rumours: 0, exposed: 0, caught: 0, jilted: 0, kisses: 0, partnerTalks: 0, jealous: 0, faded: 0, publicDates: 0, met: 0, missed: 0 };
+  stats = { moments: 0, nights: 0, couplesChecked: 0, datingStarted: 0, breakups: 0, divorces: 0, affairsStarted: 0, dates: 0, datesStandUp: 0, intimate: 0, rumours: 0, exposed: 0, caught: 0, jilted: 0, kisses: 0, partnerTalks: 0, jealous: 0, faded: 0, publicDates: 0, met: 0, missed: 0 };
   private nightSeen = -1;
   private dateMinutes = new Map<string, { day: number; min: number }>();
   private loveNightAt?: number;
@@ -626,8 +635,10 @@ export class Naehe {
   private discover(betrayed: Agent, cheater: Agent, lover: Agent, inPerson: boolean) {
     const s = this.s;
     const c = this.byAgent.get(cheater.info.id);
-    if (!c || c.kind !== "affair") return;
-    this.drop(c);
+    if (!c || c.kind !== "affair" || c.exposed !== undefined) return;
+    // the affair is settled the next day (daily): break-up or divorce
+    if (c.date) this.abortDate(c, cheater, lover, false);
+    c.exposed = s.dayAbs(); c.resolveAt = s.dayAbs() + 1; c.nextDate = s.T + 5 * MINUTES_PER_DAY;
     this.stats.exposed++;
     if (inPerson) this.stats.caught++;
     const rel = (x: Agent, y: Agent, d: number) => s.setRel(x, y, (x.rel[y.info.id] ?? 0) + d);
@@ -666,7 +677,9 @@ export class Naehe {
 
     // bonds, fading without contact, break-ups
     for (const c of [...this.couples]) {
-      const a = this.ag(c.a)!, b = this.ag(c.b)!;
+      if (!this.couples.includes(c)) continue; // settled or dropped earlier in this pass
+      const a = this.ag(c.a), b = this.ag(c.b);
+      if (!a || !b) { this.drop(c); continue; }
       if (c.lastContact === undefined) c.lastContact = s.T;
       if (s.T - c.lastContact > FADE_AFTER) {
         s.setRel(a, b, (a.rel[b.info.id] ?? 0) - FADE_STEP); s.setRel(b, a, (b.rel[a.info.id] ?? 0) - FADE_STEP);
@@ -679,11 +692,15 @@ export class Naehe {
       if (c.kind === "dating") {
         if (this.rnd() < (m < 0.1 ? 0.12 : m < 0.3 ? 0.02 : 0.003)) this.breakup(c, a, b);
       } else {
-        const guilt = 0.008 + 0.012 * Math.max(a.info.conscience, b.info.conscience);
-        if (this.rnd() < (m < 0.15 ? 0.1 : guilt)) this.endAffair(c, a, b, m < 0.15);
+        const age = s.dayAbs() - c.since;
+        if (c.resolveAt === undefined && age >= AFFAIR_MAX_DAYS) c.resolveAt = s.dayAbs() + (age > AFFAIR_MAX_DAYS ? Math.floor(this.rnd() * 8) : 0); // older saves: spread the settlements out
+        if (c.resolveAt !== undefined) { if (s.dayAbs() >= c.resolveAt) this.resolveAffair(c, a, b, c.exposed !== undefined ? "exposed" : "deadline"); continue; }
+        const guilt = 0.008 + 0.012 * Math.max(a.info.conscience, b.info.conscience) + AFFAIR_RAMP * (age / AFFAIR_MAX_DAYS) ** 2;
+        if (m < 0.15) { if (this.rnd() < 0.1) this.resolveAffair(c, a, b, "faded"); }
+        else if (this.rnd() < guilt) this.resolveAffair(c, a, b, "guilt");
       }
     }
-    if (s.dayAbs() % 7 === 0) console.log(`[romance] totals: couples ${this.couples.length} · dates ${this.stats.dates} (public ${this.stats.publicDates}) · partner talks ${this.stats.partnerTalks} · kisses ${this.stats.kisses} · intimate ${this.stats.intimate} · jealous ${this.stats.jealous} · faded ${this.stats.faded} · breakups ${this.stats.breakups} · dates met ${this.stats.met} / missed ${this.stats.missed}`);
+    if (s.dayAbs() % 7 === 0) console.log(`[romance] totals: couples ${this.couples.length} · dates ${this.stats.dates} (public ${this.stats.publicDates}) · partner talks ${this.stats.partnerTalks} · kisses ${this.stats.kisses} · intimate ${this.stats.intimate} · jealous ${this.stats.jealous} · faded ${this.stats.faded} · breakups ${this.stats.breakups} · divorces ${this.stats.divorces} · dates met ${this.stats.met} / missed ${this.stats.missed}`);
   }
 
   private breakup(c: Couple, a: Agent, b: Agent) {
@@ -699,6 +716,104 @@ export class Naehe {
     this.mem(a, faded ? T.affairFaded(this.first(b)) : T.affairOver(this.first(b))); this.mem(b, faded ? T.affairFaded(this.first(a)) : T.affairOver(this.first(a)));
     for (const x of [a, b]) x.needs.faith = clamp(x.needs.faith - 0.15);
   }
+
+  // ------------------------------------------------------------ the end of an affair: back to the marriage, or divorce
+  /** an affair ends (30 days at most): break-up, or – the likelier the stronger the bond to the lover is compared to the marriage – divorce */
+  private resolveAffair(c: Couple, a: Agent, b: Agent, why: "deadline" | "exposed" | "guilt" | "faded") {
+    const s = this.s;
+    const x = c.cheat === b.info.id ? b : a, l = x === a ? b : a;
+    const sp = this.spouseOf(x), lsp = this.spouseOf(l);
+    if (!sp || sp === l) { this.endAffair(c, a, b, why === "faded"); return; }
+    const exposed = c.exposed !== undefined;
+    const bS = s.mutual(x, sp), bL = s.mutual(x, l);
+    const bHome = lsp ? (bS + s.mutual(l, lsp)) / 2 : bS; // with two marriages the weaker ties count for both
+    const kids = s.living().filter((k) => k.info.homeId === x.info.homeId && this.age(k) < 15 && (k.info.parents.includes(x.info.id) || k.info.parents.includes(sp.info.id))).length;
+    let p = clamp(0.6 + 0.6 * (bL - bHome) + (exposed ? 0.3 : 0) + ((sp.rel[x.info.id] ?? 0) < -0.3 ? 0.15 : 0) + (why === "deadline" ? 0.15 : 0) - 0.05 * Math.min(3, kids) - 0.1 * x.info.conscience, 0.2, 0.95);
+    if ((l.rel[x.info.id] ?? 0) < 0.2) p *= 0.3; // the lover is not that keen
+    if (why === "guilt") p *= 0.6; // a bad conscience ends an affair, less often a marriage
+    if (why === "faded" || this.excluded(x) || this.excluded(l)) p = 0; // a priest or a special figure never divorces
+    if (this.rnd() < p) { this.divorceAffair(c, x, sp, l, lsp); return; }
+    this.endAffair(c, a, b, why === "faded");
+    if (exposed) { this.mem(sp, T.forgaveMem(this.first(x))); this.mem(x, T.stayedMem(this.first(sp))); }
+  }
+
+  /** the cheater leaves the marriage for the lover: both marriages end, the village knows, the couple moves (and usually marries) */
+  private divorceAffair(c: Couple, x: Agent, sp: Agent, l: Agent, lsp: Agent | undefined) {
+    const s = this.s;
+    this.stats.divorces++;
+    if (c.date) this.abortDate(c, x, l, false);
+    const oldHomes = [x.info.homeId, ...(lsp ? [l.info.homeId] : [])];
+    s.divorce(x, sp); if (lsp) s.divorce(l, lsp);
+    for (const [leaver, left, other] of [[x, sp, l], ...(lsp ? [[l, lsp, x]] : [])] as [Agent, Agent, Agent][]) {
+      const share = Math.floor(leaver.coins * DIVORCE_SHARE);
+      leaver.coins -= share; left.coins += share;
+      left.mood = clamp(left.mood - 0.2, -1, 1);
+      s.setEmotion(left, "sadness", 0.7);
+      this.mem(left, T.divorcedMemLeft(this.first(leaver)));
+      this.mem(leaver, T.divorcedMemLeaver(this.first(left), this.first(other)));
+      s.drama.addRep(leaver, -0.2);
+    }
+    const ids = [x.info.id, sp.info.id, l.info.id, ...(lsp ? [lsp.info.id] : [])];
+    const e = s.addChron("conflict", lsp ? T.divorceBoth(sp.info.name, x.info.name, l.info.name, lsp.info.name) : T.divorce(sp.info.name, x.info.name, l.info.name), ids);
+    e.big = true;
+    for (const o of s.living()) s.learn(o, e.id);
+    // the affair is out in the open: an ordinary courtship, so the usual marriage roll (boosted) takes over
+    c.kind = "dating"; c.cheat = undefined; c.exposed = undefined; c.resolveAt = undefined;
+    c.nextDate = s.T + this.range(1, 3) * MINUTES_PER_DAY; this.touch(c);
+    for (const p of [x, l]) s.setEmotion(p, "love", 0.7);
+    this.rehouse(c, x, l, !!lsp, oldHomes);
+  }
+
+  /** where the cheater (and the lover, if that one left a marriage too) lives now: lover's home → a free house for both → family/friends or the inn → away from the village */
+  private rehouse(c: Couple, x: Agent, l: Agent, lMoves: boolean, avoid: string[]) {
+    const s = this.s, w = s.wohnen;
+    const room = (b: Building | undefined, n: number) => !!b && b.kind === "house" && w.res(b).length + n <= w.capacity(b);
+    const lh = s.bById.get(l.info.homeId);
+    if (!lMoves && lh && lh.id !== x.info.homeId && room(lh, 1)) {
+      s.moveHome(x, lh.id);
+      this.mem(x, T.moveInMem(this.first(l)));
+      return;
+    }
+    const free = s.life.emptyHouses().find((b) => w.capacity(b) >= 2);
+    if (free) {
+      for (const p of [x, l]) { s.moveHome(p, free.id); this.mem(p, T.loveNestMem(this.first(p === x ? l : x))); }
+      return;
+    }
+    const stay = s.living().length <= 40; // a small village cannot afford to lose people: the inn always has a bed
+    const placed: Agent[] = [], gone: Agent[] = [];
+    for (const p of lMoves ? [x, l] : [x]) {
+      const lodging = this.lodge(p, avoid, stay);
+      if (lodging) { s.moveHome(p, lodging.b.id); this.mem(p, T.lodgeMem(lodging.host ? this.first(lodging.host) : lodging.b.name)); placed.push(p); }
+      else gone.push(p);
+    }
+    if (!gone.length) return;
+    // nowhere to go: they leave – together if the lover is free to follow
+    const follow = !lMoves && !placed.includes(l) && s.mutual(x, l) > 0.5 && !s.living().some((k) => this.age(k) < 15 && k.info.parents.includes(l.info.id));
+    const leaving = follow ? [x, l] : gone;
+    this.drop(c);
+    s.life.depart(leaving, "scandal");
+  }
+
+  /** a bed for somebody who moved out: relatives and friends with room first, else the inn */
+  private lodge(p: Agent, avoid: string[], force: boolean): { b: Building; host?: Agent } | undefined {
+    const s = this.s, w = s.wohnen;
+    let best: { b: Building; host: Agent; v: number } | undefined;
+    for (const h of s.living()) {
+      if (h === p || this.age(h) < 18 || h.info.id === p.exSpouse) continue;
+      const b = s.bById.get(h.info.homeId);
+      if (!b || b.kind !== "house" || avoid.includes(b.id) || w.res(b).length + 1 > w.capacity(b) - 1) continue;
+      const family = h.info.parents.includes(p.info.id) || p.info.parents.includes(h.info.id) || p.info.parents.some((q) => h.info.parents.includes(q));
+      const v = family ? 1 + (p.rel[h.info.id] ?? 0) : (p.rel[h.info.id] ?? 0);
+      if ((family || v > 0.35) && (!best || v > best.v)) best = { b, host: h, v };
+    }
+    if (best) return { b: best.b, host: best.host };
+    const inn = s.buildings.find((b) => b.kind === "tavern");
+    if (inn && (force || w.res(inn).length < INN_ROOMS)) return { b: inn };
+    return undefined;
+  }
+
+  /** [Romance] within a year of a divorce: the marriage roll and the first talk are friendlier */
+  recentlyDivorced(a: Agent) { return a.divorcedAt !== undefined && this.s.dayAbs() - a.divorcedAt < REMARRY_DAYS; }
 
   // ------------------------------------------------------------ falling in love: from a real conversation
   /** Sim.endConv: two people talked – a courtship or an affair may start between them */
@@ -717,7 +832,8 @@ export class Naehe {
       if (aa >= 50 || ab >= 50) return;
       // 16–17 year olds only court each other (new courtships; both under 18)
       if (Math.min(aa, ab) < INTIMATE_MIN_AGE ? Math.max(aa, ab) >= INTIMATE_MIN_AGE || Math.abs(aa - ab) > 3 : Math.abs(aa - ab) > 12) return;
-      if (this.rnd() >= DATING_PER_TALK * clamp((m - 0.25) / 0.4, 0.3, 1.3)) return;
+      if (a.exSpouse === b.info.id || b.exSpouse === a.info.id) return;
+      if (this.rnd() >= DATING_PER_TALK * (this.recentlyDivorced(a) || this.recentlyDivorced(b) ? REMARRY_DATING : 1) * clamp((m - 0.25) / 0.4, 0.3, 1.3)) return;
       const singles = s.living().filter((x) => { const g = this.age(x); return g >= DATING_MIN_AGE && g < 50 && !this.excluded(x) && this.single(x); }).length;
       if (this.couples.filter((c) => c.kind === "dating").length >= Math.max(1, Math.floor(singles * DATING_CAP))) return;
       this.startDatingPair(a, b);
@@ -730,9 +846,9 @@ export class Naehe {
     const ac = this.age(cheater), al = this.age(lover);
     if (ac < 20 || ac >= 58 || al < INTIMATE_MIN_AGE || al >= 60 || Math.abs(ac - al) > 20 || lover === sp) return;
     if ((cheater.rel[lover.info.id] ?? 0) < 0.3 || m < 0.35) return;
-    const dissat = clamp(1.3 - s.mutual(cheater, sp) * 1.2, 0.25, 1.3);
+    const dissat = clamp(1.3 - s.mutual(cheater, sp) * 1.2, 0.5, 1.3);
     const social = 0.6 + 0.8 * cheater.info.temperament.sociability;
-    const consc = clamp(1.4 - cheater.info.conscience, 0.3, 1.4);
+    const consc = clamp(1.4 - cheater.info.conscience, 0.5, 1.4);
     const relF = clamp((m - 0.3) / 0.5, 0.3, 1.2);
     const p = AFFAIR_PER_TALK * dissat * social * consc * relF * (this.spouseOf(lover) ? 0.5 : 1);
     if (this.rnd() >= p) return;
@@ -976,10 +1092,12 @@ export class Naehe {
 
   /** multiplier for the marriage roll: a courtship usually comes first */
   marryMult(a: Agent, partner: Agent): number {
+    if (a.exSpouse === partner.info.id || partner.exSpouse === a.info.id) return 0; // never the same pair again
+    const boost = this.recentlyDivorced(a) || this.recentlyDivorced(partner) ? REMARRY_BOOST : 1;
     const c = this.byAgent.get(a.info.id), c2 = this.byAgent.get(partner.info.id);
-    if (c && c === c2) return this.s.dayAbs() - c.since < 10 ? 0.7 : 1.5;
-    if (c || c2) return 0.15;
-    return 1;
+    if (c && c === c2) return (this.s.dayAbs() - c.since < 10 ? 0.7 : 1.5) * boost;
+    if (c || c2) return 0.15 * boost;
+    return boost;
   }
 
   /** detail view: relationship label of `o` as seen by `a` ("sweetheart" / "lover"), else undefined */

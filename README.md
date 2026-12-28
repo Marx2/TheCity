@@ -73,7 +73,7 @@ Some **special characters** arrive as strangers over time: a jester, a philosoph
 - A village council that votes on laws and projects, and a village court for thefts.
 - Feuds and reputation. Guilds form over time, some of them secret.
 - Apprentices, festivals, weddings and funerals.
-- Courtship before marriage, break-ups and, rarely, secret affairs. Neighbours notice, the village gossips, and a betrayed spouse may find out.
+- Courtship before marriage, break-ups and secret affairs. Neighbours notice, the village gossips, and a betrayed spouse may find out. An affair is settled within a month: back to the marriage, or a divorce that makes the newspaper. The cheater then moves out (or leaves the village), and divorced people marry again more readily.
 
 **A higher being:** a few villagers sense "something at the edge of the forest". Belief spreads through gossip, and the council may vote to build an altar (the pastor is against it). The being grants wishes, both good and bad, speaks in riddles at the change of seasons, and can fade away if nobody believes any more.
 

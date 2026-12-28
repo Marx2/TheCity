@@ -323,7 +323,7 @@ export class Chronik {
   private pick(week: ChronicleEntry[], n: number) {
     const W: Record<ChronicleEntry["kind"], number> = { death: 6, birth: 5, arrival: 5, discovery: 4, festival: 3, event: 3, conflict: 3, misc: 1, wesen: 4 /* [Being] */, love: 0 };
     const seen = new Set<string>();
-    const scored = week.map((e, i) => ({ e, i, w: W[e.kind] + (T.witnessRe.test(e.text) ? 3 : 0) + 0.01 * i }))
+    const scored = week.map((e, i) => ({ e, i, w: W[e.kind] + (T.witnessRe.test(e.text) ? 3 : 0) + (e.big ? 4 : 0) + 0.01 * i }))
       .sort((x, y) => y.w - x.w).filter((x) => { const k = this.sig(x.e.text); if (seen.has(k)) return false; seen.add(k); return true; });
     return scored.slice(0, n).sort((x, y) => x.i - y.i).map((x) => x.e);
   }

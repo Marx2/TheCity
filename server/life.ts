@@ -1110,14 +1110,16 @@ export class Life {
   }
 
   /** a household leaves the village: walks to the edge, then is gone */
-  depart(who: Agent[], why: "welt" | "unglücklich") {
+  depart(who: Agent[], why: "welt" | "unglücklich" | "scandal") {
     const s = this.sim, r = this.r;
     const a = who[0]!;
-    this.lastDeparture = this.day();
+    if (why !== "scandal") this.lastDeparture = this.day();
     this.cnt("departures"); this.cnt("departedPeople", who.length);
     s.addChron("arrival", why === "welt"
       ? TX.leaveWorld(a.info.name)
-      : TX.leaveUnhappy(a.info.name, who.length, who.length === 2 ? s.agents.get(who[1]!.info.id)!.info.name : undefined, this.female(a)), who.map((x) => x.info.id), 0);
+      : why === "scandal"
+        ? TX.leaveScandal(a.info.name, who[1]?.info.name)
+        : TX.leaveUnhappy(a.info.name, who.length, who.length === 2 ? s.agents.get(who[1]!.info.id)!.info.name : undefined, this.female(a)), who.map((x) => x.info.id), 0);
     const edge = r.chance(0.5) ? s.tiles.eastEdge : s.tiles.westEdge;
     for (const x of who) {
       // grief for close ones

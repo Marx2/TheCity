@@ -12,6 +12,7 @@ const en = {
   // ---- speed buttons
   pauseTitle: "Pause (Space)",
   speedTitle: (label: string, space: boolean) => `Speed ${label}${space ? " (Space)" : ""}`,
+  speedGroupTitle: "Simulation speed – click to choose",
   // ---- god mode groups
   godGroups: {
     nature: "Nature & Village", fate: "Fate", figures: "Special Figures", angelDemon: "Angel & Demon",
@@ -38,7 +39,7 @@ const en = {
   dateLine: (season: string, day: number, year: number) => `${season} · Day ${day} · Year ${year}`,
   clockTitle: (season: string, day: number, year: number, hm: string) => `Year ${year}, day ${day} of 360 · ${season} · ${hm}`,
   chip: {
-    population: "Population", mood: "Mood", knowledge: "Knowledge", stores: "Stores", coins: "Coins", diversity: "Diversity",
+    population: "Population", mood: "Mood", knowledge: "Knowledge", stores: "Stores", coins: "Coins", diversity: "Diversity", romance: "Romance",
   },
   chipPopulation: (pop: number, births: number, deaths: number) => `Population: ${pop} · Births ${births} · Deaths ${deaths}`,
   chipMood: (word: string, v: string) => `Village mood: ${word} (${v})`,
@@ -47,6 +48,7 @@ const en = {
   chipStores: (n: string) => `Stores: ${n} units of food in the whole village`,
   chipCoins: (n: string) => `Coins: ${n} held by all villagers`,
   chipDiversity: (pct: number) => `Diversity of opinion: ${pct}% (falls when everyone thinks alike)`,
+  chipRomance: (m: number, d: number, a: number) => `Romance: ${m} marriages · ${d} dating couples · ${a} affairs`,
   mood: (m: number): string => (m > 0.4 ? "cheerful" : m > 0.1 ? "content" : m > -0.15 ? "mixed" : m > -0.45 ? "downcast" : "despairing"),
   // ---- agent panel
   sub: (job: string, age: number, inside: boolean, building?: string) =>
@@ -136,6 +138,7 @@ const de: typeof en = {
   godPrompt: "Gott-Modus: Passwort",
   pauseTitle: "Pause (Leertaste)",
   speedTitle: (label, space) => `Geschwindigkeit ${label}${space ? " (Leertaste)" : ""}`,
+  speedGroupTitle: "Simulationsgeschwindigkeit – zum Wählen klicken",
   godGroups: {
     nature: "Natur & Dorf", fate: "Schicksal", figures: "Besondere Figuren", angelDemon: "Engel & Dämon",
     being: "Das Wesen", guilds: "Gilden", development: "Entwicklung", treasury: "Kasse & Lehnsherr", person: "Eine Person", romance: "Liebe für alle",
@@ -160,7 +163,7 @@ const de: typeof en = {
   dateLine: (season, day, year) => `${season} · Tag ${day} · Jahr ${year}`,
   clockTitle: (season, day, year, hm) => `Jahr ${year}, Tag ${day} von 360 · ${season} · ${hm} Uhr`,
   chip: {
-    population: "Einwohner", mood: "Stimmung", knowledge: "Wissen", stores: "Vorräte", coins: "Münzen", diversity: "Vielfalt",
+    population: "Einwohner", mood: "Stimmung", knowledge: "Wissen", stores: "Vorräte", coins: "Münzen", diversity: "Vielfalt", romance: "Liebe",
   },
   chipPopulation: (pop, births, deaths) => `Einwohner: ${pop} · Geburten ${births} · Todesfälle ${deaths}`,
   chipMood: (word, v) => `Stimmung im Dorf: ${word} (${v})`,
@@ -169,6 +172,7 @@ const de: typeof en = {
   chipStores: (n) => `Vorräte: ${n} Nahrungseinheiten im ganzen Dorf`,
   chipCoins: (n) => `Münzen: ${n} im Besitz aller Bewohner`,
   chipDiversity: (pct) => `Vielfalt der Meinungen: ${pct} % (sinkt, wenn alle gleich denken)`,
+  chipRomance: (m, d, a) => `Liebe: ${m} Ehen · ${d} Paare in Verabredung · ${a} Affären`,
   mood: (m) => (m > 0.4 ? "heiter" : m > 0.1 ? "zufrieden" : m > -0.15 ? "gemischt" : m > -0.45 ? "gedrückt" : "verzweifelt"),
   sub: (job, age, inside, building) =>
     `${job} · ${age} Jahre${inside ? ` · in ${building ?? "einem Gebäude"}` : ""}`,
@@ -252,6 +256,7 @@ const pl: typeof en = {
   godPrompt: "Tryb Boga: hasło",
   pauseTitle: "Pauza (spacja)",
   speedTitle: (label, space) => `Tempo ${label}${space ? " (spacja)" : ""}`,
+  speedGroupTitle: "Tempo symulacji – kliknij, aby wybrać",
   godGroups: {
     nature: "Natura & wioska", fate: "Los", figures: "Szczególne postacie", angelDemon: "Anioł & demon",
     being: "Istota", guilds: "Cechy", development: "Rozwój", treasury: "Skarbiec & pan (senior)", person: "Jedna osoba", romance: "Miłość dla wszystkich",
@@ -276,7 +281,7 @@ const pl: typeof en = {
   dateLine: (season, day, year) => `${season} · dzień ${day} · rok ${year}`,
   clockTitle: (season, day, year, hm) => `Rok ${year}, dzień ${day} z 360 · ${season} · ${hm}`,
   chip: {
-    population: "Ludność", mood: "Nastrój", knowledge: "Wiedza", stores: "Zapasy", coins: "Monety", diversity: "Różnorodność",
+    population: "Ludność", mood: "Nastrój", knowledge: "Wiedza", stores: "Zapasy", coins: "Monety", diversity: "Różnorodność", romance: "Miłość",
   },
   chipPopulation: (pop, births, deaths) => `Ludność: ${pop} · Narodziny ${births} · Zgony ${deaths}`,
   chipMood: (word, v) => `Nastrój w wiosce: ${word} (${v})`,
@@ -285,6 +290,7 @@ const pl: typeof en = {
   chipStores: (n) => `Zapasy: ${n} jednostek żywności w całej wiosce`,
   chipCoins: (n) => `Monety: ${n} w posiadaniu wszystkich mieszkańców`,
   chipDiversity: (pct) => `Różnorodność poglądów: ${pct} % (spada, gdy wszyscy myślą tak samo)`,
+  chipRomance: (m, d, a) => `Miłość: ${m} małżeństw · ${d} pary w zalotach · ${a} romansów`,
   mood: (m) => (m > 0.4 ? "pogodny" : m > 0.1 ? "zadowolony" : m > -0.15 ? "mieszany" : m > -0.45 ? "przygnębiony" : "zrozpaczony"),
   sub: (job, age, inside, building) =>
     `${job} · ${age} l.${inside ? ` · w ${building ?? "budynku"}` : ""}`,
