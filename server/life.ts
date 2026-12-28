@@ -473,6 +473,7 @@ export class Life {
             s.setRel(x, tgt, (x.rel[tgt.info.id] ?? 0) + 0.04);
             if (d > 0.04) this.addJoy(x, 0.03);
             g.progress = clamp(s.mutual(x, tgt) / 0.5);
+            if (!s.naehe.datingPartnerOf(x) && s.naehe.courtFromGoal(x, tgt)) this.cnt("courtships");
           } }));
         return true;
       }
@@ -733,8 +734,8 @@ export class Life {
     const d = this.day();
     const cands: { kind: GoalKind; w: number; target?: string; base?: number; aim?: number; horizon: number }[] = [];
     // familie: single → partner
-    if (single && age >= 17 && age < 42 && a.info.job !== "priest" && !has("familie")) {
-      const opts = s.living().filter((o) => o.info.sex !== a.info.sex && (!o.spouse || !s.agents.get(o.spouse)?.alive) && s.age(o) >= 17 && Math.abs(s.age(o) - age) < 13 && !s.related(a, o) && o.info.job !== "priest" && (o.rel[a.info.id] ?? 0) > -0.3);
+    if (single && age >= 17 && age < 42 && a.info.job !== "priest" && !s.figures.kindOf(a) && !has("familie")) {
+      const opts = s.living().filter((o) => o.info.sex !== a.info.sex && (!o.spouse || !s.agents.get(o.spouse)?.alive) && s.age(o) >= 17 && Math.abs(s.age(o) - age) < 13 && !s.related(a, o) && o.info.job !== "priest" && !s.figures.kindOf(o) && (o.rel[a.info.id] ?? 0) > -0.3);
       const best = opts.map((o) => ({ o, v: (a.rel[o.info.id] ?? 0) + r.range(0, 0.35) })).sort((p, q) => q.v - p.v)[0];
       if (best) cands.push({ kind: "familie", w: 1.2 + t.sociability + (b.Teilen ?? 0) * 0.3 + (age < 30 ? 0.6 : 0), target: best.o.info.id, horizon: 220 });
     }

@@ -934,6 +934,19 @@ export class Naehe {
     this.write(T.affairBegin(cheater.info.name, spouse.info.name, lover.info.name), [cheater.info.id, lover.info.id], { only: [cheater.info.id, lover.info.id], secret: true, force: true });
   }
 
+  /** life.ts: a courting visit by a "familie" goal starts the courtship, so the pair goes on dates */
+  courtFromGoal(a: Agent, b: Agent): boolean {
+    const s = this.s;
+    if (this.byAgent.has(a.info.id) || this.byAgent.has(b.info.id) || !this.single(a) || !this.single(b)) return false;
+    if (a.info.sex === b.info.sex || this.excluded(a) || this.excluded(b) || this.bad(a) || this.bad(b) || s.related(a, b)) return false;
+    const aa = this.age(a), ab = this.age(b);
+    if (aa < DATING_MIN_AGE || ab < DATING_MIN_AGE || aa >= 50 || ab >= 50) return false;
+    if (Math.min(aa, ab) < INTIMATE_MIN_AGE ? Math.max(aa, ab) >= INTIMATE_MIN_AGE || Math.abs(aa - ab) > 3 : Math.abs(aa - ab) > 12) return false;
+    if ((a.rel[b.info.id] ?? 0) < 0.1 || (b.rel[a.info.id] ?? 0) < 0.1 || s.mutual(a, b) < 0.2) return false;
+    this.startDatingPair(a, b);
+    return true;
+  }
+
   // ------------------------------------------------------------ hooks
   /** Sim.marry: a courtship ends in a wedding, or the sweetheart is left behind */
   onMarry(m: Agent, f: Agent) {
