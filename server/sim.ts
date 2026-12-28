@@ -1782,10 +1782,11 @@ export class Sim {
   }
 
   // ------------------------------------------------------------ god events
-  god(ev: GodEvent) {
+  god(ev: GodEvent, target?: string) {
     const r = this.rng;
     const living = this.living();
     const reset = (a: Agent) => { if (a.task?.kind !== "sleep" || ev === "storm") { if (a.convId !== undefined) this.endConv(a.convId); a.task = undefined; } };
+    if (ev === "romance_friend") { const a = target ? this.agents.get(target) : undefined; if (a) this.naehe.godCourt(a); return; } // [Romance] person event
     if (this.drama.god(ev)) return; // drama: new events + automatic new priest
     if (this.figures.god(ev)) return; // [Figures] send a special figure now
     if (this.seelen.god(ev)) return; // [Angel/Demon] "Raffael works" / "Bartimäus whispers"

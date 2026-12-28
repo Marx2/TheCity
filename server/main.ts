@@ -226,7 +226,7 @@ function gameMsg(ws: { send(s: string): unknown }, msg: ClientMsg, ip: string) {
   }
 }
 
-const GODS: GodEvent[] = ["harvest_fail", "stranger", "storm", "festival", "plague", "new_priest", "found_purse", ...DRAMA_GODS, ...FIG_GODS /* [Figures] */, ...SEELEN_GODS /* [Angel/Demon] */, ...WESEN_GODS /* [Being] */, ...GILDEN_GODS /* [Guilds] */, ...ENTW_GODS /* [Development] */, ...GELD_GODS /* [Money] */];
+const GODS: GodEvent[] = ["harvest_fail", "stranger", "storm", "festival", "plague", "new_priest", "found_purse", "romance_friend", ...DRAMA_GODS, ...FIG_GODS /* [Figures] */, ...SEELEN_GODS /* [Angel/Demon] */, ...WESEN_GODS /* [Being] */, ...GILDEN_GODS /* [Guilds] */, ...ENTW_GODS /* [Development] */, ...GELD_GODS /* [Money] */];
 
 const server = Bun.serve<{ ip: string }, never>({
   hostname: "0.0.0.0",
@@ -307,7 +307,7 @@ const server = Bun.serve<{ ip: string }, never>({
         case "saveList": case "saveGame": case "deleteSave": case "loadGame": case "newGame": gameMsg(ws, msg, ip); break; // [Saves]
         case "god": {
           if (!godPwOk(msg.pw, ip)) { ws.send(JSON.stringify({ type: "godAuth", ok: false })); console.log("[god] rejected (password)"); break; } // no client text in the log // [God password]
-          if (GODS.includes(msg.event)) { console.log(`[god] ${msg.event}`); sim.god(msg.event); }
+          if (GODS.includes(msg.event)) { console.log(`[god] ${msg.event}`); sim.god(msg.event, msg.target); }
           break;
         }
       }

@@ -626,12 +626,14 @@ export type GodEvent = "harvest_fail" | "stranger" | "storm" | "festival" | "pla
   // [Development] caravan now / next discovery / finish (or start) a project / grant town rights (or elect)
   | "entw_karawane" | "entw_entdeckung" | "entw_projekt" | "entw_stadtrecht"
   // [Money] the lord's envoy now (or the next escalation) / a festival paid by the treasury / storm damage to a council work
-  | "geld_zins" | "geld_fest" | "geld_schaden";
+  | "geld_zins" | "geld_fest" | "geld_schaden"
+  // [Romance] the selected person courts their best-fitting friend now (server/naehe.ts godCourt)
+  | "romance_friend";
 
 export type ClientMsg =
   | { type: "setSpeed"; speed: number; pw?: string }   // 0 (pause), 1, 10, 60, 600 — [Speed password] needs the god password
   | { type: "inspect"; id: string }       // server replies with agentDetail
-  | { type: "god"; event: GodEvent; pw?: string }   // [God password] pw required by the server
+  | { type: "god"; event: GodEvent; pw?: string; target?: string }   // [God password] pw required by the server; target = selected agent for person events
   | { type: "godAuth"; pw: string }                  // [God password] server answers with godAuth ok
   // [Saves] all need the god password; the server answers with saves / gameOp (or godAuth ok=false, ctx "game")
   | { type: "saveList"; pw?: string }

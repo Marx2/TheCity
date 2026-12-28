@@ -15,6 +15,7 @@ import { drawEconomy, drawWorkshopMarks } from "./economy.ts"; // [Economy] stor
 import { drawSiteMarks, updateSitePanel } from "./sites.ts"; // [Transport] work sites: panel, minimap icons, carts
 import { GOD_FIGUREN, renderFigur } from "./figures.ts"; // [Figures] special figures: god buttons + badge
 import { GOD_SEELEN, drawSeelen, renderSeele } from "./seelen.ts"; // [Angel/Demon] god buttons, scales of souls, soul line
+import { GOD_ROMANZE } from "./romance.ts"; // [Romance] god button for the selected person
 import { GOD_ENTW, drawEntw, renderEntw } from "./entwicklung.ts"; // [Development] god buttons, tab "Entwicklung", agent badge
 import { GOD_GELD, drawGeld, renderGeld, updateGeldPanel } from "./geld.ts"; // [Money] tab "Kasse", goods in agent / house panel
 import { GOD_WESEN, drawWesen, updateWesenPanel } from "./wesen.ts"; // [Being] god buttons, dashboard box, altar panel
@@ -73,13 +74,14 @@ export function initUI() {
   }
   // god mode
   const gp = $("godPanel");
-  for (const [title, list] of [[T.godGroups.nature, GOD], [T.godGroups.fate, GOD_DRAMA], [T.godGroups.figures, GOD_FIGUREN /* [Figures] */], [T.godGroups.angelDemon, GOD_SEELEN /* [Angel/Demon] */], [T.godGroups.being, GOD_WESEN /* [Being] */], [T.godGroups.guilds, GOD_GILDEN /* [Guilds] */], [T.godGroups.development, GOD_ENTW /* [Development] */], [T.godGroups.treasury, GOD_GELD /* [Money] */]] as const) { // [Drama] grouped
+  for (const [title, list] of [[T.godGroups.nature, GOD], [T.godGroups.fate, GOD_DRAMA], [T.godGroups.figures, GOD_FIGUREN /* [Figures] */], [T.godGroups.angelDemon, GOD_SEELEN /* [Angel/Demon] */], [T.godGroups.being, GOD_WESEN /* [Being] */], [T.godGroups.guilds, GOD_GILDEN /* [Guilds] */], [T.godGroups.development, GOD_ENTW /* [Development] */], [T.godGroups.treasury, GOD_GELD /* [Money] */], [T.godGroups.person, GOD_ROMANZE /* [Romance] */]] as const) { // [Drama] grouped
   gp.insertAdjacentHTML("beforeend", `<div class="godH">${title}</div>`);
   for (const g of list) {
     const b = document.createElement("button");
     b.textContent = g.label; b.title = g.tip;
     b.onclick = () => {
-      send({ type: "god", event: g.ev, pw: localStorage.getItem("thecity.godpw") ?? "" }); // [Password hardening]
+      if (g.ev === "romance_friend" && !S.selected) return; // [Romance] needs a selected person
+      send({ type: "god", event: g.ev, pw: localStorage.getItem("thecity.godpw") ?? "", target: S.selected ?? undefined }); // [Password hardening]
       if (g.ev === "storm") S.rainUntil = performance.now() + 60000;
       b.classList.add("flash"); setTimeout(() => b.classList.remove("flash"), 600);
     };

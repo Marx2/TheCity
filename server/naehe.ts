@@ -623,6 +623,29 @@ export class Naehe {
     this.startAffair(cheater, lover, sp);
   }
 
+  /** [Romance] god button: `a` courts their best-fitting friend now (no roll, no cap); nothing happens if nobody fits */
+  godCourt(a: Agent): boolean {
+    const s = this.s;
+    const aa = this.age(a);
+    if (!a.alive || this.byAgent.has(a.info.id) || !this.single(a) || aa < DATING_MIN_AGE || aa >= 50 || this.excluded(a) || this.bad(a)) return false;
+    let best: Agent | undefined, bestScore = -1;
+    for (const b of s.living()) {
+      if (b === a || b.info.sex === a.info.sex || this.byAgent.has(b.info.id) || !this.single(b) || this.excluded(b) || this.bad(b)) continue;
+      const ab = this.age(b);
+      if (ab < DATING_MIN_AGE || ab >= 50) continue;
+      if ((a.rel[b.info.id] ?? 0) < 0.2 || (b.rel[a.info.id] ?? 0) < 0.2) continue;
+      const m = s.mutual(a, b);
+      if (m < 0.3 || s.related(a, b)) continue;
+      const young = Math.min(aa, ab) < INTIMATE_MIN_AGE;
+      if (young ? Math.max(aa, ab) >= INTIMATE_MIN_AGE || Math.abs(aa - ab) > 3 : Math.abs(aa - ab) > 12) continue;
+      const score = m + 0.1 * (1 - Math.abs(aa - ab) / 12);
+      if (score > bestScore) { best = b; bestScore = score; }
+    }
+    if (!best) return false;
+    this.startDatingPair(a, best);
+    return true;
+  }
+
   private startDatingPair(a: Agent, b: Agent) {
     const s = this.s;
     this.add({ a: a.info.id, b: b.info.id, kind: "dating", since: s.dayAbs(), nextDate: s.T + this.range(0.3, 2) * MINUTES_PER_DAY });
