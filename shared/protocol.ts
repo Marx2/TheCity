@@ -516,7 +516,7 @@ export type ServerMsg =
   | { type: "agentDied"; id: string; cause: string }
   | { type: "chronicle"; entry: ChronicleEntry }
   | { type: "agentDetail"; detail: AgentDetail }
-  | { type: "godAuth"; ok: boolean; ctx?: "speed" }   // [God password] ctx "speed": a speed change was refused
+  | { type: "godAuth"; ok: boolean; ctx?: "speed" | "game" }   // [God password] ctx "speed": a speed change was refused; "game": the game menu was refused
   // [Knowledge & Chronicle] a new issue of the village newspaper (the init message carries the last ones in `zeitung`)
   | { type: "zeitung"; issue: ZeitungIssue }
   // [Land] the explored-tiles mask changed (same encoding as WorldMap.known)
@@ -529,7 +529,26 @@ export type ServerMsg =
   // [Monthly report] a monthly report was written or updated (server/monatsbericht.ts); the client fetches GET /reports/<id>
   | { type: "bericht"; id: string; title: string }
   // [Housing] one building changed (stufe, capacity, construction progress) or was added: the client replaces/rebuilds only it
-  | { type: "building"; building: Building };
+  | { type: "building"; building: Building }
+  // [Saves] reply to saveList / after a save or delete: all named saves, newest first
+  | { type: "saves"; saves: SaveMeta[] }
+  // [Saves] outcome of saveGame / deleteSave / loadGame / newGame. For load/new with ok the server restarts (see "restarting").
+  | { type: "gameOp"; op: "save" | "delete" | "load" | "new"; ok: boolean; error?: GameOpError }
+  // [Saves] the server is about to restart into another world: the client reloads the page once it is back
+  | { type: "restarting" };
+
+/** [Saves] metadata stored next to every named save (data/saves/<name>.meta.json) */
+export interface SaveMeta {
+  name: string;
+  savedAt: number;    // real time, ms since epoch
+  lang: Lang;
+  seed: number;
+  year: number;       // village date
+  day: number;        // 1..DAYS_PER_YEAR
+  season: Season;
+  population: number; // living inhabitants
+}
+export type GameOpError = "name" | "missing" | "io" | "lang";
 
 /** [Transport] one cart trip (server/transport.ts). The client moves the cart along `path` in `dur` village minutes. */
 export interface CartTrip {
@@ -613,7 +632,13 @@ export type ClientMsg =
   | { type: "setSpeed"; speed: number; pw?: string }   // 0 (pause), 1, 10, 60, 600 — [Speed password] needs the god password
   | { type: "inspect"; id: string }       // server replies with agentDetail
   | { type: "god"; event: GodEvent; pw?: string }   // [God password] pw required by the server
-  | { type: "godAuth"; pw: string };                 // [God password] server answers with godAuth ok
+  | { type: "godAuth"; pw: string }                  // [God password] server answers with godAuth ok
+  // [Saves] all need the god password; the server answers with saves / gameOp (or godAuth ok=false, ctx "game")
+  | { type: "saveList"; pw?: string }
+  | { type: "saveGame"; name: string; pw?: string }
+  | { type: "deleteSave"; name: string; pw?: string }
+  | { type: "loadGame"; name: string; pw?: string }              // restarts the server into that save
+  | { type: "newGame"; lang: Lang; seed?: number; pw?: string }; // restarts the server into a fresh village (random seed if absent)
 
 // ---------- [Monthly report] monthly report of innovations (server/monatsbericht.ts, GET /reports, /reports/<id>) ----------
 export interface BerichtItem { text: string; tag?: "neu" | "weg" | "plus" | "minus" | "info" }

@@ -18,6 +18,7 @@ const P: Record<string, string> = {
   berichte: `<path d="M7 4h10.5a2 2 0 0 1 2 2v0a2 2 0 0 1-2 2H17v10a2 2 0 0 1-2 2H6.5a2 2 0 0 1-2-2v0a2 2 0 0 1 2-2H7z"/><path d="M7 4a2 2 0 0 0-2 2v0a2 2 0 0 0 2 2"/><path d="M10 10.5h4.5M10 13.5h4.5"/>`,
   chart: `<path d="M4 4.5v15h16"/><path d="M7 15l3.5-4 3 2.5L19 7"/><circle cx="19" cy="7" r="1.2" fill="currentColor"/>`,
   god: `<circle cx="12" cy="12" r="3.8"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/>`,
+  game: `<path d="M5 4.5h11l3.5 3.5v11.5a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1v-14a1 1 0 0 1 1-1z"/><path d="M8 4.5v4.5h6.5V4.5"/><path d="M8 20v-6h8v6"/>`, // [Saves]
   follow: `<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>`,
   suche: `<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/>`, // [Search]
   close: `<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>`,

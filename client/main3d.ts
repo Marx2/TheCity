@@ -1,5 +1,6 @@
 // TheCity 3D client entry: WebSocket + state (same protocol as the 2D client), input, main loop.
 import { REAL_SECONDS_PER_VILLAGE_MINUTE, WS_PATH, type AgentInfo, type AgentState, type ClientMsg, type Season, type ServerMsg } from "../shared/protocol.ts";
+import { LANG } from "../shared/i18n.ts";
 import { S, type AgentView } from "./state.ts";
 import { World3D } from "./three/scene.ts";
 import { DramaFx } from "./three/drama3d.ts"; // [Drama] burning houses, wolves
@@ -17,6 +18,7 @@ import {
 import { clamp } from "./util.ts";
 import { addZeitung, initZeitung, setZeitung } from "./zeitung.ts"; // [Knowledge & Chronicle] Dorfzeitung
 import { initBerichte, onBericht } from "./berichte.ts"; // [Monthly report] Berichte panel
+import { initGameMenu, onGameAuthFailed, onGameMsg, reloadOnInit } from "./menu.ts"; // [Saves] save / load / new village
 import { setPortraitRenderer } from "./three/portrait.ts"; // [UI]
 import { FreizeitFx } from "./three/freizeit3d.ts"; // [Leisure] Kegel, Tanzbaum, Murmeln at gatherings
 import { initSuche } from "./suche.ts"; // [Search]
@@ -117,6 +119,7 @@ function connect() {
 }
 const send = (m: ClientMsg) => { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
 setSender(send);
+initGameMenu(send); // [Saves]
 setConnected(false);
 connect();
 
@@ -140,6 +143,7 @@ let clockBase = { minute: 0, at: 0, speed: 1 };
 function handle(m: ServerMsg) {
   switch (m.type) {
     case "init": {
+      if (reloadOnInit || m.lang !== LANG) { location.reload(); return; } // [Saves] the server came back with another world (or language)
       S.map = m.map;
       S.buildings = m.buildings;
       S.buildingById = new Map(m.buildings.map((b) => [b.id, b]));
@@ -233,7 +237,8 @@ function handle(m: ServerMsg) {
       break;
     }
     case "fog": if (S.map) { S.map.known = m.known; world.setKnown(m.known); } break; // [Land] exploration
-    case "godAuth": onGodAuth(m.ok, m.ctx); break; // [Password hardening]
+    case "godAuth": if (m.ctx === "game") onGameAuthFailed(); else onGodAuth(m.ok, m.ctx); break; // [Password hardening]
+    case "saves": case "gameOp": case "restarting": onGameMsg(m); break; // [Saves]
     case "agentDetail": if (m.detail.id === S.selected) { S.detail = m.detail; updateDetail(); updatePanel(); } break;
   }
 }
@@ -312,7 +317,7 @@ let hoverAt: [number, number] | null = null;
 
 const keys = new Set<string>();
 window.addEventListener("keydown", (e: KeyboardEvent) => {
-  if ((e.target as HTMLElement).tagName === "INPUT") return;
+  if (["INPUT", "SELECT", "TEXTAREA"].includes((e.target as HTMLElement).tagName)) return;
   keys.add(e.key.toLowerCase());
   if (e.key === "+" || e.key === "=") cc.zoom(0.8);
   if (e.key === "-") cc.zoom(1.25);

@@ -5,15 +5,17 @@
 // AI: --no-ai / THECITY_AI=0 disables all. Each *_URL: unset = local default below,
 //     explicitly empty (e.g. Compose default) = that backend disabled, "off" (dialogue only)
 //     = disabled. If all three URLs are empty, no AIBrain is created at all.
-import { ROOT, args, DATA, SAVE, FRESH_FLAG, port, savedWorld, saveError, WORLD_LANG } from "./config.ts"; // must stay the first import: it fixes the world language
+import { ROOT, args, DATA, SAVE, FRESH_FLAG, port, savedWorld, saveError, WORLD_LANG, newGame, NEWGAME_FILE } from "./config.ts"; // must stay the first import: it fixes the world language
 import { mkdirSync, existsSync, readFileSync, writeFileSync, renameSync, unlinkSync } from "node:fs";
 import { createHash, timingSafeEqual } from "node:crypto"; // [password hardening]
 import { join, normalize, resolve } from "node:path";
 import {
   WS_PATH, TICKS_PER_SECOND, REAL_SECONDS_PER_VILLAGE_MINUTE,
-  type ClientMsg, type GodEvent,
+  type ClientMsg, type GodEvent, type ServerMsg, type SaveMeta, type GameOpError,
 } from "../shared/protocol.ts";
+import { isLang, type Lang } from "../shared/lang.ts";
 import { Sim, type SaveState } from "./sim.ts";
+import { activateSave, deleteSave, listSaves, requestNewGame, restartProcess, validName, writeSave } from "./saves.ts"; // [Saves]
 import { AIBrain } from "./ai/brain.ts";
 import { DRAMA_GODS } from "./drama.ts";
 import { FIG_GODS } from "./figures.ts"; // [Figures]
@@ -28,7 +30,7 @@ import { CAPTURE } from "./ai/llm.ts"; // [LLM capture]
 const CLIENT = join(ROOT, "client");
 
 // ---------------------------------------------------------------- simulation
-const sim = new Sim();
+const sim = newGame?.seed !== undefined ? new Sim(newGame.seed) : new Sim(); // [Saves] seed chosen in the game menu
 if (savedWorld) {
   try {
     sim.load(savedWorld as unknown as SaveState);
@@ -42,6 +44,7 @@ if (savedWorld) {
   sim.initFresh();
   console.log(`[sim] New village (language ${WORLD_LANG}) with ${sim.living().length} inhabitants`);
   if (existsSync(FRESH_FLAG)) { try { unlinkSync(FRESH_FLAG); } catch {} } // [Restart]
+  if (existsSync(NEWGAME_FILE)) { try { unlinkSync(NEWGAME_FILE); } catch {} } // [Saves]
 }
 sim.outbox.length = 0; // init carries everything so far
 
@@ -100,7 +103,9 @@ CAPTURE.file = join(DATA, "llm-capture.jsonl"); // [LLM capture]
 sim.bericht.dir = REPORTS; sim.bericht.dialogLog = join(DATA, "dialogues.jsonl");
 try { sim.bericht.start(); } catch (e) { console.error("[report] retrospective failed:", e); }
 
+let switching = false; // [Saves] the process is about to restart into another world: nothing may overwrite the world file any more
 function save() {
+  if (switching) return;
   try {
     mkdirSync(DATA, { recursive: true });
     const tmp = SAVE + ".tmp";
@@ -172,6 +177,55 @@ function pwFail(ip: string, now: number): false {
   if (pwFails.size > 10_000) pwFails.clear(); // memory bound
   return false;
 }
+// [Saves] game menu: save / load / delete / new village. Load and new restart the process (see server/saves.ts).
+const AUTOSAVE = "autosave"; // the running world is kept under this name before a load / new game replaces it
+function saveMeta(name: string): SaveMeta {
+  const t = sim.time();
+  return { name, savedAt: Date.now(), lang: WORLD_LANG, seed: sim.seed, year: t.year, day: t.day, season: t.season, population: sim.living().length };
+}
+function switchWorld(lang: Lang) {
+  switching = true;
+  server.publish("world", JSON.stringify({ type: "restarting" } satisfies ServerMsg));
+  setTimeout(() => { try { server.stop(true); } catch {} restartProcess(lang); }, 600);
+}
+function gameMsg(ws: { send(s: string): unknown }, msg: ClientMsg, ip: string) {
+  const out = (m: ServerMsg) => ws.send(JSON.stringify(m));
+  const op = (o: "save" | "delete" | "load" | "new", error?: GameOpError) => out({ type: "gameOp", op: o, ok: !error, error });
+  if (switching) return;
+  if (!godPwOk((msg as { pw?: unknown }).pw, ip)) { out({ type: "godAuth", ok: false, ctx: "game" }); console.log("[saves] rejected (password)"); return; }
+  switch (msg.type) {
+    case "saveList": out({ type: "saves", saves: listSaves() }); break;
+    case "saveGame": {
+      const err = validName(msg.name) ? writeSave(saveMeta(msg.name), sim.save()) : "name";
+      if (!err) console.log(`[saves] saved "${msg.name}"`);
+      op("save", err); if (!err) out({ type: "saves", saves: listSaves() });
+      break;
+    }
+    case "deleteSave": {
+      const err = deleteSave(msg.name);
+      op("delete", err); if (!err) { console.log(`[saves] deleted "${msg.name}"`); out({ type: "saves", saves: listSaves() }); }
+      break;
+    }
+    case "loadGame": {
+      const r = activateSave(msg.name);
+      if ("error" in r) { op("load", r.error); break; }
+      if (msg.name !== AUTOSAVE) writeSave(saveMeta(AUTOSAVE), sim.save());
+      console.log(`[saves] loading "${msg.name}" (language ${r.lang})`);
+      op("load"); switchWorld(r.lang);
+      break;
+    }
+    case "newGame": {
+      if (!isLang(msg.lang)) { op("new", "lang"); break; }
+      const seed = Number.isSafeInteger(msg.seed) && msg.seed! >= 0 && msg.seed! <= 2_147_483_647 ? msg.seed! : 1 + Math.floor(Math.random() * 2_147_483_646);
+      writeSave(saveMeta(AUTOSAVE), sim.save());
+      const err = requestNewGame(msg.lang, seed);
+      op("new", err);
+      if (!err) { console.log(`[saves] new village (language ${msg.lang}, seed ${seed})`); switchWorld(msg.lang); }
+      break;
+    }
+  }
+}
+
 const GODS: GodEvent[] = ["harvest_fail", "stranger", "storm", "festival", "plague", "new_priest", "found_purse", ...DRAMA_GODS, ...FIG_GODS /* [Figures] */, ...SEELEN_GODS /* [Angel/Demon] */, ...WESEN_GODS /* [Being] */, ...GILDEN_GODS /* [Guilds] */, ...ENTW_GODS /* [Development] */, ...GELD_GODS /* [Money] */];
 
 const server = Bun.serve<{ ip: string }, never>({
@@ -250,6 +304,7 @@ const server = Bun.serve<{ ip: string }, never>({
           ws.send(JSON.stringify({ type: "godAuth", ok: godPwOk(msg.pw, ip) }));
           break;
         }
+        case "saveList": case "saveGame": case "deleteSave": case "loadGame": case "newGame": gameMsg(ws, msg, ip); break; // [Saves]
         case "god": {
           if (!godPwOk(msg.pw, ip)) { ws.send(JSON.stringify({ type: "godAuth", ok: false })); console.log("[god] rejected (password)"); break; } // no client text in the log // [God password]
           if (GODS.includes(msg.event)) { console.log(`[god] ${msg.event}`); sim.god(msg.event); }
