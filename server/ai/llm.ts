@@ -4,7 +4,7 @@
 
 /** apiKey: sent as `Authorization: Bearer …` only when set — local servers (vLLM,
  *  Splash) ignore it, remote gateways (OpenRouter) require it. */
-export interface LlmOpts { name: string; url: string; model: string; apiKey?: string }
+export interface LlmOpts { name: string; url: string; model: string; apiKey?: string; fallback?: Llm }
 
 const MAX_CONCURRENT = 3;
 
@@ -92,13 +92,20 @@ export class Llm {
     });
   }
 
-  /** plain chat completion, returns the text */
+  /** plain chat completion, returns the text; on failure retried once on `fallback` if configured */
   async chat(system: string, user: string, maxTokens: number, timeoutMs = 8000, temperature = 0.8): Promise<string> {
-    const j = await this.post({
-      messages: [{ role: "system", content: system }, { role: "user", content: user }],
-      max_tokens: maxTokens, temperature,
-    }, timeoutMs);
-    return String(j.choices?.[0]?.message?.content ?? "");
+    try {
+      const j = await this.post({
+        messages: [{ role: "system", content: system }, { role: "user", content: user }],
+        max_tokens: maxTokens, temperature,
+      }, timeoutMs);
+      return String(j.choices?.[0]?.message?.content ?? "");
+    } catch (e) {
+      const fb = this.o.fallback;
+      if (!fb) throw e;
+      console.warn(`[ai] ${this.o.name} LLM failed: ${String(e).slice(0, 160)} → retry on ${fb.o.name} LLM`);
+      return fb.chat(system, user, maxTokens, timeoutMs, temperature);
+    }
   }
 
   /**

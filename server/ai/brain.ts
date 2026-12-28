@@ -89,8 +89,8 @@ export class AIBrain {
   private window = { ...this.stats };
 
   constructor(private sim: Sim, private o: AIOpts) {
-    if (o.llmUrl) this.llm = new Llm({ name: "writing", url: o.llmUrl, model: o.llmModel, apiKey: o.llmApiKey });
     if (o.dialogUrl) this.dlg = new Llm({ name: "dialogue", url: o.dialogUrl, model: o.dialogModel ?? "dorf-dialog", apiKey: o.dialogApiKey }); // [Village dialogue]
+    if (o.llmUrl) this.llm = new Llm({ name: "writing", url: o.llmUrl, model: o.llmModel, apiKey: o.llmApiKey, fallback: this.dlg });
     this.jev = new Jev(o.jevUrl, o.jevModel, this.llm, o.jevApiKey); // inert when neither URL is set
   }
 
