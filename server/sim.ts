@@ -1290,6 +1290,7 @@ export class Sim {
         const working = (a.phase === "do" && a.task!.activity === "working") || (b.phase === "do" && b.task!.activity === "working");
         let p = 0.12 * ((ta.sociability + tb.sociability) / 2 + 0.2) * (0.5 + (a.needs.social + b.needs.social) / 2) * (1 + aff) * festival;
         if (working) p *= 0.3;
+        if (this.naehe.partnered(a, b)) p *= 2.5; // [Romance] partners talk more
         if (aff < -0.4) p *= 0.3; // enemies avoid each other
         if (this.rng.chance(Math.min(0.9, p * dtMin))) { this.startConv(a, b); break; }
       }

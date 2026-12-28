@@ -2,7 +2,7 @@
 // Adult content is told plainly but never graphically; nobody under 18 appears in an intimate text (see naehe.ts).
 import { tx } from "../../shared/i18n.ts";
 
-export type Venue = "stroll" | "tavern" | "visit" | "hideaway";
+export type Venue = "stroll" | "tavern" | "visit" | "hideaway" | "public";
 
 const en = {
   // ---- memories (o = the other person's first name); several variants, one is picked
@@ -15,6 +15,11 @@ const en = {
   memAffairMeet: (o: string) => [`Met ${o} in secret. We hardly dared to touch each other.`, `Stole a quarter of an hour with ${o}. My heart was pounding the whole time.`],
   memAffairIntimate: (o: string) => [`Made love to ${o} in secret again. It is wrong, and I cannot stop.`, `A stolen hour in ${o}'s arms. Nobody must ever find out.`, `Slept with ${o}. My conscience nags me, but I would do it again.`],
   memStoodUp: (o: string) => `Waited for ${o}, but ${o} never came.`,
+  memPublic: (o: string) => [`Seen with ${o} on the church square, in plain sight of everyone. We spoke only with our eyes.`, `Walked with ${o} between the market stalls, our hands brushing now and then.`, `Sat with ${o} on the school steps and laughed like children.`],
+  memKiss: (o: string) => [`A quick kiss with ${o}, behind the wall where nobody could see.`, `Said goodbye to ${o} with a long hug. I walked home lighter than I came.`],
+  memTalk: (o: string) => [`A good talk with ${o}. I feel closer every time.`, `Today's conversation with ${o} was honest, and it stayed with me.`],
+  memJealous: (r: string) => [`${r} talked for a long time with my sweetheart. It stung.`, `I saw ${r} and my sweetheart laughing together. My chest went tight.`],
+  memFading: (o: string) => `${o} and I have hardly seen each other for weeks. I wonder whether it still means anything.`,
   // ---- what they say when they meet
   sayDate: ["I've been looking forward to this all day.", "You came!", "Let's walk a little, just the two of us.", "Sit with me for a while."],
   sayDateIntimate: ["Come here. Nobody will disturb us.", "I have wanted this all day.", "Lock the door."],
@@ -28,12 +33,14 @@ const en = {
     tavern: (o: string) => `shares a jug with ${o} at the inn`,
     visit: (o: string) => `spends time alone with ${o} at home`,
     hideaway: (o: string) => `is alone with ${o} far from the houses`,
+    public: (o: string) => `meets ${o} in the open, at a public place`,
   } as Record<Venue, (o: string) => string>,
   doSecret: {
     stroll: (o: string) => `meets ${o} in secret, pretending it is by chance`,
     tavern: (o: string) => `sits close to ${o} in the corner of the inn`,
     visit: (o: string) => `has slipped into the house to be with ${o}`,
     hideaway: (o: string) => `is hiding away with ${o}`,
+    public: (o: string) => `meets ${o} at a public place, pretending it is nothing`,
   } as Record<Venue, (o: string) => string>,
   // ---- chronicle
   chronMarried: (a: string, b: string) => [`${a} and ${b} spend a passionate night together.`, `${a} and ${b} still cannot keep their hands off each other.`],
@@ -100,6 +107,11 @@ const de: typeof en = {
   memAffairMeet: (o) => [`${o} heimlich getroffen. Wir haben kaum gewagt, uns zu berühren.`, `Eine Viertelstunde mit ${o} gestohlen. Mein Herz hat die ganze Zeit gepocht.`],
   memAffairIntimate: (o) => [`Wieder heimlich mit ${o} geschlafen. Es ist falsch, und ich kann nicht aufhören.`, `Eine gestohlene Stunde in ${o}s Armen. Niemand darf es je erfahren.`, `Mit ${o} geschlafen. Mein Gewissen plagt mich, aber ich würde es wieder tun.`],
   memStoodUp: (o) => `Auf ${o} gewartet, aber ${o} ist nicht gekommen.`,
+  memPublic: (o) => [`Mit ${o} auf dem Kirchplatz gesehen worden, vor aller Augen. Wir haben nur mit den Blicken geredet.`, `Mit ${o} zwischen den Marktständen entlanggegangen, unsere Hände streiften sich immer wieder.`, `Mit ${o} auf den Schulstufen gesessen und gelacht wie die Kinder.`],
+  memKiss: (o) => [`Ein schneller Kuss mit ${o}, hinter der Mauer, wo uns niemand sehen konnte.`, `Mit ${o} lange zum Abschied umarmt. Ich bin leichter nach Hause gegangen.`],
+  memTalk: (o) => [`Ein gutes Gespräch mit ${o}. Ich fühle mich jedes Mal näher.`, `Das heutige Gespräch mit ${o} war ehrlich, und es hat nachgewirkt.`],
+  memJealous: (r) => [`${r} hat lange mit meinem Schatz geredet. Es hat weh getan.`, `Ich habe ${r} und meinen Schatz zusammen lachen sehen. Mir wurde eng in der Brust.`],
+  memFading: (o) => `${o} und ich haben uns seit Wochen kaum gesehen. Ich frage mich, ob es noch etwas bedeutet.`,
   sayDate: ["Ich habe mich den ganzen Tag darauf gefreut.", "Du bist gekommen!", "Lass uns ein Stück gehen, nur wir zwei.", "Setz dich zu mir."],
   sayDateIntimate: ["Komm her. Hier stört uns niemand.", "Darauf habe ich den ganzen Tag gewartet.", "Schließ die Tür ab."],
   sayAffair: ["Leise – niemand darf uns sehen.", "Ich sollte nicht hier sein, aber ich konnte nicht wegbleiben.", "Ist dir jemand gefolgt?"],
@@ -111,12 +123,14 @@ const de: typeof en = {
     tavern: (o) => `teilt sich mit ${o} im Wirtshaus einen Krug`,
     visit: (o) => `ist mit ${o} zu Hause allein`,
     hideaway: (o) => `ist mit ${o} weitab der Häuser allein`,
+    public: (o) => `trifft ${o} offen an einem öffentlichen Ort`,
   },
   doSecret: {
     stroll: (o) => `trifft ${o} heimlich und tut, als sei es Zufall`,
     tavern: (o) => `sitzt in der Ecke des Wirtshauses dicht bei ${o}`,
     visit: (o) => `hat sich ins Haus geschlichen, um bei ${o} zu sein`,
     hideaway: (o) => `versteckt sich mit ${o}`,
+    public: (o) => `trifft sich heimlich mit ${o} an einem öffentlichen Ort und tut, als sei nichts`,
   },
   chronMarried: (a, b) => [`${a} und ${b} verbringen eine leidenschaftliche Nacht miteinander.`, `${a} und ${b} können immer noch nicht die Hände voneinander lassen.`],
   datingBegin: (a, b) => `${a} und ${b} gehen miteinander. Man sieht die beiden immer öfter zusammen.`,
@@ -179,6 +193,11 @@ const pl: typeof en = {
   memAffairMeet: (o) => [`Potajemne spotkanie: ${o}. Ledwie śmieliśmy się dotknąć.`, `Ukradziony kwadrans: ${o}. Serce waliło mi przez cały czas.`],
   memAffairIntimate: (o) => [`Znów kochaliśmy się po kryjomu: ${o}. To złe i nie umiem przestać.`, `Ukradziona godzina w ramionach: ${o}. Nikt nigdy nie może się dowiedzieć.`, `Spaliśmy ze sobą: ${o}. Sumienie gryzie, ale to się powtórzy.`],
   memStoodUp: (o) => `Czekanie na: ${o}. Nikt nie przyszedł.`,
+  memPublic: (o) => [`Widziano mnie z: ${o} na placu przy kościele, na oczach wszystkich. Rozmawialiśmy tylko wzrokiem.`, `Szliśmy z: ${o} między straganami, a dłonie co chwila się muskały.`, `Siedzieliśmy z: ${o} na schodach szkoły i śmialiśmy się jak dzieci.`],
+  memKiss: (o) => [`Szybki pocałunek z: ${o}, za murem, gdzie nikt nas nie widział.`, `Długie pożegnanie z: ${o}. Wracałem/am do domu lżejszy/a.`],
+  memTalk: (o) => [`Dobra rozmowa z: ${o}. Za każdym razem czuję się bliżej.`, `Dzisiejsza rozmowa z: ${o} była szczera i długo za mną chodziła.`],
+  memJealous: (r) => [`${r} długo rozmawia z moją miłością. Zabolało.`, `Widok: ${r} i moja miłość śmieją się razem. Ścisnęło mi serce.`],
+  memFading: (o) => `Z: ${o} widujemy się od tygodni coraz rzadziej. Zastanawiam się, czy to jeszcze coś znaczy.`,
   sayDate: ["Od rana czekam na to spotkanie.", "Jesteś! Nareszcie.", "Przejdźmy się trochę, tylko we dwoje.", "Usiądź ze mną na chwilę."],
   sayDateIntimate: ["Chodź tu. Nikt nam nie przeszkodzi.", "Cały dzień o tym myślę.", "Zamknij drzwi."],
   sayAffair: ["Cicho – nikt nie może nas zobaczyć.", "Nie powinno mnie tu być, ale nie umiem trzymać się z dala.", "Czy ktoś cię śledził?"],
@@ -190,12 +209,14 @@ const pl: typeof en = {
     tavern: (o) => `dzieli dzban w karczmie: ${o}`,
     visit: (o) => `jest sam na sam w domu: ${o}`,
     hideaway: (o) => `jest sam na sam z dala od domów: ${o}`,
+    public: (o) => `spotyka się z: ${o} na widoku, w publicznym miejscu`,
   },
   doSecret: {
     stroll: (o) => `spotyka się potajemnie, udając przypadek: ${o}`,
     tavern: (o) => `siedzi w kącie karczmy blisko: ${o}`,
     visit: (o) => `wślizguje się do domu, by być z: ${o}`,
     hideaway: (o) => `ukrywa się z: ${o}`,
+    public: (o) => `spotyka się potajemnie z: ${o} w publicznym miejscu, udając przypadek`,
   },
   chronMarried: (a, b) => [`${a} i ${b} spędzają razem namiętną noc.`, `${a} i ${b} nadal nie mogą oderwać od siebie rąk.`],
   datingBegin: (a, b) => `${a} i ${b} zaczęli się spotykać. Widuje się ich razem coraz częściej.`,
