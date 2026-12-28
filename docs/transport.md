@@ -85,9 +85,10 @@ At the meeting:
 
 ### 3.4 Married nights (chance per night, effect, births)
 Married couples are checked 21:00–1:00 every 30 minutes, **both at home in the same house**. They must not be mourning, there is no plague, storm or injury, nobody is very hungry (> 0.75), mutual affinity ≥ 0.15 and mood ≥ −0.25.
-Chance per night = 0.16 × affinity factor (affinity^1.3 scaled 0.15…0.75 → 0…1) × age factor (up to 35: 1, up to 50 falling to ~0.5, then down to 0.12) × mood factor (0.3…1.2) × fatigue (0.5 when exhausted); at least 2 nights apart. The 30-minute checks are turned into the nightly chance (`1 − (1 − p)^(1/8)`).
-Effect: mood +0.07, affinity +0.012 on both sides, sociability satisfied, soft "love" – the house badge shows pink faces – and a heart above the house. Written: a memory for both (30 %), and a private chronicle line for the observer (4 %, never told).
-**Births**: `birthMult(f)` in the daily birth roll: ×1.35 up to 4 days after a night, otherwise ×0.85 (about equal on average). It is saved (`SaveState.naehe.last`). There are **no births from dating or affairs** (no pregnancies outside marriage yet).
+Chance per night = 0.5 × affinity factor (affinity^1.3 scaled 0.15…0.75 → 0…1) × age factor (up to 35: 1, up to 50 falling to ~0.5, then down to 0.12) × mood factor (0.3…1.2) × fatigue (0.5 when exhausted) × **1.5 if the couple wants a child** (one of them has the active life goal "a child"), capped at 0.9; at least 2 nights apart. The 30-minute checks are turned into the nightly chance (`1 − (1 − p)^(1/8)`).
+Measured (150 days, fresh village): **under 25 ≈ 9 nights a month per couple, 25–34 ≈ 9, 35–44 ≈ 5, 45+ ≈ 4** (the first version managed only about 2 a month, which was far too rare; couples that are not both at home in the evening, in mourning etc. are skipped, so the real figure is lower than the chance on paper).
+Effect: mood +0.07, affinity +0.012 on both sides, sociability satisfied, soft "love" – the house badge shows pink faces – and a heart above the house. Written: a memory for both (12 %), and a private chronicle line for the observer (1 %, never told).
+**Births**: `birthMult(f)` in the daily birth roll depends on how often the couple was together: the nights of the last 14 days are counted (`SaveState.naehe.hist`), multiplier = 0.35 + 0.2 × nights, between 0.35 and 1.2 (3–4 nights in two weeks = the average couple, ≈ ×1.0 – the old overall birth rate); ×1.2 more if they want a child. So a young couple that is often together conceives more often, one that has been apart (mourning, quarrel, illness) hardly at all. There are **no births from dating or affairs** (no pregnancies outside marriage yet).
 The same fitness test (`fit`) gates dates: dates need affinity ≥ 0.2 (dating) / ≥ 0.3 (affair), minimum age 16 / 18.
 
 ### 3.5 What is written down
@@ -106,7 +107,7 @@ At every affair date: the betrayed spouse **sees it** if they are near (same bui
 Message `{ type: "heart"; building; secret? }` → three pink (violet if `secret`) heart sprites rise above the roof, pulse slightly, fade (≈ 5 s); size grows with camera distance. State is saved (`SaveState.naehe`: couples with their dates counters, rumour index, last married nights); the date in progress is not saved; old saves start without couples.
 
 ### 3.8 Tuning knobs (top of `server/naehe.ts`)
-`NIGHT_BASE_MARRIED`, `REL_MIN`, `REL_INTIMATE`, `DATING_MIN_AGE` (16), `INTIMATE_MIN_AGE` (18), `DATING_PER_TALK`, `DATING_CAP`, `AFFAIR_PER_TALK`, `AFFAIR_CAP`, `DATE_HOURS`, `DATE_SLOT_P`, `DATE_PAUSE_DAYS`, `INTIMATE_P`, `CAUGHT_SUSPICION`.
+`NIGHT_BASE_MARRIED`, `BABY_WISH_BOOST`, `REL_MIN`, `REL_INTIMATE`, `DATING_MIN_AGE` (16), `INTIMATE_MIN_AGE` (18), `DATING_PER_TALK`, `DATING_CAP`, `AFFAIR_PER_TALK`, `AFFAIR_CAP`, `DATE_HOURS`, `DATE_SLOT_P`, `DATE_PAUSE_DAYS`, `INTIMATE_P`, `CAUGHT_SUSPICION`.
 
 ## Hooks in shared files (all `[Transport]`)
 - `server/sim.ts`: 2 imports, 2 fields (`transport`, `naehe`), 1 line in `step()`, `birthMult` in the birth roll; [Romance]: `preDecide` (in `decide`), `onTalk` (in `endConv`), `marryMult`, `onMarry`, `onDeath`, `onNews`, `mayTell` (in `pickTopic`), `relKind` (detail view), `save`/`load`, `addChron(…, only)`.

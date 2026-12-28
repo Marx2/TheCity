@@ -36,7 +36,8 @@ import { T, type Venue } from "./text/naehe.ts";
 
 const CHECKS_PER_NIGHT = 8;        // 21:00 … 01:00 every 30 minutes
 const MIN_GAP_DAYS = 2;            // between two nights of a married couple
-const NIGHT_BASE_MARRIED = 0.16;   // chance per night for a young, happy, loving married couple
+const NIGHT_BASE_MARRIED = 0.5;    // chance per night for a young, happy, loving married couple (≈ 2–3 times a week once the factors are in)
+const BABY_WISH_BOOST = 1.5;       // night chance factor for a couple who wants a child (active life goal "kind")
 const REL_MIN = { married: 0.15, dating: 0.2, affair: 0.3 } as const; // mutual affinity needed for a night/date
 const REL_INTIMATE = { dating: 0.35, affair: 0.4 } as const;           // … and for an intimate moment
 
@@ -64,7 +65,7 @@ export interface Couple {
   /** the date going on right now (not saved) */ date?: DateState;
 }
 interface Rumour { kind: "secret" | "affair" | "dating"; ids: string[] }
-export interface NaeheSave { v: 2; couples: Omit<Couple, "date">[]; rumours: Record<string, Rumour>; last: Record<string, number> }
+export interface NaeheSave { v: 2; couples: Omit<Couple, "date">[]; rumours: Record<string, Rumour>; last: Record<string, number>; hist?: Record<string, number[]> }
 
 function mulberry(seed: number) {
   let s = seed >>> 0;
@@ -76,6 +77,8 @@ export class Naehe {
   private lastSlot = -1;
   /** wife id → absolute night of the last moment of the married couple (spacing + birth roll) */
   private last = new Map<string, number>();
+  /** wife id → the last few nights of the married couple (fertility in the birth roll) */
+  private hist = new Map<string, number[]>();
   couples: Couple[] = [];
   private byAgent = new Map<string, Couple>();
   /** chronicle entry id → what it is about (who may tell whom) */
@@ -155,7 +158,12 @@ export class Naehe {
     const base = this.fit(f, m, "married");
     if (base <= 0) return 0;
     const tired = (f.needs.energy + m.needs.energy) / 2 < 0.15 ? 0.5 : 1;
-    return NIGHT_BASE_MARRIED * base * tired;
+    return Math.min(0.9, NIGHT_BASE_MARRIED * base * tired * (this.wantsBaby(f, m) ? BABY_WISH_BOOST : 1));
+  }
+
+  /** one of them has taken up the life goal "a child" */
+  private wantsBaby(f: Agent, m: Agent) {
+    return [f, m].some((x) => x.life?.goals.some((g) => g.kind === "kind" && g.state === "aktiv"));
   }
 
   // ------------------------------------------------------------ per step
@@ -207,11 +215,12 @@ export class Naehe {
   private marriedNight(f: Agent, m: Agent, night: number) {
     const s = this.s;
     this.last.set(f.info.id, night);
+    const h = (this.hist.get(f.info.id) ?? []).filter((d) => night - d <= 14); h.push(night); this.hist.set(f.info.id, h);
     this.stats.moments++;
     this.glow(f, m, "married", true);
     s.outbox.push({ type: "heart", building: f.info.homeId });
-    if (this.rnd() < 0.3) { this.mem(f, this.pick(T.memMarried(this.first(m)))); this.mem(m, this.pick(T.memMarried(this.first(f)))); }
-    if (this.rnd() < 0.04) this.write(this.pick(T.chronMarried(f.info.name, m.info.name)), [f.info.id, m.info.id], { only: [f.info.id, m.info.id], secret: true });
+    if (this.rnd() < 0.12) { this.mem(f, this.pick(T.memMarried(this.first(m)))); this.mem(m, this.pick(T.memMarried(this.first(f)))); }
+    if (this.rnd() < 0.01) this.write(this.pick(T.chronMarried(f.info.name, m.info.name)), [f.info.id, m.info.id], { only: [f.info.id, m.info.id], secret: true });
   }
 
   // ------------------------------------------------------------ dates: schedule, walk there, meet
@@ -691,19 +700,24 @@ export class Naehe {
 
   /** multiplier for the daily birth roll of a married woman: a little higher after a recent moment */
   birthMult(f: Agent): number {
-    const d = this.last.get(f.info.id);
-    return d !== undefined && this.s.dayAbs() - d <= 4 ? 1.35 : 0.85;
+    const day = this.s.dayAbs();
+    const n = (this.hist.get(f.info.id) ?? []).filter((d) => day - d <= 14).length;
+    const m = f.spouse ? this.ag(f.spouse) : undefined;
+    const wish = m && this.wantsBaby(f, m) ? 1.2 : 1;
+    // about 3–4 nights in two weeks is the average couple (≈ ×1.0); no nights, hardly any child
+    return clamp(0.35 + 0.2 * n, 0.35, 1.2) * wish;
   }
 
   // ------------------------------------------------------------ persistence
   save(): NaeheSave {
-    return { v: 2, couples: this.couples.map(({ date: _d, ...c }) => c), rumours: Object.fromEntries(this.rumours), last: Object.fromEntries(this.last) };
+    return { v: 2, couples: this.couples.map(({ date: _d, ...c }) => c), rumours: Object.fromEntries(this.rumours), last: Object.fromEntries(this.last), hist: Object.fromEntries(this.hist) };
   }
 
-  load(d?: { v?: number; couples?: Omit<Couple, "date">[]; rumours?: Record<string, Rumour>; last?: Record<string, number> }) {
+  load(d?: { v?: number; couples?: Omit<Couple, "date">[]; rumours?: Record<string, Rumour>; last?: Record<string, number>; hist?: Record<string, number[]> }) {
     this.couples = (d?.couples ?? []).filter((c) => this.s.agents.get(c.a)?.alive && this.s.agents.get(c.b)?.alive);
     this.index();
     this.rumours = new Map(Object.entries(d?.rumours ?? {}).map(([k, v]) => [Number(k), v]));
     this.last = new Map(Object.entries(d?.last ?? {}));
+    this.hist = new Map(Object.entries(d?.hist ?? {}));
   }
 }
