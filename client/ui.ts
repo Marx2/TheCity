@@ -174,7 +174,7 @@ export function updateDetail() {
   $("pRel").innerHTML = d.relationships.length
     ? d.relationships.slice(0, 10).map((r) => `<li><a data-agent="${r.id}">${esc(r.name)}</a> <span class="dim">${esc(r.label)}</span>${biBar("", r.affinity, r.affinity.toFixed(2))}</li>`).join("")
     : `<li class="dim">${TX.nobody}</li>`;
-  $("pBel").innerHTML = d.beliefs.length ? d.beliefs.map((b) => biBar(esc(b.topic), b.value, b.value.toFixed(2))).join("") : `<div class="dim">—</div>`;
+  $("pBel").innerHTML = d.beliefs.length ? d.beliefs.map((b) => biBar(esc(TX.beliefs[b.topic] ?? b.topic), b.value, b.value.toFixed(2))).join("") : `<div class="dim">—</div>`;
 }
 
 // ---------------------------------------------------------------- chronicle

@@ -352,7 +352,7 @@ export function updateDetail() {
         `<span class="dim">${i.tests ? T.tries(i.successes, i.tests) : T.neverTried}</span></div></li>`).join("")
     : `<li class="dim">${T.noHypotheses}</li>`;
   $("pIdeas").insertAdjacentHTML("afterbegin", haltungBadge(d)); // [Knowledge & Chronicle]
-  $("pBel").innerHTML = d.beliefs.length ? d.beliefs.map((b) => biBar(esc(b.topic), b.value, b.value.toFixed(2))).join("") : `<div class="dim">—</div>`;
+  $("pBel").innerHTML = d.beliefs.length ? d.beliefs.map((b) => biBar(esc(T.beliefs[b.topic] ?? b.topic), b.value, b.value.toFixed(2))).join("") : `<div class="dim">—</div>`;
   $("pBel").insertAdjacentHTML("beforeend", rufHtml(d)); // [Drama] reputation & feuds
 }
 
