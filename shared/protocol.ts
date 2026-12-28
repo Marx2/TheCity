@@ -246,6 +246,16 @@ export interface Stats {
   entw?: EntwView; // [Development] knowledge tree, era, major projects, strangers, town charter (server/entwicklung.ts)
   gilden?: GildenView; // [Guilds] guilds and the Kollegium im Nebel (server/gilden.ts); absent before the first guild
   geld?: GeldView; // [Money] upkeep, liege lord, festivals & endowments, consumer goods (server/geld.ts)
+  llm?: LlmView; // [LLM stats] request timings, errors and tokens of all LLM calls (server/ai/llm.ts)
+}
+
+/** [LLM stats] server/ai/llm.ts: in-memory statistics over the most recent LLM calls, shown in the overview tab "LLM" */
+export interface LlmView {
+  since: number; // ms timestamp of server start
+  total: number; ok: number; errors: number; timeouts: number; backoff: number;
+  clients: { name: string; model: string; requests: number; ok: number; errors: number; p50: number; p95: number; avgWait: number; tokIn: number; tokOut: number; tokPerSec: number }[];
+  tags: { tag: string; n: number; p50: number; errors: number }[];
+  recent: { t: number; client: string; tag: string; status: string; ms: number; waitMs: number; tokOut?: number; tokPerSec?: number }[];
 }
 
 /** [Money] server/geld.ts: treasury book, upkeep and condition of the council's works, the liege lord, festivals, endowments, consumer goods */

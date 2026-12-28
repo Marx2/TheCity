@@ -31,6 +31,7 @@ import { Wesen, type WesenSave } from "./wesen.ts"; // [Being] the higher being,
 import { Gilden, type GildenSave } from "./gilden.ts"; // [Guilds] guilds + the Collegium in the Mist
 import { Entwicklung, type EntwSave } from "./entwicklung.ts"; // [Development] knowledge tree, major projects, apprentices, strangers, town charter
 import { Geld, type GeldSave } from "./geld.ts"; // [Money] upkeep, liege lord, festivals & endowments, consumer goods
+import { llmView } from "./ai/llm.ts"; // [LLM stats]
 import { EMOTION_LABEL, FEMALE, JOB_LABEL, MALE, STRANGER_SURNAMES, SEASON_LABEL, speak, toneOf, habitOf, type Topic } from "./speech.ts";
 import { HABIT } from "./text/speech.ts";
 import { T, isDeparture } from "./text/sim.ts";
@@ -1942,6 +1943,7 @@ export class Sim {
       gilden: this.gilden.view(), // [Guilds]
       entw: this.entw.view(), // [Development]
       geld: this.geld.view(), // [Money]
+      llm: llmView(), // [LLM stats] request timings and errors (server/ai/llm.ts)
     };
   }
 

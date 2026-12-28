@@ -18,6 +18,7 @@ import { GOD_SEELEN, drawSeelen, renderSeele } from "./seelen.ts"; // [Angel/Dem
 import { GOD_ROMANZE, GOD_NACHT } from "./romance.ts"; // [Romance] god buttons: one person, and the night of love for all
 import { GOD_ENTW, drawEntw, renderEntw } from "./entwicklung.ts"; // [Development] god buttons, tab "Entwicklung", agent badge
 import { GOD_GELD, drawGeld, renderGeld, updateGeldPanel } from "./geld.ts"; // [Money] tab "Kasse", goods in agent / house panel
+import { drawLlm } from "./llm.ts"; // [LLM stats] tab "LLM"
 import { GOD_WESEN, drawWesen, updateWesenPanel } from "./wesen.ts"; // [Being] god buttons, dashboard box, altar panel
 import { GOD_GILDEN, drawGilden, renderGilden, updateGildenPanel } from "./gilden.ts"; // [Guilds] god buttons, tab "Gilden", panels
 import { mountQualitySelector } from "./three/quality.ts"; // [World] graphics quality
@@ -403,7 +404,7 @@ export function initDashboard() {
 }
 
 /** [UI] which dashboard tab shows which box (boxes are created by their modules; CSS shows only the active one) */
-const DASH_TABS: [string, string][] = [["dorf", "dashDorf"], ["land", "dashLand"], ["wirtschaft", "dashEcon"], ["schmiede", "dashSmithy"], ["seelen", "dashSeelen"], ["wesen", "dashWesen"] /* [Being] */, ["gilden", "dashGilden"] /* [Guilds] */, ["entw", "dashEntw"] /* [Development] */, ["kasse", "dashGeld"] /* [Money] */];
+const DASH_TABS: [string, string][] = [["dorf", "dashDorf"], ["land", "dashLand"], ["wirtschaft", "dashEcon"], ["schmiede", "dashSmithy"], ["seelen", "dashSeelen"], ["wesen", "dashWesen"] /* [Being] */, ["gilden", "dashGilden"] /* [Guilds] */, ["entw", "dashEntw"] /* [Development] */, ["kasse", "dashGeld"] /* [Money] */, ["llm", "dashLlm"] /* [LLM stats] */];
 
 function spark(c: HTMLCanvasElement, vals: number[], col: string, range?: [number, number]) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -453,6 +454,7 @@ export function drawDashboard() {
   drawGilden($("dashboard"), s?.gilden, (id) => select(id, true)); // [Guilds] guilds
   drawEntw($("dashboard"), s?.entw, (id) => select(id, true)); // [Development]
   drawGeld($("dashboard"), s?.geld, (id) => select(id, true)); // [Money]
+  drawLlm($("dashboard"), s?.llm); // [LLM stats]
   for (const [t, id] of DASH_TABS) { // [UI] grey out tabs without content
     const box = document.getElementById(id);
     $("dashTabs").querySelector(`[data-tab="${t}"]`)?.classList.toggle("empty", !box || box.style.display === "none");
