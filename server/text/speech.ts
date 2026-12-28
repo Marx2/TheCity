@@ -5,8 +5,8 @@ import type { Emotion, Season } from "../../shared/protocol.ts";
 type Tone = "pos" | "neg" | "angry" | "afraid";
 type Topic =
   | "greeting" | "weather" | "work" | "food" | "faith" | "gossip" | "discovery"
-  | "grief" | "feelings" | "stranger" | "festival" | "purse" | "fear";
-type Lines = Partial<Record<Tone, string[]>> & { any?: string[] };
+  | "grief" | "feelings" | "stranger" | "festival" | "purse" | "fear" | "habit";
+type Lines = Partial<Record<Tone, string[]>> & { any?: string[]; love?: string[] };
 
 const en = {
   male: [
@@ -91,10 +91,14 @@ const en = {
       any: ["I miss {T} so much.", "Since {T} is gone, everything is empty.", "May {T} rest in peace."],
     },
     feelings: {
-      pos: ["I'm simply in a good mood today!", "Life is beautiful, {L}.", "I'm so curious what comes next."],
-      neg: ["My heart is heavy.", "I don't know what's wrong with me either."],
-      angry: ["I've had enough, {L}!", "Just leave me alone."],
-      afraid: ["I can't sleep at night.", "Something is wrong, I can feel it."],
+      pos: ["I'm simply in a good mood today!", "Life is beautiful, {L}.", "I'm so curious what comes next.", "Honestly, I feel lighter than I have in weeks."],
+      neg: ["My heart is heavy.", "I don't know what's wrong with me either.", "Nobody really asks how I am, {L}.", "Lately I feel empty, as if I'm only going through the motions."],
+      angry: ["I've had enough, {L}!", "Just leave me alone.", "It makes me furious how things are going."],
+      afraid: ["I can't sleep at night.", "Something is wrong, I can feel it.", "I have a bad feeling about the days ahead."],
+      love: ["I can't stop thinking about {T}.", "{T} is on my mind all day, {L}.", "Do you think {T} feels the same way about me?", "When {T} smiles at me, the whole day turns bright."],
+    },
+    habit: {
+      any: ["Have you noticed? {T} {N}.", "{T} {N}, you know.", "Between us: {T} {N}."],
     },
     stranger: {
       pos: ["The newcomer seems quite nice.", "A new face does the village good."],
@@ -202,10 +206,14 @@ const de: typeof en = {
       any: ["Ich vermisse {T} so sehr.", "Seit {T} fort ist, ist alles leer.", "Möge {T} in Frieden ruhen."],
     },
     feelings: {
-      pos: ["Ich bin heut einfach gut gelaunt!", "Das Leben ist schön, {L}.", "Ich bin so neugierig, was noch kommt."],
-      neg: ["Mir ist schwer ums Herz.", "Ich weiß auch nicht, was mit mir los ist."],
-      angry: ["Mir reicht's, {L}!", "Lass mich bloß in Ruhe."],
-      afraid: ["Ich kann nachts nicht schlafen.", "Irgendwas stimmt nicht, ich spür's."],
+      pos: ["Ich bin heut einfach gut gelaunt!", "Das Leben ist schön, {L}.", "Ich bin so neugierig, was noch kommt.", "Ehrlich gesagt fühle ich mich leichter als seit Wochen."],
+      neg: ["Mir ist schwer ums Herz.", "Ich weiß auch nicht, was mit mir los ist.", "Keiner fragt richtig, wie es mir geht, {L}.", "In letzter Zeit fühle ich mich leer, als ob ich nur noch funktioniere."],
+      angry: ["Mir reicht's, {L}!", "Lass mich bloß in Ruhe.", "Dass alles so läuft, macht mich wütend."],
+      afraid: ["Ich kann nachts nicht schlafen.", "Irgendwas stimmt nicht, ich spür's.", "Ich habe ein schlechtes Gefühl für die nächsten Tage."],
+      love: ["Ich kann an nichts anderes denken als an {T}.", "{T} geht mir den ganzen Tag nicht aus dem Kopf, {L}.", "Meinst du, {T} empfindet auch so für mich?", "Wenn {T} mich anlächelt, wird der ganze Tag hell."],
+    },
+    habit: {
+      any: ["Ist dir aufgefallen? {T} {N}.", "{T} {N}, weißt du.", "Unter uns: {T} {N}."],
     },
     stranger: {
       pos: ["Der Neue scheint ganz nett zu sein.", "Ein neues Gesicht tut dem Dorf gut."],
@@ -313,10 +321,14 @@ const pl: typeof en = {
       any: ["Tak bardzo tęsknię za {T}.", "Odkąd {T} odszedł, wszystko jest puste.", "Niech {T} spoczywa w pokoju."],
     },
     feelings: {
-      pos: ["Dziś jestem w świetnym humorze!", "Życie jest piękne, {L}.", "Tak jestem ciekawy, co będzie dalej."],
-      neg: ["Mam ciężko na sercu.", "Sam nie wiem, co się ze mną dzieje."],
-      angry: ["Mam dość, {L}!", "Zostaw mnie w spokoju."],
-      afraid: ["Nie mogę w nocy spać.", "Coś jest nie tak, czuję to."],
+      pos: ["Dziś jestem w świetnym humorze!", "Życie jest piękne, {L}.", "Tak jestem ciekawy, co będzie dalej.", "Szczerze mówiąc, czuję się lżej niż od tygodni."],
+      neg: ["Mam ciężko na sercu.", "Sam nie wiem, co się ze mną dzieje.", "Nikt się naprawdę nie pyta, jak się mam, {L}.", "Ostatnio czuję pustkę, jakby życie tylko się toczyło."],
+      angry: ["Mam dość, {L}!", "Zostaw mnie w spokoju.", "To, jak wszystko idzie, doprowadza mnie do szału."],
+      afraid: ["Nie mogę w nocy spać.", "Coś jest nie tak, czuję to.", "Mam złe przeczucia co do najbliższych dni."],
+      love: ["Ciągle myślę o: {T}.", "{T} chodzi mi po głowie cały dzień, {L}.", "Jak myślisz, czy: {T} czuje to samo do mnie?", "Kiedy: {T} się uśmiecha, cały dzień nabiera barw."],
+    },
+    habit: {
+      any: ["Widzisz? {T} {N}.", "{T} {N}, wiesz.", "Między nami: {T} {N}."],
     },
     stranger: {
       pos: ["Przybysz wydaje się miły.", "Nowa twarz dobrze robi wsi."],
@@ -337,3 +349,37 @@ const pl: typeof en = {
 };
 
 export const T = tx({ en, de, pl });
+
+/** routines a villager is known for (small talk, topic "habit"); the sentence reads "{T} {N}", so these are verb phrases */
+export const HABIT = tx({
+  en: {
+    church: "goes to church every Sunday and sits in the front row",
+    nochurch: "has not set foot in church for years",
+    inn: "sits at the inn every evening, one jug after another",
+    solitary: "keeps to the house and avoids company",
+    river: "walks out alone to the river every evening",
+    dawn: "is up before dawn, every single day",
+    coins: "counts the coins twice before going to bed",
+    bolt: "bolts the door at dusk and checks it twice",
+  },
+  de: {
+    church: "geht jeden Sonntag in die Kirche und sitzt ganz vorne",
+    nochurch: "hat seit Jahren keinen Fuß mehr in die Kirche gesetzt",
+    inn: "sitzt jeden Abend im Wirtshaus, Krug um Krug",
+    solitary: "bleibt im Haus und meidet jede Gesellschaft",
+    river: "geht jeden Abend allein zum Fluss hinaus",
+    dawn: "ist jeden Tag schon vor Sonnenaufgang auf den Beinen",
+    coins: "zählt vor dem Schlafen die Münzen zweimal nach",
+    bolt: "verriegelt die Tür bei Einbruch der Dunkelheit und prüft sie zweimal",
+  },
+  pl: {
+    church: "chodzi co niedzielę do kościoła i siedzi w pierwszym rzędzie",
+    nochurch: "od lat nie bywa w kościele",
+    inn: "siedzi co wieczór w karczmie, kufel za kuflem",
+    solitary: "trzyma się z dala od ludzi i unika towarzystwa",
+    river: "co wieczór chodzi sam nad rzekę",
+    dawn: "wstaje przed świtem, każdego dnia",
+    coins: "przelicza monety dwa razy przed snem",
+    bolt: "na zmierzchu zasuwa drzwi i sprawdza je dwa razy",
+  },
+});

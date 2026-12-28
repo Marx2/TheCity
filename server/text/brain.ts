@@ -7,14 +7,14 @@ import { tx } from "../../shared/i18n.ts";
 type Sex = "f" | "m";
 type TopicId =
   | "greeting" | "weather" | "work" | "food" | "faith" | "gossip" | "discovery"
-  | "grief" | "feelings" | "stranger" | "festival" | "purse" | "fear";
+  | "grief" | "feelings" | "stranger" | "festival" | "purse" | "fear" | "habit";
 
 const en = {
   topics: {
     greeting: "greeting, small talk", weather: "the weather", work: "work", food: "food and the stores",
     faith: "faith and the church", gossip: "a piece of news from the village", discovery: "a discovery", grief: "a death, mourning",
     feelings: "how one is feeling just now", stranger: "the stranger in the village", festival: "the village festival", purse: "a purse that was found (delicate!)",
-    fear: "the plague, fear",
+    fear: "the plague, fear", habit: "a habit or routine of someone in the village",
   } as Record<TopicId, string>,
   /** concrete village issues per belief, so small talk turns into real opinions */
   issues: {
@@ -98,7 +98,7 @@ const de: typeof en = {
     greeting: "Begrüßung, Smalltalk", weather: "das Wetter", work: "die Arbeit", food: "das Essen und die Vorräte",
     faith: "Glaube und Kirche", gossip: "eine Neuigkeit aus dem Dorf", discovery: "eine Entdeckung", grief: "einen Todesfall, Trauer",
     feelings: "wie es einem gerade geht", stranger: "den Fremden im Dorf", festival: "das Dorffest", purse: "eine gefundene Geldbörse (heikel!)",
-    fear: "die Seuche, Angst",
+    fear: "die Seuche, Angst", habit: "eine Gewohnheit von jemandem im Dorf",
   },
   issues: {
     Glaube: ["ob man am Sonntag aufs Feld darf, wenn Regen droht", "ob der Pfarrer zu streng predigt", "ob Unglück eine Strafe Gottes ist", "ob man für eine gute Ernte beten oder lieber düngen soll"],
@@ -179,7 +179,7 @@ const pl: typeof en = {
     greeting: "powitanie, luźna rozmowa", weather: "pogoda", work: "praca", food: "jedzenie i zapasy",
     faith: "wiara i kościół", gossip: "nowina ze wsi", discovery: "odkrycie", grief: "śmierć, żałoba",
     feelings: "jak się teraz czujemy", stranger: "obcy we wsi", festival: "wiejskie święto", purse: "znaleziony mieszek (delikatna sprawa!)",
-    fear: "zaraza, strach",
+    fear: "zaraza, strach", habit: "nawyk kogoś ze wsi",
   } as Record<TopicId, string>,
   issues: {
     Glaube: ["czy wolno pracować w polu w niedzielę, gdy grozi deszcz", "czy proboszcz kazania prawi zbyt surowo", "czy nieszczęście to kara Boża", "czy modlić się o dobre żniwa, czy raczej użyźnić pole"],

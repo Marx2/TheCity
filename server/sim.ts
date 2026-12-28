@@ -31,7 +31,8 @@ import { Wesen, type WesenSave } from "./wesen.ts"; // [Being] the higher being,
 import { Gilden, type GildenSave } from "./gilden.ts"; // [Guilds] guilds + the Collegium in the Mist
 import { Entwicklung, type EntwSave } from "./entwicklung.ts"; // [Development] knowledge tree, major projects, apprentices, strangers, town charter
 import { Geld, type GeldSave } from "./geld.ts"; // [Money] upkeep, liege lord, festivals & endowments, consumer goods
-import { EMOTION_LABEL, FEMALE, JOB_LABEL, MALE, STRANGER_SURNAMES, SEASON_LABEL, speak, toneOf, type Topic } from "./speech.ts";
+import { EMOTION_LABEL, FEMALE, JOB_LABEL, MALE, STRANGER_SURNAMES, SEASON_LABEL, speak, toneOf, habitOf, type Topic } from "./speech.ts";
+import { HABIT } from "./text/speech.ts";
 import { T, isDeparture } from "./text/sim.ts";
 
 // ---------------------------------------------------------------- types
@@ -1347,7 +1348,7 @@ export class Sim {
     }
   }
 
-  pickTopic(sp: Agent, li: Agent, c: Conv): { topic: Topic; news?: number; third?: string; idea?: string } {
+  pickTopic(sp: Agent, li: Agent, c: Conv): { topic: Topic; news?: number; third?: string; idea?: string; habit?: string; romance?: boolean } {
     const r = this.rng;
     if (c.lines === 0) return { topic: "greeting" };
     if (this.festivalUntil > this.T) return { topic: "festival" };
@@ -1371,7 +1372,20 @@ export class Sim {
       ["weather", 1], ["work", 1], ["feelings", sp.intensity * 2], ["faith", Math.abs(sp.beliefs.Glaube!) + sp.needs.faith],
       ["stranger", this.recentStranger() ? 1.2 : 0],
     ];
-    return { topic: r.weighted(options, (o) => o[1])[0] };
+    const habit = this.habitTalk(sp, li);
+    if (habit) options.push(["habit", 0.6 + sp.info.temperament.sociability]);
+    const pick = r.weighted(options, (o) => o[1])[0];
+    if (pick === "habit" && habit) return { topic: "habit", third: habit.name, habit: habit.text };
+    if (pick === "feelings") { const p = this.naehe.partnerOf(sp); if (p && r.chance(0.5)) return { topic: "feelings", third: this.first(p), romance: true }; }
+    return { topic: pick };
+  }
+
+  /** small talk about a neighbour's routine: somebody else in the village with a clear habit */
+  private habitTalk(sp: Agent, li: Agent) {
+    const pool = this.living().filter((w) => w !== sp && w !== li && this.age(w) >= 16 && habitOf(w));
+    if (!pool.length) return undefined;
+    const w = this.rng.pick(pool);
+    return { name: this.first(w), text: HABIT[habitOf(w)!] };
   }
 
   recentStranger() { return this.chronicle.some((e) => e.kind === "arrival" && this.dayAbs() - ((e.year - 1) * DAYS_PER_YEAR + e.day - 1) < 20); }
@@ -1405,11 +1419,11 @@ export class Sim {
         continue;
       }
       const sp = c.turn === 0 ? a : b, li = c.turn === 0 ? b : a;
-      const { topic, news, third, idea } = this.pickTopic(sp, li, c);
+      const { topic, news, third, idea, habit, romance } = this.pickTopic(sp, li, c);
       const entry = news !== undefined ? this.chronicle.find((e) => e.id === news) : undefined;
       if (idea) this.shareIdea(c, li, sp, idea);
       const text = speak(this.rng, topic, sp.shown, {
-        listener: this.first(li), third, news: idea ? this.know.sayIdea(sp, idea) : entry ? entry.text : undefined,
+        listener: this.first(li), third, news: idea ? this.know.sayIdea(sp, idea) : entry ? entry.text : habit, romance,
         season: this.season(), job: JOB_LABEL[sp.info.job],
       });
       if (nowReal >= c.nextReal) {
@@ -1444,7 +1458,7 @@ export class Sim {
     if (perceived !== "calm" && r.chance(contagion)) this.setEmotion(li, perceived, sp.intensity * 0.6);
     // relationship drift
     const val = VALENCE[perceived];
-    this.setRel(li, sp, aff + 0.03 * val + (topic === "greeting" ? 0.01 : 0));
+    this.setRel(li, sp, aff + 0.03 * val + (topic === "greeting" || topic === "feelings" ? 0.01 : 0));
     li.needs.social = clamp(li.needs.social - 0.08);
     sp.needs.social = clamp(sp.needs.social - 0.08);
     // news
@@ -1788,6 +1802,8 @@ export class Sim {
     const living = this.living();
     const reset = (a: Agent) => { if (a.task?.kind !== "sleep" || ev === "storm") { if (a.convId !== undefined) this.endConv(a.convId); a.task = undefined; } };
     if (ev === "romance_friend") { const a = target ? this.agents.get(target) : undefined; if (a) this.naehe.godCourt(a); return; } // [Romance] person event
+    if (ev === "romance_date_now") { const a = target ? this.agents.get(target) : undefined; if (a) this.naehe.godDateNow(a); return; } // [Romance] test aid
+    if (ev === "romance_night") { this.naehe.godLoveNight(); return; } // [Romance] global night of love
     if (this.drama.god(ev)) return; // drama: new events + automatic new priest
     if (this.figures.god(ev)) return; // [Figures] send a special figure now
     if (this.seelen.god(ev)) return; // [Angel/Demon] "Raffael works" / "Bartimäus whispers"
@@ -1982,10 +1998,20 @@ export class Sim {
       if (v < -0.1) return R.rival[f];
       return R.neighbour[f];
     };
-    const rels = Object.entries(a.rel)
+    const all = Object.entries(a.rel)
       .map(([oid, v]) => ({ o: this.agents.get(oid), v }))
-      .filter((x): x is { o: Agent; v: number } => !!x.o)
-      .sort((p, q) => Math.abs(q.v) - Math.abs(p.v))
+      .filter((x): x is { o: Agent; v: number } => !!x.o);
+    // the sweetheart first, then the closest friends and the worst enemies, then the strongest others
+    const partner = this.naehe.partnerOf(a);
+    const order = [
+      ...(partner ? [{ o: partner, v: a.rel[partner.info.id] ?? 0 }] : []),
+      ...[...all].sort((p, q) => q.v - p.v).slice(0, 3),
+      ...[...all].sort((p, q) => p.v - q.v).slice(0, 3).filter((x) => x.v < 0),
+      ...[...all].sort((p, q) => Math.abs(q.v) - Math.abs(p.v)),
+    ];
+    const seen = new Set<string>();
+    const rels = order
+      .filter((x) => !seen.has(x.o.info.id) && seen.add(x.o.info.id))
       .slice(0, 10)
       .map(({ o, v }) => ({ id: o.info.id, name: o.info.name + (o.alive ? "" : gone(o.cause) ? " →" : " †"), affinity: r2(v), label: label(o, v) }));
     const extra: string[] = [];
@@ -1994,6 +2020,7 @@ export class Sim {
       id, age: Math.floor(this.age(a)),
       memories: [...extra, ...a.memories],
       relationships: rels,
+      romance: this.naehe.romanceText(a), // [Romance]
       beliefs: BELIEFS.map((b) => ({ topic: b, value: r2(a.beliefs[b]!) })),
       ideas: this.know.detail(a),
       ...(() => { const l = this.life.detail(a); return { goals: l.goals, lifeNotes: l.notes }; })(), // [Life]

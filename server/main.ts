@@ -226,7 +226,7 @@ function gameMsg(ws: { send(s: string): unknown }, msg: ClientMsg, ip: string) {
   }
 }
 
-const GODS: GodEvent[] = ["harvest_fail", "stranger", "storm", "festival", "plague", "new_priest", "found_purse", "romance_friend", ...DRAMA_GODS, ...FIG_GODS /* [Figures] */, ...SEELEN_GODS /* [Angel/Demon] */, ...WESEN_GODS /* [Being] */, ...GILDEN_GODS /* [Guilds] */, ...ENTW_GODS /* [Development] */, ...GELD_GODS /* [Money] */];
+const GODS: GodEvent[] = ["harvest_fail", "stranger", "storm", "festival", "plague", "new_priest", "found_purse", "romance_friend", "romance_date_now", "romance_night", ...DRAMA_GODS, ...FIG_GODS /* [Figures] */, ...SEELEN_GODS /* [Angel/Demon] */, ...WESEN_GODS /* [Being] */, ...GILDEN_GODS /* [Guilds] */, ...ENTW_GODS /* [Development] */, ...GELD_GODS /* [Money] */];
 
 const server = Bun.serve<{ ip: string }, never>({
   hostname: "0.0.0.0",

@@ -47,7 +47,7 @@ const en = {
   /** what a conversation topic is "about" in a memory line */
   topicAbout: {
     weather: "the weather", work: "work", food: "food", faith: "faith", gossip: "the news", discovery: "a discovery",
-    grief: "a loss", feelings: "feelings", stranger: "the stranger", festival: "the festival", purse: "a purse", fear: "the plague",
+    grief: "a loss", feelings: "feelings", stranger: "the stranger", festival: "the festival", purse: "a purse", fear: "the plague", habit: "a neighbour's habit",
     greeting: "",
   } as Record<Topic, string>,
   /** `about` is empty for a plain greeting */
@@ -288,7 +288,7 @@ const de: typeof en = {
   heardFrom: (sp, text) => `Von ${sp} gehört: ${text}`,
   topicAbout: {
     weather: "das Wetter", work: "die Arbeit", food: "das Essen", faith: "den Glauben", gossip: "Neuigkeiten", discovery: "eine Entdeckung",
-    grief: "einen Verlust", feelings: "Gefühle", stranger: "den Fremden", festival: "das Fest", purse: "eine Geldbörse", fear: "die Seuche",
+    grief: "einen Verlust", feelings: "Gefühle", stranger: "den Fremden", festival: "das Fest", purse: "eine Geldbörse", fear: "die Seuche", habit: "eine Gewohnheit im Dorf",
     greeting: "",
   },
   spoke: (sp, about, emotion) => `Sprach mit ${sp}${about ? ` über ${about}` : ""} – wirkte ${emotion}.`,
@@ -515,7 +515,7 @@ const pl: typeof en = {
   heardFrom: (sp, text) => `Usłyszałem od ${sp}: ${text}`,
   topicAbout: {
     weather: "pogodzie", work: "pracy", food: "jedzeniu", faith: "wierze", gossip: "nowinkach", discovery: "odkryciu",
-    grief: "stracie", feelings: "uczuciach", stranger: "obcym", festival: "festynie", purse: "sakiewce", fear: "zarazie",
+    grief: "stracie", feelings: "uczuciach", stranger: "obcym", festival: "festynie", purse: "sakiewce", fear: "zarazie", habit: "nawyku ze wsi",
     greeting: "",
   },
   spoke: (sp, about, emotion) => `Rozmawiałem z ${sp}${about ? ` o ${about}` : ""} – wydawał się ${emotion}.`,

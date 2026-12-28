@@ -15,7 +15,7 @@ const en = {
   // ---- god mode groups
   godGroups: {
     nature: "Nature & Village", fate: "Fate", figures: "Special Figures", angelDemon: "Angel & Demon",
-    being: "The Being", guilds: "Guilds", development: "Development", treasury: "Treasury & Liege Lord", person: "One Person",
+    being: "The Being", guilds: "Guilds", development: "Development", treasury: "Treasury & Liege Lord", person: "One Person", romance: "Love for all",
   },
   // ---- game menu (save / load / new village)
   game: {
@@ -137,7 +137,7 @@ const de: typeof en = {
   speedTitle: (label, space) => `Geschwindigkeit ${label}${space ? " (Leertaste)" : ""}`,
   godGroups: {
     nature: "Natur & Dorf", fate: "Schicksal", figures: "Besondere Figuren", angelDemon: "Engel & Dämon",
-    being: "Das Wesen", guilds: "Gilden", development: "Entwicklung", treasury: "Kasse & Lehnsherr", person: "Eine Person",
+    being: "Das Wesen", guilds: "Gilden", development: "Entwicklung", treasury: "Kasse & Lehnsherr", person: "Eine Person", romance: "Liebe für alle",
   },
   // ---- game menu (save / load / new village)
   game: {
@@ -252,7 +252,7 @@ const pl: typeof en = {
   speedTitle: (label, space) => `Tempo ${label}${space ? " (spacja)" : ""}`,
   godGroups: {
     nature: "Natura & wioska", fate: "Los", figures: "Szczególne postacie", angelDemon: "Anioł & demon",
-    being: "Istota", guilds: "Cechy", development: "Rozwój", treasury: "Skarbiec & pan (senior)", person: "Jedna osoba",
+    being: "Istota", guilds: "Cechy", development: "Rozwój", treasury: "Skarbiec & pan (senior)", person: "Jedna osoba", romance: "Miłość dla wszystkich",
   },
   // ---- game menu (save / load / new village)
   game: {

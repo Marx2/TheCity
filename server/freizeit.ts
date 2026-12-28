@@ -85,12 +85,13 @@ export class Freizeit {
     const winter = season === "winter";
     const jobs = new Set(s.living().map((x) => x.info.job as string));
     const job = (j: string) => jobs.has(j);
+    const pt = (a: Agent) => (s.naehe.partnerOf(a) ? 0.6 : 0); // [Romance] a couple likes to do things together
     const acts: Act[] = [
       { key: "kegeln", label: T.labels.kegeln!, group: true, activity: "idle", ok: (a, age, h) => age >= 13 && h >= 14 && h < 20 && !winter && sp.green.length > 0, fit: (a, age) => 0.6 + a.info.temperament.sociability * 0.8 + (a.info.sex === "m" ? 0.2 : 0) - (age > 60 ? 0.3 : 0) },
-      { key: "tanz", label: T.labels.tanz!, group: true, activity: "idle", ok: (a, age, h) => age >= 14 && age < 60 && h >= 18 && h < 22.5 && (wd === 5 || s.festivalUntil > s.T || wd === 6), fit: (a, age) => 0.5 + a.info.temperament.sociability * 1.2 + (age < 30 ? 0.5 : 0) + (a.spouse ? 0.1 : 0.3) },
-      { key: "erzaehlen", label: T.labels.erzaehlen!, group: true, activity: "talking", ok: (a, age, h) => age >= 6 && h >= 18 && h < 21.5 && has("tavern"), fit: (a, age) => 0.6 + (age > 55 ? 0.9 : 0) + (age < 14 ? 0.5 : 0) + a.info.temperament.curiosity * 0.4 },
+      { key: "tanz", label: T.labels.tanz!, group: true, activity: "idle", ok: (a, age, h) => age >= 14 && age < 60 && h >= 18 && h < 22.5 && (wd === 5 || s.festivalUntil > s.T || wd === 6), fit: (a, age) => 0.5 + a.info.temperament.sociability * 1.2 + (age < 30 ? 0.5 : 0) + (a.spouse ? 0.1 : 0.3) + pt(a) },
+      { key: "erzaehlen", label: T.labels.erzaehlen!, group: true, activity: "talking", ok: (a, age, h) => age >= 6 && h >= 18 && h < 21.5 && has("tavern"), fit: (a, age) => 0.6 + (age > 55 ? 0.9 : 0) + (age < 14 ? 0.5 : 0) + a.info.temperament.curiosity * 0.4 + pt(a) },
       { key: "wuerfeln", label: T.labels.wuerfeln!, group: true, activity: "drinking", ok: (a, age, h) => age >= 16 && a.coins >= 3 && h >= 16 && h < 23 && has("tavern"), fit: (a) => 0.4 + a.info.temperament.sociability * 0.6 + (1 - a.info.conscience) * 0.5 + (a.beliefs.Glaube! < 0 ? 0.3 : 0) },
-      { key: "spaziergang", label: T.labels.spaziergang!, group: false, activity: "idle", ok: (a, age, h) => age >= 8 && h >= 7 && h < 20, fit: (a, age) => 0.6 + a.info.temperament.curiosity * 0.6 + (a.spouse ? 0.3 : 0) + (age > 50 ? 0.2 : 0) },
+      { key: "spaziergang", label: T.labels.spaziergang!, group: false, activity: "idle", ok: (a, age, h) => age >= 8 && h >= 7 && h < 20, fit: (a, age) => 0.6 + a.info.temperament.curiosity * 0.6 + (a.spouse ? 0.3 : 0) + (age > 50 ? 0.2 : 0) + pt(a) },
       { key: "angeln", label: T.labels.angeln!, group: false, activity: "idle", ok: (a, age, h) => age >= 9 && h >= 6 && h < 19 && !winter && sp.river.length > 0, fit: (a) => 0.5 + (1 - a.info.temperament.sociability) * 0.8 + (1 - a.info.temperament.anxiety) * 0.2 },
       { key: "basteln", label: T.labels.basteln!, group: false, activity: "idle", ok: (a, age) => age >= 10, fit: (a, age) => 0.4 + (1 - a.info.temperament.sociability) * 0.8 + a.info.temperament.stubbornness * 0.2 + (winter ? 0.5 : 0) + (age > 60 ? 0.3 : 0) },
       { key: "markt", label: T.labels.markt!, group: true, activity: "trading", ok: (a, age, h) => age >= 12 && wd === 2 && h >= 8.5 && h < 13 && has("market"), fit: (a) => 0.6 + a.info.temperament.sociability * 0.6 + a.info.temperament.curiosity * 0.4 + Math.min(0.4, a.coins / 100) },
@@ -350,8 +351,10 @@ export class Freizeit {
     const k = a.task?.kind?.startsWith("fz_") ? a.task.kind.slice(3) : undefined;
     const fav = Object.entries(f.like ?? {}).sort((p, q) => q[1] - p[1])[0];
     const seen = new Set<string>();
-    const recent = f.recent.filter(([x]) => (seen.has(x) ? false : (seen.add(x), true))).slice(0, 4).map(([x]) => this.labelOf(x));
-    return { freizeit: { now: k ? (k === "kinder" ? T.kidsNow : this.labelOf(k)) : undefined, recent, liebste: fav && fav[1] > 0.1 ? this.labelOf(fav[0]) : undefined } };
+    const acts = f.recent.filter(([x]) => (seen.has(x) ? false : (seen.add(x), true))).slice(0, 4).map(([x]) => this.labelOf(x));
+    const recent = [...this.s.naehe.recentDates(a), ...acts].slice(0, 4); // [Romance] dates first
+    const date = a.task?.kind === "date" ? this.s.naehe.romanceText(a) : undefined;
+    return { freizeit: { now: date ?? (k ? (k === "kinder" ? T.kidsNow : this.labelOf(k)) : undefined), recent, liebste: fav && fav[1] > 0.1 ? this.labelOf(fav[0]) : undefined } };
   }
 
   private c(k: string, n = 1) { this.cnt[k] = (this.cnt[k] ?? 0) + n; }

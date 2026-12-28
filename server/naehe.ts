@@ -48,7 +48,7 @@ const DATING_CAP = 0.2;            // at most this share of the singles is court
 const AFFAIR_PER_TALK = 0.008;     // chance per conversation of a married person with someone they like (scaled by the marriage, conscience …)
 const AFFAIR_CAP = 0.07;           // share of married adults that may be in an affair at the same time
 
-const DATE_HOURS = { dating: [10, 19.5], affair: [8, 21] } as const; // time of day for dates (never at night)
+const DATE_HOURS = { dating: [17, 21], affair: [8, 21] } as const; // courtships after work, affairs in the daytime (never at night)
 const DATE_SLOT_P = { dating: 0.08, affair: 0.05 } as const;         // per 30 minutes inside the window, once the pause is over
 const DATE_PAUSE_DAYS = { dating: [0.5, 2], affair: [1, 4] } as const;
 const FADE_AFTER = 14 * MINUTES_PER_DAY; // without contact this long, the bond fades
@@ -61,7 +61,7 @@ const CAUGHT_SUSPICION = 0.03;     // per affair date: the betrayed spouse becom
 const LOVE_STORIES_PER_DAY = 5;
 
 type Kind = "married" | "dating" | "affair";
-interface DateState { venue: Venue; expires: number; host?: string; spot?: { x: number; y: number }; dur: number; met: boolean; /** who has set out (or is there) and is not done yet */ joined: string[]; /** who has set out at all */ assigned: string[] }
+interface DateState { venue: Venue; expires: number; host?: string; spot?: { x: number; y: number }; dur: number; met: boolean; /** who has set out (or is there) and is not done yet */ joined: string[]; /** who has set out at all */ assigned: string[]; /** when the date was set */ set: number; /** a night of love: intimate for sure */ love?: boolean }
 export interface Couple {
   a: string; b: string; kind: "dating" | "affair"; since: number;
   /** affair: who is married and cheats */ cheat?: string;
@@ -92,9 +92,13 @@ export class Naehe {
   private dayDone = -1;
   private loveDay = -1; private loveCount = 0;
   private hideCache?: { day: number; tiles: { x: number; y: number }[] };
-  stats = { moments: 0, nights: 0, couplesChecked: 0, datingStarted: 0, breakups: 0, affairsStarted: 0, dates: 0, datesStandUp: 0, intimate: 0, rumours: 0, exposed: 0, caught: 0, jilted: 0, kisses: 0, partnerTalks: 0, jealous: 0, faded: 0, publicDates: 0 };
+  stats = { moments: 0, nights: 0, couplesChecked: 0, datingStarted: 0, breakups: 0, affairsStarted: 0, dates: 0, datesStandUp: 0, intimate: 0, rumours: 0, exposed: 0, caught: 0, jilted: 0, kisses: 0, partnerTalks: 0, jealous: 0, faded: 0, publicDates: 0, met: 0, missed: 0 };
   private nightSeen = -1;
   private dateMinutes = new Map<string, { day: number; min: number }>();
+  private loveNightAt?: number;
+  /** recent dates per person (localized lines, newest first) for the freetime panel */
+  private dateLog = new Map<string, string[]>();
+  private quiet = false;
 
   constructor(private s: Sim) { this.rnd = mulberry((s.seed ?? 1) * 31 + 7); }
 
@@ -122,11 +126,27 @@ export class Naehe {
   }
   private mem(a: Agent, text: string) { this.s.remember(a, text); }
   private touch(c: Couple) { c.lastContact = this.s.T; }
+  private logDate(a: Agent, text: string) { const l = this.dateLog.get(a.info.id) ?? []; l.unshift(text); if (l.length > 4) l.pop(); this.dateLog.set(a.info.id, l); }
+  /** the recent dates of a person, for the freetime panel */
+  recentDates(a: Agent): string[] { return this.dateLog.get(a.info.id) ?? []; }
   private dateTimeLeft(a: Agent) { const d = this.s.dayAbs(), e = this.dateMinutes.get(a.info.id); return DATE_MINUTES_CAP - (e && e.day === d ? e.min : 0); }
   private spendDate(a: Agent, min: number) { const d = this.s.dayAbs(), e = this.dateMinutes.get(a.info.id); this.dateMinutes.set(a.info.id, { day: d, min: (e && e.day === d ? e.min : 0) + min }); }
   private publicBuildings() { return this.s.buildings.filter((k) => PUBLIC_KINDS.includes(k.kind)); }
   /** Sim.tryEncounters: partners find each other more easily */
   partnered(a: Agent, b: Agent) { const c = this.byAgent.get(a.info.id); return !!c && (c.a === b.info.id || c.b === b.info.id); }
+  partnerOf(a: Agent) { const c = this.byAgent.get(a.info.id); return c ? this.other(c, a) : undefined; }
+  /** the sweetheart of a courtship (not an affair) */
+  datingPartnerOf(a: Agent) { const c = this.byAgent.get(a.info.id); return c?.kind === "dating" ? this.other(c, a) : undefined; }
+  /** the character panel: the romance in one line (partner, date going on, plan) */
+  romanceText(a: Agent): string | undefined {
+    const c = this.byAgent.get(a.info.id), o = c && this.other(c, a);
+    if (!c || !o) return undefined;
+    const name = this.first(o);
+    if (c.date && !c.date.met) return T.romGoing(name);
+    if (c.date) return T.romTogether(name);
+    if (c.kind === "dating" && c.nextDate !== undefined && c.nextDate > this.s.T) return T.romPlan(name);
+    return c.kind === "dating" ? T.romDating(name) : T.romAffair(name);
+  }
   /** Sim.endConv with somebody in a romance: a talk with the partner keeps the bond warm; a talk with a rival may reach the partner */
   private talkInRomance(c: Couple, a: Agent, b: Agent) {
     const s = this.s;
@@ -201,6 +221,7 @@ export class Naehe {
     const s = this.s;
     const day = s.dayAbs();
     if (day !== this.dayDone) { this.dayDone = day; this.daily(); }
+    if (this.loveNightAt !== undefined && s.T >= this.loveNightAt) { this.loveNightAt = undefined; this.runLoveNight(); }
     for (const c of [...this.couples]) if (c.date) this.checkDate(c);
     const slot = Math.floor(s.T / 30);
     if (slot === this.lastSlot) return;
@@ -263,6 +284,8 @@ export class Naehe {
     if (k === "date") return false;
     if (k.startsWith("fz_") || k === "explore" || k === "play" || k === "home_out" || k === "idle") return true;
     // slipping away from work now and then (not where others depend on it)
+    if (k === "work" && this.s.hour() >= 17) return !t.onDone && !t.carryWalk && !t.carryDo; // after work
+    if (k === "tavern" && this.s.hour() >= 17) return true;
     if (k === "work") return !t.onDone && !t.carryWalk && !t.carryDo && !["priest", "innkeeper", "teacher"].includes(a.info.job) && this.rnd() < 0.5;
     return false;
   }
@@ -353,12 +376,45 @@ export class Naehe {
       spot = this.pick(tiles);
     }
     const dur = c.kind === "affair" ? this.range(30, 75) : venue === "tavern" ? this.range(50, 90) : this.range(45, 90);
-    c.date = { venue, expires: s.T + 150, host: hostId, spot, dur, met: false, joined: [], assigned: [] };
+    c.date = { venue, expires: s.T + 150, host: hostId, spot, dur, met: false, joined: [], assigned: [], set: s.T };
     this.stats.dates++;
     if (venue === "public") this.stats.publicDates++;
     this.spendDate(a, dur); this.spendDate(b, dur);
     // whoever is free goes now, the other one as soon as their current task is over (preDecide)
-    for (const x of [a, b]) if (this.free(x)) this.setOut(c, x);
+    for (const x of [a, b]) {
+      if (this.free(x)) this.setOut(c, x);
+      else if (this.canLeaveWork(c, x)) { this.leaveWork(c, x); this.setOut(c, x); }
+    }
+  }
+
+  /** a date may pull a busy person away: sleep and the date itself never; an affair may also break off work or a talk */
+  private interruptible(c: Couple, x: Agent) {
+    const k = x.task?.kind;
+    if (!k || k === "sleep" || k === "date" || x.mournUntil > this.s.T) return false;
+    if (k === "work") return this.canLeaveWork(c, x);
+    return c.kind === "affair" && this.rnd() < 0.5;
+  }
+
+  /** an affair may pull one of them out of work now; the stronger the affair, the likelier */
+  private canLeaveWork(c: Couple, x: Agent) {
+    const t = x.task, y = this.other(c, x);
+    if (c.kind !== "affair" || !y || t?.kind !== "work" || t.onDone || t.carryWalk || t.carryDo || x.convId !== undefined) return false;
+    return this.rnd() < clamp((this.s.mutual(x, y) - 0.2) * 1.2, 0.05, 0.6);
+  }
+
+  /** the one who slips away from work is seen by a coworker now and then: gossip starts */
+  private leaveWork(c: Couple, x: Agent) {
+    const s = this.s, y = this.other(c, x);
+    if (!y || !x.workId) return;
+    const pool = s.living().filter((w) => w !== x && w !== y && w.workId === x.workId && this.age(w) >= 14);
+    if (!pool.length || this.rnd() >= 0.5) return;
+    const w = this.pick(pool);
+    const text = this.pick(T.affairLeftWork(w.info.name, x.info.name, y.info.name));
+    const id = this.write(text, [x.info.id, y.info.id], { only: [w.info.id] });
+    if (id === undefined) return;
+    this.rumours.set(id, { kind: "affair", ids: [x.info.id, y.info.id] });
+    this.stats.rumours++;
+    this.mem(w, text);
   }
 
   /** a task for `x` to go to the date */
@@ -395,7 +451,19 @@ export class Naehe {
     const a = this.ag(c.a), b = this.ag(c.b);
     if (!a || !b) { c.date = undefined; return; }
     if (d.met) { if (a.task?.kind !== "date" && b.task?.kind !== "date") c.date = undefined; return; } // over (or interrupted by something else)
-    if (s.T > d.expires) { this.abortDate(c, a, b, true); return; }
+    if (s.T > d.expires) {
+      const came = [a, b].filter((x) => x.task?.kind === "date" && x.phase === "do").length;
+      this.stats.missed++;
+      this.logDate(a, T.dateMissed(this.first(b))); this.logDate(b, T.dateMissed(this.first(a)));
+      if (!came) { this.mem(a, T.memMissedBoth(this.first(b))); this.mem(b, T.memMissedBoth(this.first(a))); }
+      console.log(`[romance] date missed: ${a.info.name} & ${b.info.name} (${d.venue}) – ${came ? "one came" : "nobody came"}`);
+      this.abortDate(c, a, b, true); return;
+    }
+    // the one who was busy when the date was set gets pulled away after a short while (throttled per check)
+    for (const x of [a, b]) {
+      if (d.assigned.includes(x.info.id) || s.T - d.set < 20 || this.rnd() > 0.1) continue;
+      if (this.free(x) || this.interruptible(c, x)) this.setOut(c, x);
+    }
     if (a.task?.kind !== "date" || b.task?.kind !== "date" || a.phase !== "do" || b.phase !== "do") return;
     const together = a.inside || b.inside ? a.inside === b.inside : Math.hypot(a.x - b.x, a.y - b.y) < 3.5;
     if (together) this.meet(c, a, b);
@@ -427,6 +495,8 @@ export class Naehe {
     const s = this.s, d = c.date!;
     d.met = true;
     this.touch(c);
+    this.stats.met++;
+    this.logDate(a, T.dateRecent(this.first(b))); this.logDate(b, T.dateRecent(this.first(a)));
     const aff = c.kind === "affair";
     c.dates = (c.dates ?? 0) + 1;
     const privateVenue = d.venue === "visit" || d.venue === "hideaway";
@@ -436,6 +506,7 @@ export class Naehe {
       const alone = d.venue === "hideaway" || (d.host !== undefined && s.insideCount(d.host) <= 2);
       intimate = alone && this.rnd() < INTIMATE_P[c.kind] * clamp(base * 1.5, 0.3, 1.2);
     }
+    if (d.love && this.bothAdults(a, b)) intimate = true;
     this.glow(a, b, c.kind, intimate);
     // what they say
     const lines = intimate ? (aff ? T.sayAffairIntimate : T.sayDateIntimate) : aff ? T.sayAffair : T.sayDate;
@@ -444,7 +515,7 @@ export class Naehe {
     // memories
     const mk = intimate ? (aff ? T.memAffairIntimate : T.memIntimate)
       : aff ? T.memAffairMeet : { stroll: T.memStroll, tavern: T.memTavern, visit: T.memVisit, hideaway: T.memHideaway, public: T.memPublic }[d.venue];
-    if (intimate || this.rnd() < 0.6) { this.mem(a, this.pick(mk(this.first(b)))); this.mem(b, this.pick(mk(this.first(a)))); }
+    this.mem(a, this.pick(mk(this.first(b)))); this.mem(b, this.pick(mk(this.first(a))));
     if (!intimate && this.rnd() < 0.35) { this.stats.kisses++; this.mem(a, this.pick(T.memKiss(this.first(b)))); this.mem(b, this.pick(T.memKiss(this.first(a)))); }
     // intimacy: heart over the house, a line for the observer
     if (intimate) {
@@ -609,10 +680,10 @@ export class Naehe {
         if (this.rnd() < (m < 0.1 ? 0.12 : m < 0.3 ? 0.02 : 0.003)) this.breakup(c, a, b);
       } else {
         const guilt = 0.008 + 0.012 * Math.max(a.info.conscience, b.info.conscience);
-        if (this.rnd() < (m < 0.15 ? 0.1 : guilt)) this.endAffair(c, a, b);
+        if (this.rnd() < (m < 0.15 ? 0.1 : guilt)) this.endAffair(c, a, b, m < 0.15);
       }
     }
-    if (s.dayAbs() % 7 === 0) console.log(`[romance] totals: couples ${this.couples.length} · dates ${this.stats.dates} (public ${this.stats.publicDates}) · partner talks ${this.stats.partnerTalks} · kisses ${this.stats.kisses} · intimate ${this.stats.intimate} · jealous ${this.stats.jealous} · faded ${this.stats.faded} · breakups ${this.stats.breakups}`);
+    if (s.dayAbs() % 7 === 0) console.log(`[romance] totals: couples ${this.couples.length} · dates ${this.stats.dates} (public ${this.stats.publicDates}) · partner talks ${this.stats.partnerTalks} · kisses ${this.stats.kisses} · intimate ${this.stats.intimate} · jealous ${this.stats.jealous} · faded ${this.stats.faded} · breakups ${this.stats.breakups} · dates met ${this.stats.met} / missed ${this.stats.missed}`);
   }
 
   private breakup(c: Couple, a: Agent, b: Agent) {
@@ -623,9 +694,9 @@ export class Naehe {
     this.write(T.breakup(a.info.name, b.info.name), [a.info.id, b.info.id]);
   }
 
-  private endAffair(c: Couple, a: Agent, b: Agent) {
+  private endAffair(c: Couple, a: Agent, b: Agent, faded = false) {
     this.drop(c);
-    this.mem(a, T.affairOver(this.first(b))); this.mem(b, T.affairOver(this.first(a)));
+    this.mem(a, faded ? T.affairFaded(this.first(b)) : T.affairOver(this.first(b))); this.mem(b, faded ? T.affairFaded(this.first(a)) : T.affairOver(this.first(a)));
     for (const x of [a, b]) x.needs.faith = clamp(x.needs.faith - 0.15);
   }
 
@@ -744,8 +815,100 @@ export class Naehe {
     return this.logCourt(`${who} starts an affair with ${best.info.name} (affinity ${bestM.toFixed(2)}, spouse ${sp.info.name})`, true);
   }
 
+  /** [Romance] god button: the selected person and their partner drop everything and meet now (test aid) */
+  godDateNow(a: Agent): boolean {
+    const s = this.s, c = this.byAgent.get(a.info.id), b = c && this.other(c, a);
+    if (!c || !b) { console.log(`[romance] date now: ${a.info.name} has no partner`); return false; }
+    if (c.date) this.abortDate(c, a, b, false);
+    const choice = this.chooseVenue(c, a, b) ?? { venue: "stroll" as Venue };
+    const [lo, hi] = DATE_PAUSE_DAYS[c.kind];
+    c.nextDate = s.T + this.range(lo, hi) * MINUTES_PER_DAY;
+    this.startDate(c, a, b, choice.venue, choice.host);
+    if (!c.date) { console.log(`[romance] date now: ${a.info.name} & ${b.info.name} – no place to meet (${choice.venue})`); return false; }
+    for (const x of [a, b]) if (!c.date.assigned.includes(x.info.id)) this.setOut(c, x);
+    console.log(`[romance] date now: ${a.info.name} & ${b.info.name} drop their work and meet (${choice.venue})`);
+    return true;
+  }
+
+  /** [Romance] god button: at the next 22:00 every couple has a night together, every married couple shares a night, and everybody without a partner looks for one */
+  godLoveNight(): boolean {
+    const s = this.s, day = Math.floor(s.T / MINUTES_PER_DAY);
+    let at = day * MINUTES_PER_DAY + 22 * 60;
+    if (at <= s.T) at += MINUTES_PER_DAY;
+    this.loveNightAt = at;
+    console.log(`[romance] night of love set for ${Math.floor(at / MINUTES_PER_DAY)} at 22:00`);
+    return true;
+  }
+
+  /** the night of love: married couples share a night, dating and affair couples meet in private, the rest look for a partner */
+  private runLoveNight() {
+    const s = this.s, night = s.dayAbs();
+    let married = 0;
+    const pairs: { c: Couple; a: Agent; b: Agent; fresh: boolean }[] = [];
+    for (const f of s.living()) {
+      if (f.info.sex !== "f" || !f.spouse) continue;
+      const m = s.agents.get(f.spouse);
+      if (!m?.alive) continue;
+      this.marriedNight(f, m, night); married++;
+    }
+    const before = new Set(this.couples);
+    this.quiet = true;
+    let courted = 0;
+    for (const x of s.living()) if (!this.byAgent.has(x.info.id) && this.godCourt(x)) courted++;
+    this.quiet = false;
+    let dated = 0;
+    for (const c of [...this.couples]) {
+      const a = this.ag(c.a), b = this.ag(c.b);
+      if (!a || !b || c.date) continue;
+      this.startDate(c, a, b, this.bothAdults(a, b) ? "hideaway" : "stroll");
+      const d = c.date as DateState | undefined;
+      if (!d) continue;
+      d.love = true;
+      for (const x of [a, b]) if (!d.assigned.includes(x.info.id)) this.setOut(c, x);
+      pairs.push({ c, a, b, fresh: !before.has(c) });
+      dated++;
+    }
+    console.log(`[romance] night of love: ${married} married nights, ${dated} dates, ${courted} new couples`);
+    this.nightSummary(married, pairs);
+  }
+
+  /** the chronicle's word on the night: a few news lines of different kinds, never the whole truth (kind "event" so the gazette can print it) */
+  private nightSummary(married: number, pairs: { c: Couple; a: Agent; b: Agent; fresh: boolean }[]) {
+    const s = this.s;
+    const cands: { ids: string[]; text: string }[] = [];
+    const affairs = pairs.filter((p) => p.c.kind === "affair").map((p) => {
+      const cheater = this.ag(p.c.cheat) ?? p.a;
+      return { ids: [p.a.info.id, p.b.info.id], cheater, lover: cheater === p.a ? p.b : p.a };
+    });
+    if (affairs.length >= 3) {
+      const [x, y] = affairs;
+      cands.push({ ids: [...x!.ids, ...y!.ids], text: this.pick(T.nightCheatMass(x!.lover.info.name, x!.cheater.info.name, y!.lover.info.name, y!.cheater.info.name)) });
+    } else if (affairs.length >= 1) {
+      const x = affairs[0]!;
+      cands.push({ ids: x.ids, text: this.pick(T.nightCheatOne(x.lover.info.name, x.cheater.info.name)) });
+    }
+    if (married + pairs.length >= 3) cands.push({ ids: [], text: this.pick(T.nightLove(married + pairs.length)) });
+    const young = pairs.find((p) => {
+      const lo = Math.min(this.age(p.a), this.age(p.b));
+      return p.c.kind === "dating" && lo >= DATING_MIN_AGE && lo < INTIMATE_MIN_AGE;
+    });
+    if (young) {
+      const age = Math.floor(Math.min(this.age(young.a), this.age(young.b)));
+      cands.push({ ids: [young.a.info.id, young.b.info.id], text: this.pick(T.nightFirstDate(age, young.a.info.name, young.b.info.name)) });
+    }
+    const fresh = pairs.find((p) => p.fresh && p.c.kind === "dating");
+    if (fresh) cands.push({ ids: [fresh.a.info.id, fresh.b.info.id], text: this.pick(T.nightNew(fresh.a.info.name, fresh.b.info.name)) });
+    const chosen = cands.sort(() => this.rnd() - 0.5).slice(0, 2);
+    if (!chosen.length) chosen.push({ ids: [], text: this.pick(T.nightQuiet) });
+    const involved = [...new Set(pairs.flatMap((p) => [p.a.info.id, p.b.info.id]))];
+    for (const x of chosen) {
+      const heard = s.living().filter((a) => this.age(a) >= 14 && this.rnd() < 0.35).map((a) => a.info.id);
+      s.addChron("event", x.text, involved, 60, [...new Set([...involved, ...heard])]);
+    }
+  }
+
   private logCourt(msg: string, ok = false): boolean {
-    console.log(`[romance] ${ok ? "" : "no courtship, "}${msg}`);
+    if (!this.quiet) console.log(`[romance] ${ok ? "" : "no courtship, "}${msg}`);
     return ok;
   }
 

@@ -15,7 +15,7 @@ import { drawEconomy, drawWorkshopMarks } from "./economy.ts"; // [Economy] stor
 import { drawSiteMarks, updateSitePanel } from "./sites.ts"; // [Transport] work sites: panel, minimap icons, carts
 import { GOD_FIGUREN, renderFigur } from "./figures.ts"; // [Figures] special figures: god buttons + badge
 import { GOD_SEELEN, drawSeelen, renderSeele } from "./seelen.ts"; // [Angel/Demon] god buttons, scales of souls, soul line
-import { GOD_ROMANZE } from "./romance.ts"; // [Romance] god button for the selected person
+import { GOD_ROMANZE, GOD_NACHT } from "./romance.ts"; // [Romance] god buttons: one person, and the night of love for all
 import { GOD_ENTW, drawEntw, renderEntw } from "./entwicklung.ts"; // [Development] god buttons, tab "Entwicklung", agent badge
 import { GOD_GELD, drawGeld, renderGeld, updateGeldPanel } from "./geld.ts"; // [Money] tab "Kasse", goods in agent / house panel
 import { GOD_WESEN, drawWesen, updateWesenPanel } from "./wesen.ts"; // [Being] god buttons, dashboard box, altar panel
@@ -75,13 +75,13 @@ export function initUI() {
   }
   // god mode
   const gp = $("godPanel");
-  for (const [title, list] of [[T.godGroups.nature, GOD], [T.godGroups.fate, GOD_DRAMA], [T.godGroups.figures, GOD_FIGUREN /* [Figures] */], [T.godGroups.angelDemon, GOD_SEELEN /* [Angel/Demon] */], [T.godGroups.being, GOD_WESEN /* [Being] */], [T.godGroups.guilds, GOD_GILDEN /* [Guilds] */], [T.godGroups.development, GOD_ENTW /* [Development] */], [T.godGroups.treasury, GOD_GELD /* [Money] */], [T.godGroups.person, GOD_ROMANZE /* [Romance] */]] as const) { // [Drama] grouped
+  for (const [title, list] of [[T.godGroups.nature, GOD], [T.godGroups.fate, GOD_DRAMA], [T.godGroups.figures, GOD_FIGUREN /* [Figures] */], [T.godGroups.angelDemon, GOD_SEELEN /* [Angel/Demon] */], [T.godGroups.being, GOD_WESEN /* [Being] */], [T.godGroups.guilds, GOD_GILDEN /* [Guilds] */], [T.godGroups.development, GOD_ENTW /* [Development] */], [T.godGroups.treasury, GOD_GELD /* [Money] */], [T.godGroups.person, GOD_ROMANZE /* [Romance] */], [T.godGroups.romance, GOD_NACHT /* [Romance] */]] as const) { // [Drama] grouped
   gp.insertAdjacentHTML("beforeend", `<div class="godH">${title}</div>`);
   for (const g of list) {
     const b = document.createElement("button");
     b.textContent = g.label; b.title = g.tip;
     b.onclick = () => {
-      if (g.ev === "romance_friend" && !S.selected) return; // [Romance] needs a selected person
+      if ((g.ev === "romance_friend" || g.ev === "romance_date_now") && !S.selected) return; // [Romance] needs a selected person
       send({ type: "god", event: g.ev, pw: localStorage.getItem("thecity.godpw") ?? "", target: S.selected ?? undefined }); // [Password hardening]
       if (g.ev === "storm") S.rainUntil = performance.now() + 60000;
       b.classList.add("flash"); setTimeout(() => b.classList.remove("flash"), 600);
@@ -343,9 +343,9 @@ export function updateDetail() {
   renderGeld(d); // [Money] goods in the house, preferences, habits
   { const g = document.getElementById("pGoals"); if (g) g.insertAdjacentHTML("afterbegin", freizeitHtml(d)); } // [Housing] [Leisure]
   $("pMem").innerHTML = d.memories.length ? d.memories.slice(0, 12).map((m) => `<li>${esc(m)}</li>`).join("") : `<li class="dim">${T.noMemories}</li>`;
-  $("pRel").innerHTML = d.relationships.length
+  $("pRel").innerHTML = (d.romance ? `<li class="rom">${esc(d.romance)}</li>` : "") + (d.relationships.length
     ? d.relationships.slice(0, 10).map((r) => `<li><a data-agent="${r.id}">${esc(r.name)}</a> <span class="dim">${esc(r.label)}</span>${biBar("", r.affinity, r.affinity.toFixed(2))}</li>`).join("")
-    : `<li class="dim">${T.nobody}</li>`;
+    : `<li class="dim">${T.nobody}</li>`);
   const ideas = d.ideas ?? [];
   const ST_COL: Record<string, string> = { "überzeugt": "#a8e08a", "vermutet": "#f0d890", "zweifelt": "#c0b8a8", "verworfen": "#a08888" };
   $("pIdeas").innerHTML = ideas.length

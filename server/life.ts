@@ -738,6 +738,9 @@ export class Life {
       const best = opts.map((o) => ({ o, v: (a.rel[o.info.id] ?? 0) + r.range(0, 0.35) })).sort((p, q) => q.v - p.v)[0];
       if (best) cands.push({ kind: "familie", w: 1.2 + t.sociability + (b.Teilen ?? 0) * 0.3 + (age < 30 ? 0.6 : 0), target: best.o.info.id, horizon: 220 });
     }
+    // romance: a sweetheart is a goal to keep (courtship, then the wedding)
+    const sweet = s.naehe.datingPartnerOf(a);
+    if (sweet && !has("familie")) cands.push({ kind: "familie", w: 2.5, target: sweet.info.id, horizon: 220 });
     // kind: married, few children
     if (!single && !has("kind")) {
       const wife = a.info.sex === "f" ? a : s.agents.get(a.spouse!)!;

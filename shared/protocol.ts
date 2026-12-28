@@ -454,6 +454,8 @@ export interface AgentDetail {
   age: number;
   memories: string[];     // most recent first, world language, short
   relationships: { id: string; name: string; affinity: number /* -1..1 */; label: string }[];
+  /** [Romance] the romance in one line: courting / secret affair / on the way to a date / plan */
+  romance?: string;
   beliefs: { topic: string; value: number /* -1..1 */ }[];
   /** knowledge as a process: hypotheses this agent holds */
   ideas?: IdeaView[];
@@ -628,7 +630,9 @@ export type GodEvent = "harvest_fail" | "stranger" | "storm" | "festival" | "pla
   // [Money] the lord's envoy now (or the next escalation) / a festival paid by the treasury / storm damage to a council work
   | "geld_zins" | "geld_fest" | "geld_schaden"
   // [Romance] the selected person courts their best-fitting friend now (server/naehe.ts godCourt)
-  | "romance_friend";
+  | "romance_friend" | "romance_date_now"
+  // [Romance] a night of love at 22:00: every couple meets, every married couple shares a night, everybody without a partner looks for one (server/naehe.ts godLoveNight)
+  | "romance_night";
 
 export type ClientMsg =
   | { type: "setSpeed"; speed: number; pw?: string }   // 0 (pause), 1, 10, 60, 600 — [Speed password] needs the god password
