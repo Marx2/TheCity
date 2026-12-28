@@ -41,7 +41,7 @@ So TheCity is built the other way round:
 - **The world runs on hard rules.** Food is grown, milled and baked. Wood is cut. Tools are forged from ore and charcoal. Houses decay. Winters are long. All of this is plain TypeScript simulation (`server/`).
 - **The models only decide what a villager wants and what they say.** A small decision model picks between concrete options. A chat model writes the dialogues and the newspaper. Without any model the village still runs, on rules and sentence templates.
 
-Time: at speed 1× one village year takes about one real week. You can run it faster (10×, 25×, 50×, 250×). Quiet nights, when nearly everyone sleeps, automatically fast-forward to the morning.
+Time: at speed 1× one village year takes about one real week. You can run it faster (2×, 5×, 10×, 25×, 50×, 250×). Quiet nights, when nearly everyone sleeps, automatically fast-forward to the morning.
 
 ---
 

@@ -62,7 +62,7 @@ export function onGodAuth(ok: boolean, ctx?: "speed") {
   pendingGodOpen = false;
 }
 
-const SPEEDS: [number, string][] = [[0, ""], [1, "1×"], [10, "10×"], [25, "25×"], [50, "50×"], [250, "250×"]]; // [Speed selection]
+const SPEEDS: [number, string][] = [[0, ""], [1, "1×"], [2, "2×"], [5, "5×"], [10, "10×"], [25, "25×"], [50, "50×"], [250, "250×"]]; // [Speed selection]
 
 export function initUI() {
   // speed buttons
