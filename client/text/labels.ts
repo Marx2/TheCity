@@ -43,6 +43,7 @@ const en = {
     birth: "Birth", death: "Death", event: "Event", discovery: "Discovery", conflict: "Quarrel",
     festival: "Festival", arrival: "Arrival", misc: "Note",
     wesen: "The Being", // [Being]
+    love: "Romance", // [Romance]
   } as Record<ChronicleEntry["kind"], string>,
 };
 
@@ -95,6 +96,7 @@ const de: typeof en = {
     birth: "Geburt", death: "Tod", event: "Ereignis", discovery: "Entdeckung", conflict: "Streit",
     festival: "Fest", arrival: "Ankunft", misc: "Notiz",
     wesen: "Das Wesen",
+    love: "Liebe", // [Romance]
   },
 };
 
@@ -147,6 +149,7 @@ const pl: typeof en = {
     birth: "Narodziny", death: "Śmierć", event: "Zdarzenie", discovery: "Odkrycie", conflict: "Kłótnia",
     festival: "Festyn", arrival: "Przybycie", misc: "Notatka",
     wesen: "Istota",
+    love: "Miłość", // [Romance]
   },
 };
 

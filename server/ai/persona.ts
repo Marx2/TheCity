@@ -60,6 +60,8 @@ export function persona(sim: Sim, a: Agent, present: Agent[] = [], compact = fal
   if (wesen) lines.push(wesen);
   const gilde = sim.gilden?.personaLine(a); // [Guilds] guild memberships (secret ones too: the person knows)
   if (gilde) lines.push(gilde);
+  const liebe = sim.naehe?.personaLine(a); // [Romance] courtship / secret affair
+  if (liebe) lines.push(liebe);
   const entw = sim.entw?.personaLine(a); // [Development] office, apprenticeship, passing through
   if (entw) lines.push(entw);
   const geld = sim.geld?.personaLine(a); // [Money] habits, jewellery, billeting, bailiff

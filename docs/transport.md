@@ -49,16 +49,68 @@ Two sources:
 Daytime only (6:30–19 h). `transport.ts` uses its own random generator (does not change the simulation).
 Client: everything instanced (frame, wheel, 8 load types, wagon, wheels, ox, carter → 14 draw calls), its own village clock between ticks (speed, pause); a new client does not see carts that set out before it connected.
 
-## 3. Hearts (`server/naehe.ts`)
-Abstract and family-friendly: **Married couples only** (mutual `spouse`), **both at least 18**, both alive and **both at home** (`inside === homeId`), between 21 and 1 h (checked every 30 minutes). Not in mourning, during a plague, injured or very hungry; affection ≥ 0.15, mood ≥ −0.25.
-Chance per night = 0.16 × affection^1.3 (0.15…0.75 → 0…1) × age (up to 35: 1, up to 50 falling to ~0.5, then down to 0.12) × mood (0.3…1.2) × fatigue (0.5 when exhausted); at least 2 nights apart.
-Effect: mood +0.06, affection +0.012 on both sides, sociability satisfied, soft “love” (0.3) – the house badge shows pink faces. **No chronicle entry, no memory, no text** (checked: 0 new chronicle entries with a connection).
-Births: `birthMult(f)` in the daily birth roll: ×1.35 up to 4 days after a moment, otherwise ×0.85 (about equal on average). Not saved (after a restart ×0.85 until the next moment).
-Client: message `{ type: "heart"; building }` → three pink heart sprites rise above the roof, pulse slightly, fade (≈ 5 s); size grows with camera distance.
+## 3. Hearts & romance (`server/naehe.ts`, texts in `server/text/naehe.ts`)
+Originally only quiet nights of married couples (abstract, nothing written). Now a small relationship system: marriage, courtship, dates, nights together, secret affairs and the gossip about them. Texts are told plainly (no more "abstract, family-friendly") but never graphically. **Nothing intimate ever involves anybody under 18.**
+
+### 3.1 Three kinds of couples
+Everybody involved is alive, not in mourning, not related (`Sim.related`: same home / family) and no priest, child, pilgrim, peddler or special figure.
+
+| Kind | Who | When | Where |
+|---|---|---|---|
+| **married** | mutual `spouse`, both **18+** | at night, 21–1 h, every 30 min | at home, both inside their shared house |
+| **dating** ("sweetheart") | two unmarried/widowed people, **16+** (up to 49), opposite sex | **by day**, 10:00–19:30 (Sundays twice as likely) | on a date (see 3.3) |
+| **affair** ("lover") | a married adult (20–57) and somebody else (18–59), single or married | **any time of the day**, 8:00–21:00 | on a date, mostly secluded |
+
+Age rules for 16–17 year olds: they may court, but only each other (both under 18, gap ≤ 3 years; a new courtship with an adult never starts), and their dates are strolls, a jug at the inn or a visit – never a hideaway, never intimate. Adults court within 12 years of age.
+
+### 3.2 How a courtship or an affair starts: a real meeting
+Nobody falls in love by magic. `Sim.endConv` calls `naehe.onTalk(a, b)` after every real conversation (≥ 2 lines):
+- **courtship**: two fitting singles with mutual affinity ≥ 0.3 (each ≥ 0.2): chance 25 % × affinity (0.3…1.3) per conversation, at most 20 % of the singles courting at a time.
+- **affair**: a married person and someone they like (affinity ≥ 0.35, the cheater ≥ 0.3 for the lover): chance 0.8 % per conversation × dissatisfaction with the marriage (happy marriage → ×0.25, bad → ×1.3) × sociability (0.6…1.4) × (1.4 − conscience) × affinity × (½ if the lover is married too); at most 7 % of the married adults at a time. That makes affairs **rare** (≈ 1–2 a year in a village of 100). An affair ends by itself (0.8–2 % per day, more with a strong conscience, 10 % when affinity < 0.15) or when exposed.
+A courtship breaks up with 0.3 % per day (2 % if affinity < 0.3, 12 % if < 0.1). `marryMult` in the marriage roll: a courting pair marries 1.5× as often (after ≥ 10 days; 0.7× before), without courtship as before (1×), a person courting someone else 0.15×. At the wedding the courtship ends; a sweetheart left behind is sad (−0.2 affinity, memory, chronicle entry).
+
+### 3.3 Dates (dating and affairs): both must really be there
+A couple whose pause is over (dating 1–3.5 days, affair 2–7) and who are fit (see below) rolls every 30 minutes inside its window (dating 5 %, affair 3 %, × affinity/age/mood factor). The date gets a **venue**:
+- *stroll* – river, hills, meadow or the square (public; dating 3, affair 0.5 weight),
+- *tavern* – a jug at the inn, from noon (public; dating 1.2, affair 0.15),
+- *visit* – at one home (dating: the one with fewer residents; affair: the single person's home; much likelier if nobody is inside),
+- *hideaway* – a tile far from any building (adults only; affair 2.2, dating 1; rarer in winter).
+Both partners get a task `kind: "date"` (`noTalk`, activity "talking", 30–90 min, intent text "goes to meet X" / "slips away to meet X"). Whoever is free (leisure, exploring, idle, now and then slipping away from work – not priest, innkeeper, teacher) goes at once; the other goes as soon as the current task is over (`Naehe.preDecide` in `Sim.decide`). **The date is on only when both have arrived** (same building, or < 3.5 tiles apart outdoors) within 150 minutes. If only one comes, the one who waited is let down (−0.02 affinity, sadness, memory "waited but X never came").
+
+At the meeting:
+- both get a soft glow (mood +0.025, affinity +0.008, sociability satisfied, "love"); affairs add an uneasy conscience (`needs.faith`);
+- both say a line (speech bubble; separate sets for dating/affair/intimate);
+- a memory in the language of the venue (60 %);
+- **intimacy**: only at a private venue (visit/hideaway), both 18+, nobody else inside the visited house, affinity ≥ 0.35 (dating, from the 2nd date) / ≥ 0.4 (affair): chance 35 % (dating) / 60 % (affair) × affinity/age/mood factor. Effect: mood +0.07 (affair +0.05), affinity +0.012, an always-written memory, a heart above the host house (violet for an affair), and for the observer a private chronicle line the first time ("X and Y have become lovers" / "Behind Z's back, X and Y have slept together for the first time"), afterwards 15 %.
+
+### 3.4 Married nights (chance per night, effect, births)
+Married couples are checked 21:00–1:00 every 30 minutes, **both at home in the same house**. They must not be mourning, there is no plague, storm or injury, nobody is very hungry (> 0.75), mutual affinity ≥ 0.15 and mood ≥ −0.25.
+Chance per night = 0.16 × affinity factor (affinity^1.3 scaled 0.15…0.75 → 0…1) × age factor (up to 35: 1, up to 50 falling to ~0.5, then down to 0.12) × mood factor (0.3…1.2) × fatigue (0.5 when exhausted); at least 2 nights apart. The 30-minute checks are turned into the nightly chance (`1 − (1 − p)^(1/8)`).
+Effect: mood +0.07, affinity +0.012 on both sides, sociability satisfied, soft "love" – the house badge shows pink faces – and a heart above the house. Written: a memory for both (30 %), and a private chronicle line for the observer (4 %, never told).
+**Births**: `birthMult(f)` in the daily birth roll: ×1.35 up to 4 days after a night, otherwise ×0.85 (about equal on average). It is saved (`SaveState.naehe.last`). There are **no births from dating or affairs** (no pregnancies outside marriage yet).
+The same fitness test (`fit`) gates dates: dates need affinity ≥ 0.2 (dating) / ≥ 0.3 (affair), minimum age 16 / 18.
+
+### 3.5 What is written down
+Chronicle kind `love` (new in `ChronicleEntry`; label and colour in the client for en/de/pl):
+- public: courtship begins, break-up, a jilted sweetheart;
+- for the observer only (`Sim.addChron(…, only)`, never told by anybody): quiet nights, the secret start of an affair, the first intimacy;
+- **rumours**: at a date somebody may notice – outdoors a person within 11 tiles (7 at a hideaway), at the inn another guest, at a visit a neighbour within 12 tiles. Chance: stroll 30 % (affair 40 %), hideaway 20 % (40 % if intimate), inn 15 % (affair 50 %), visit 12 %. Never the betrayed spouse's household. The entry is known to that one person only (and in their memory) and then spreads through the normal conversations (`Sim.pickTopic` → `hear`, also into the LLM dialogue prompts). Texts differ: seen walking/kissing, seen slipping into a house, seen in the act outdoors (3 versions each for dating and for affairs; three languages).
+- the couple never tells it about themselves; the betrayed spouse is shielded (`mayTell`: only a close friend, 30 % of the time);
+- persona line for the dialogue/decision models (`personaLine`): "courting X" / "secretly meeting X behind Y's back"; relationship labels "sweetheart"/"lover" in the detail view.
+- The weekly gazette does not print `love` entries (the gossip stays at the well); the monthly report weighs them low.
+
+### 3.6 Exposure
+At every affair date: the betrayed spouse **sees it** if they are near (same building, or < 7 tiles outdoors; 60 %) or becomes suspicious (3 %); or they **hear the rumour** (`onNews` from `Sim.hear`). Then (`discover`): affinity to the cheater −0.35 (−0.45 in person) and to the lover −0.5 (−0.6), anger or grief, shame for the two, a feud entry in `drama` (`onDispute`), reputation −0.25 / −0.15, memories for all three, a public chronicle entry (kind `conflict`, "caught … together" or "has found out …") which spreads like any news; the affair ends. The marriage stays (there is no divorce), but affinity < 0.15 means no more tender nights. A lover who dies is mourned in silence.
+
+### 3.7 Client and saves
+Message `{ type: "heart"; building; secret? }` → three pink (violet if `secret`) heart sprites rise above the roof, pulse slightly, fade (≈ 5 s); size grows with camera distance. State is saved (`SaveState.naehe`: couples with their dates counters, rumour index, last married nights); the date in progress is not saved; old saves start without couples.
+
+### 3.8 Tuning knobs (top of `server/naehe.ts`)
+`NIGHT_BASE_MARRIED`, `REL_MIN`, `REL_INTIMATE`, `DATING_MIN_AGE` (16), `INTIMATE_MIN_AGE` (18), `DATING_PER_TALK`, `DATING_CAP`, `AFFAIR_PER_TALK`, `AFFAIR_CAP`, `DATE_HOURS`, `DATE_SLOT_P`, `DATE_PAUSE_DAYS`, `INTIMATE_P`, `CAUGHT_SUSPICION`.
 
 ## Hooks in shared files (all `[Transport]`)
-- `server/sim.ts`: 2 imports, 2 fields (`transport`, `naehe`), 1 line in `step()`, `birthMult` in the birth roll.
-- `shared/protocol.ts`: `BuildingKind` + `mine|kiln|smelter`, `SmithyView.smelting?`, messages `cart` and `heart`, `CartTrip`.
+- `server/sim.ts`: 2 imports, 2 fields (`transport`, `naehe`), 1 line in `step()`, `birthMult` in the birth roll; [Romance]: `preDecide` (in `decide`), `onTalk` (in `endConv`), `marryMult`, `onMarry`, `onDeath`, `onNews`, `mayTell` (in `pickTopic`), `relKind` (detail view), `save`/`load`, `addChron(…, only)`.
+- `shared/protocol.ts`: `BuildingKind` + `mine|kiln|smelter`, `SmithyView.smelting?`, messages `cart` and `heart` (`secret?`), `CartTrip`, `ChronicleEntry.kind` + `love`.
 - `server/smithy.ts`: smelting at the bloomery (if present), `smelting` in `view()`.
 - `client/ui3d.ts`: import, `KIND`/`KIND_ICON` entries, `updateSitePanel(b)` in the building panel, `drawSiteMarks()` in the minimap.
 - `client/main3d.ts`: import, `TransportFx`, click/button navigation, `case "cart"/"heart"`, `transportFx.update(...)` before `world.frame`, `__city.transportFx`.
@@ -90,5 +142,6 @@ Screenshots in `/tmp/claude-1001/s/436387090875/scratchpad/transport/`: `mine3.p
 - Carts drive through other carts and people; at junctions they only turn softly.
 - A newly connected client does not see trips already under way (only new ones).
 - Ore/charcoal trips are rare when the chain is full (they follow real production).
-- `naehe.ts` does not save the last moment (only the spacing and the birth bonus are affected).
+- No pregnancies outside marriage, no divorce, no false rumours.
+- A date can pull a villager out of ordinary work for about an hour (that task's `onDone` is not run).
 - The pit house sits in the narrow rocky basin at (9,44); the trees south of it partly hide it from very shallow viewing angles.

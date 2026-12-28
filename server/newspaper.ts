@@ -251,7 +251,7 @@ export class Chronik {
     const living = s.living();
     const week = s.chronicle.filter((e) => {
       const x = dayAbsOf(e);
-      if (x < d - 7 || x >= d || e.text.startsWith(ST.nobodyKnows)) return false;
+      if (x < d - 7 || x >= d || e.text.startsWith(ST.nobodyKnows) || e.kind === "love") return false; // [Romance] gossip stays at the well, not in the paper
       if (["death", "birth", "arrival", "festival"].includes(e.kind) || !e.agentIds.length) return true;
       return au.knows.includes(e.id) || living.filter((a) => a.knows.includes(e.id)).length >= 2;
     });
@@ -321,7 +321,7 @@ export class Chronik {
 
   /** the week's most newsworthy entries, one per signature, in chronological order */
   private pick(week: ChronicleEntry[], n: number) {
-    const W: Record<ChronicleEntry["kind"], number> = { death: 6, birth: 5, arrival: 5, discovery: 4, festival: 3, event: 3, conflict: 3, misc: 1, wesen: 4 /* [Being] */ };
+    const W: Record<ChronicleEntry["kind"], number> = { death: 6, birth: 5, arrival: 5, discovery: 4, festival: 3, event: 3, conflict: 3, misc: 1, wesen: 4 /* [Being] */, love: 0 };
     const seen = new Set<string>();
     const scored = week.map((e, i) => ({ e, i, w: W[e.kind] + (T.witnessRe.test(e.text) ? 3 : 0) + 0.01 * i }))
       .sort((x, y) => y.w - x.w).filter((x) => { const k = this.sig(x.e.text); if (seen.has(k)) return false; seen.add(k); return true; });
@@ -346,6 +346,7 @@ export class Chronik {
       conflict: () => T.head.conflict,
       misc: () => T.head.misc,
       wesen: () => T.head.wesen, // [Being]
+      love: () => T.head.misc, // [Romance] (never printed: gossip is filtered out of the weekly paper)
     };
     const articles: ZeitungIssue["articles"] = top.map((e) => {
       const b = this.bias(au, e.agentIds), who = s.agents.get(e.agentIds.find((id) => id !== au.info.id) ?? "");

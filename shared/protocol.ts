@@ -445,7 +445,8 @@ export interface ChronicleEntry {
   text: string;           // world language
   agentIds: string[];
   kind: "birth" | "death" | "event" | "discovery" | "conflict" | "festival" | "arrival" | "misc"
-    | "wesen"; // [Being] the higher being: sensing, altar, miracles, oracle words
+    | "wesen" // [Being] the higher being: sensing, altar, miracles, oracle words
+    | "love"; // [Romance] courtship, break-ups, secret affairs and the gossip about them (server/naehe.ts)
 }
 
 export interface AgentDetail {
@@ -524,7 +525,7 @@ export type ServerMsg =
   | { type: "houseLook"; id: string; look: HouseLook }
   // [Transport] a cart sets off (client animates it along the path); a soft heart above a house (server/naehe.ts)
   | { type: "cart"; cart: CartTrip }
-  | { type: "heart"; building: string }
+  | { type: "heart"; building: string; secret?: boolean } // secret: an affair (violet hearts)
   // [Monthly report] a monthly report was written or updated (server/monatsbericht.ts); the client fetches GET /reports/<id>
   | { type: "bericht"; id: string; title: string }
   // [Housing] one building changed (stufe, capacity, construction progress) or was added: the client replaces/rebuilds only it

@@ -218,7 +218,7 @@ function handle(m: ServerMsg) {
       break;
     }
     case "cart": transportFx.addCart(m.cart); break; // [Transport]
-    case "heart": transportFx.addHeart(S.buildingById.get(m.building)); break; // [Transport]
+    case "heart": transportFx.addHeart(S.buildingById.get(m.building), !!m.secret); break; // [Transport] [Romance]
     case "building": { // [Housing] stufe / capacity / construction progress of one building changed: rebuild only it
       const old = S.buildingById.get(m.building.id);
       if (old) {

@@ -135,6 +135,7 @@ const en = {
     spouse: { m: "husband", f: "wife" }, parent: { m: "father", f: "mother" }, child: { m: "son", f: "daughter" },
     sibling: { m: "brother", f: "sister" }, friend: { m: "friend", f: "friend" }, acquaintance: { m: "acquaintance", f: "acquaintance" },
     enemy: { m: "enemy", f: "enemy" }, rival: { m: "rival", f: "rival" }, neighbour: { m: "neighbour", f: "neighbour" },
+    sweetheart: { m: "sweetheart", f: "sweetheart" }, lover: { m: "lover", f: "lover" },
   },
 
   /** building names of old saves that were renamed later: [old, new] */
@@ -365,6 +366,7 @@ const de: typeof en = {
     spouse: { m: "Ehemann", f: "Ehefrau" }, parent: { m: "Vater", f: "Mutter" }, child: { m: "Sohn", f: "Tochter" },
     sibling: { m: "Bruder", f: "Schwester" }, friend: { m: "Freund", f: "Freundin" }, acquaintance: { m: "Bekannter", f: "Bekannte" },
     enemy: { m: "Feind", f: "Feindin" }, rival: { m: "Rivale", f: "Rivalin" }, neighbour: { m: "Nachbar", f: "Nachbarin" },
+    sweetheart: { m: "Liebster", f: "Liebste" }, lover: { m: "Geliebter", f: "Geliebte" },
   },
 
   legacyRenames: [["Rennofen", "Schmelzofen"]], // renamed 2026-12-20
@@ -591,6 +593,7 @@ const pl: typeof en = {
     spouse: { m: "mąż", f: "żona" }, parent: { m: "ojciec", f: "matka" }, child: { m: "syn", f: "córka" },
     sibling: { m: "brat", f: "siostra" }, friend: { m: "przyjaciel", f: "przyjaciółka" }, acquaintance: { m: "znajomy", f: "znajoma" },
     enemy: { m: "wróg", f: "wrogini" }, rival: { m: "rywal", f: "rywalka" }, neighbour: { m: "sąsiad", f: "sąsiadka" },
+    sweetheart: { m: "ukochany", f: "ukochana" }, lover: { m: "kochanek", f: "kochanka" },
   },
 
   legacyRenames: [] as [string, string][],

@@ -18,5 +18,6 @@ export const KIND_COLOR: Record<ChronicleEntry["kind"], string> = {
   birth: "#8fd08a", death: "#a0a0b8", event: "#e0c070", discovery: "#60d0e0", conflict: "#e06a5a",
   festival: "#f0a0d0", arrival: "#c0a0f0", misc: "#d0c0a0",
   wesen: "#f4e2a0", // [Being]
+  love: "#f07aa8", // [Romance]
 };
 export const KIND_LABEL: Record<ChronicleEntry["kind"], string> = L.kind;

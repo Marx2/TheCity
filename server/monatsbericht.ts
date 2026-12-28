@@ -379,7 +379,7 @@ export class Monatsbericht {
 
   /** "notable": a few notable chronicle entries of the period, by importance of kind/keywords, no near-duplicates */
   notable(chron: { kind: string; text: string; day: number; year: number }[], n = 6): string[] {
-    const W: Record<string, number> = { event: 3, discovery: 2, festival: 2, arrival: 2, death: 2, birth: 0.5, conflict: 1, misc: 0.3, wesen: 3 /* [Being] */ };
+    const W: Record<string, number> = { event: 3, discovery: 2, festival: 2, arrival: 2, death: 2, birth: 0.5, conflict: 1, misc: 0.3, wesen: 3 /* [Being] */, love: 0.2 };
     const scored = chron.filter((e) => !T.routineRe.test(e.text) && !T.seasonStartRe.test(e.text))
       .map((e, i) => ({ e, i, sc: (W[e.kind] ?? 0.5) + (T.bigRe.test(e.text) ? 2 : 0) + Math.min(1, e.text.length / 200) }));
     scored.sort((a, b) => b.sc - a.sc);

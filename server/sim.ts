@@ -24,7 +24,7 @@ import { Figures, type FiguresSave } from "./figures.ts"; // [Figures] special f
 import { Houses, type HousesSave } from "./houses.ts"; // [Houses] individual houses, renovations by the inhabitants
 import { Seelen, type SeelenSave } from "./seelen.ts"; // [Angel/Demon] Raffael & Bartimäus, scales of souls
 import { Transport } from "./transport.ts"; // [Transport] work sites as buildings, carts
-import { Naehe } from "./naehe.ts"; // [Transport] quiet moments of married couples (hearts)
+import { Naehe, type NaeheSave } from "./naehe.ts"; // [Transport] [Romance] couples, courtship, affairs, hearts and the gossip about them
 import { Wohnen, type WohnenSave } from "./wohnen.ts"; // [Housing] housing tiers, households, construction sites, population
 import { Freizeit, type FreizeitAgent } from "./freizeit.ts"; // [Leisure] boredom + leisure activities
 import { Wesen, type WesenSave } from "./wesen.ts"; // [Being] the higher being, its altar, wishes, miracles, oracle
@@ -166,6 +166,7 @@ export interface SaveState {
   gilden?: GildenSave; // [Guilds]
   entw?: EntwSave; // [Development]
   geld?: GeldSave; // [Money]
+  naehe?: NaeheSave; // [Romance]
   stormUntil: number; festivalUntil: number; plagueUntil: number;
   funerals: { at: number; deadId: string }[];
   nextAgentId: number;
@@ -523,6 +524,7 @@ export class Sim {
     m.spouse = f.info.id; f.spouse = m.info.id;
     this.setRel(m, f, Math.max(m.rel[f.info.id] ?? 0, this.rng.range(0.45, 0.95)));
     this.setRel(f, m, Math.max(f.rel[m.info.id] ?? 0, this.rng.range(0.45, 0.95)));
+    this.naehe.onMarry(m, f); // [Romance] courtships end, jilted sweethearts
     if (announce) {
       this.addChron("festival", T.wedding(m.info.name, f.info.name), [m.info.id, f.info.id]);
       this.setEmotion(m, "love", 0.9); this.setEmotion(f, "love", 0.9);
@@ -692,7 +694,8 @@ export class Sim {
   }
 
   // ------------------------------------------------------------ chronicle / memory
-  addChron(kind: ChronicleEntry["kind"], text: string, agentIds: string[], witnessRadius = 6) {
+  /** `only`: just these agents learn of it (secrets, rumours); otherwise the involved, their households and nearby witnesses */
+  addChron(kind: ChronicleEntry["kind"], text: string, agentIds: string[], witnessRadius = 6, only?: string[]) {
     const t = this.time();
     const e = { id: this.nextChron++, year: t.year, day: t.day, text, agentIds, kind };
     this.chronicle.push(e);
@@ -700,6 +703,7 @@ export class Sim {
     this.outbox.push({ type: "chronicle", entry: { year: e.year, day: e.day, text, agentIds, kind } });
     // who knows about it? the involved, their households, and nearby witnesses
     const involved = agentIds.map((id) => this.agents.get(id)).filter(Boolean) as Agent[];
+    if (only) { for (const id of only) { const a = this.agents.get(id); if (a?.alive) this.learn(a, e.id); } return e; }
     for (const a of this.living()) {
       const sees = involved.includes(a)
         || involved.some((i) => i.info.homeId === a.info.homeId)
@@ -845,6 +849,7 @@ export class Sim {
     if (this.smithy.preDecide(a)) return; // [Smithy] night watch at the burning charcoal stack
     if (this.seelen.preDecide(a)) return; // [Angel/Demon] the peddler avoids the Sunday service
     if (this.gilden.preDecide(a)) return; // [Guilds] cellar meeting, Collegium session, guild evening
+    if (this.naehe.preDecide(a)) return; // [Romance] off to a date with the sweetheart / secret lover
 
     // sleep
     const night = h >= sleepAt || h < wake;
@@ -1332,6 +1337,7 @@ export class Sim {
       else if (aff <= -0.3 && c.aff0 > -0.3 && (this.drama.onDispute(ca, cb, 0.7), true)) // drama: grudge
         this.story(`zwist:${this.pair(ca, cb)}`, 15, "conflict", T.fellOut(ca.info.name, cb.info.name), [ca.info.id, cb.info.id]);
     }
+    if (ca?.alive && cb?.alive && c.lines >= 2) this.naehe.onTalk(ca, cb); // [Romance] two people who like each other may fall in love
     for (const pid of [c.a, c.b]) {
       const p = this.agents.get(pid);
       if (!p) continue;
@@ -1350,7 +1356,7 @@ export class Sim {
     const idea = planned ?? this.know.shareable(sp, li);
     if (idea && (planned || r.chance(0.1 + 0.2 * sp.info.temperament.curiosity))) return { topic: "discovery", idea };
     // gossip: something the listener does not know yet
-    const fresh = sp.knows.filter((n) => !li.knows.includes(n) && this.chronicle.some((e) => e.id === n));
+    const fresh = sp.knows.filter((n) => !li.knows.includes(n) && this.chronicle.some((e) => e.id === n) && this.naehe.mayTell(sp, li, n));
     if (fresh.length && r.chance(0.55 + sp.info.temperament.sociability * 0.3)) {
       const n = fresh[fresh.length - 1]!;
       const e = this.chronicle.find((x) => x.id === n)!;
@@ -1445,6 +1451,7 @@ export class Sim {
       if (this.learn(li, entry.id)) {
         li.needs.curiosity = clamp(li.needs.curiosity - 0.15);
         this.remember(li, T.heardFrom(sp.info.name, entry.text));
+        this.naehe.onNews(li, sp, entry.id); // [Romance] a betrayed spouse hears the rumour
       }
     }
     // beliefs: inertia via stubbornness and age; trust via affinity
@@ -1493,7 +1500,7 @@ export class Sim {
     this.land.step(); // [Land] exploration reveals the fog, grain deliveries
     this.houses.step(); // [Houses] visible house work, festival garlands
     this.seelen.step(); // [Angel/Demon] overnight healings, night meeting at the well
-    this.transport.step(); this.naehe.step(); // [Transport] sites, carts, hearts
+    this.transport.step(); this.naehe.step(); // [Transport] sites, carts; [Romance] couples, hearts
     this.wesen.step(); // [Being] vigil + oracle hour, timed miracle effects
     this.gilden.step(); // [Guilds] meetings, sessions, break-ins, contracts
     this.entw.step(); // [Development] new discoveries → unlocks, eras
@@ -1647,7 +1654,7 @@ export class Sim {
         .sort((p, q) => (a.rel[q.info.id] ?? 0) - (a.rel[p.info.id] ?? 0))[0];
       if (!partner) continue;
       const aff = ((a.rel[partner.info.id] ?? 0) + (partner.rel[a.info.id] ?? 0)) / 2;
-      if (aff > 0.45 && r.chance(0.04)) {
+      if (aff > 0.45 && r.chance(0.04 * this.naehe.marryMult(a, partner) /* [Romance] courtship first */)) {
         this.marry(a, partner);
         const empty = this.buildings.find((b) => b.kind === "house" && !(b.residents ?? []).some((id) => this.agents.get(id)?.alive));
         for (const p of [a, partner]) this.moveHome(p, empty ? empty.id : a.info.homeId);
@@ -1738,6 +1745,7 @@ export class Sim {
     this.addChron("death", T.died(a.info.name, age, cause), [a.info.id], 0);
     this.know.onDeath(a);
     this.drama.onDeath(a); // drama: inheritance / inheritance disputes, feuds end
+    this.naehe.onDeath(a); // [Romance] a sweetheart or secret lover mourns
     // grief for those who cared
     for (const o of this.living()) {
       const aff = o.rel[a.info.id] ?? 0;
@@ -1961,6 +1969,8 @@ export class Sim {
       const f = o.info.sex === "f" ? "f" : "m";
       const R = T.rel;
       if (a.spouse === o.info.id) return R.spouse[f];
+      const ro = this.naehe.relKind(a, o); // [Romance]
+      if (ro) return R[ro][f];
       if (a.info.parents.includes(o.info.id)) return R.parent[f];
       if (o.info.parents.includes(a.info.id)) return R.child[f];
       if (a.info.parents.some((p) => o.info.parents.includes(p))) return R.sibling[f];
@@ -2018,6 +2028,7 @@ export class Sim {
       gilden: this.gilden.save(), // [Guilds]
       entw: this.entw.save(), // [Development]
       geld: this.geld.save(), // [Money]
+      naehe: this.naehe.save(), // [Romance]
       stormUntil: this.stormUntil, festivalUntil: this.festivalUntil, plagueUntil: this.plagueUntil,
       funerals: this.funerals, nextAgentId: this.nextAgentId,
       life: this.life.save(), // [Life]
@@ -2053,6 +2064,7 @@ export class Sim {
     this.wesen.load(s.wesen); // [Being] old saves: unknown being, no altar
     this.entw.load(s.entw); // [Development] old saves: past discoveries count as announced, era derived
     this.geld.load(s.geld); // [Money] old saves: works in good repair, a new liege lord, empty larders
+    this.naehe.load(s.naehe); // [Romance] old saves: no couples yet (they form over the next weeks)
     this.gilden.load(s.gilden); // [Guilds] old saves: no guilds yet (they emerge over the next months)
   }
 }

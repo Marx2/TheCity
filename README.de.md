@@ -73,6 +73,7 @@ Mit der Zeit kommen **besondere Figuren** als Fremde ins Dorf, etwa ein Gaukler,
 - Ein Dorfrat, der über Regeln und Projekte abstimmt, und ein Dorfgericht für Diebstähle.
 - Fehden und Ruf. Mit der Zeit bilden sich Gilden, manche davon geheim.
 - Lehrlinge, Feste, Hochzeiten und Begräbnisse.
+- Werben vor der Ehe, Trennungen und, selten, heimliche Affären. Nachbarn bemerken etwas, das Dorf tratscht, und ein betrogener Ehepartner kann es erfahren.
 
 **Ein höheres Wesen:** Einzelne Bewohner spüren „etwas am Waldrand“. Der Glaube verbreitet sich durch Gerede, und der Rat kann über einen Altar abstimmen (der Pfarrer ist dagegen). Das Wesen erfüllt Wünsche, gute wie böse, spricht zum Wechsel der Jahreszeiten in Rätseln und kann verschwinden, wenn niemand mehr an es glaubt.
 

@@ -99,14 +99,14 @@ function loadGeo(l: Load, rnd: () => number) {
   return merge(p);
 }
 
-function heartTexture(): THREE.Texture {
+function heartTexture(secret = false): THREE.Texture {
   const c = document.createElement("canvas");
   c.width = c.height = 128;
   const g = c.getContext("2d")!;
   const path = new Path2D("M64 112 C 20 82, 6 56, 18 34 C 30 12, 58 16, 64 38 C 70 16, 98 12, 110 34 C 122 56, 108 82, 64 112 Z");
-  g.shadowColor = "rgba(255,120,160,0.9)"; g.shadowBlur = 16;
+  g.shadowColor = secret ? "rgba(170,120,255,0.9)" : "rgba(255,120,160,0.9)"; g.shadowBlur = 16;
   const grd = g.createLinearGradient(0, 16, 0, 112);
-  grd.addColorStop(0, "#ff9ab8"); grd.addColorStop(1, "#e0385e");
+  grd.addColorStop(0, secret ? "#c9a0ff" : "#ff9ab8"); grd.addColorStop(1, secret ? "#7a38e0" : "#e0385e");
   g.fillStyle = grd; g.fill(path);
   g.shadowBlur = 0;
   g.fillStyle = "rgba(255,255,255,0.55)";
@@ -146,6 +146,7 @@ export class TransportFx {
   private hand = new Map<string, HandState>();
   private hearts: Heart[] = [];
   private heartTex: THREE.Texture | null = null;
+  private secretHeartTex: THREE.Texture | null = null; // [Romance] affairs: violet
   private clock = -1;
   private tmpM = new THREE.Matrix4();
   private tmpQ = new THREE.Quaternion();
@@ -209,16 +210,18 @@ export class TransportFx {
     this.trips.push({ trip, start: this.clock, cum, len: cum[cum.length - 1]!, yaw, wheel: 0, x: p[0]!, z: p[1]!, done: false, cx: p[0]! - Math.sin(yaw) * 0.75, cz: p[1]! - Math.cos(yaw) * 0.75 });
   }
 
-  addHeart(b: Building | undefined) {
+  addHeart(b: Building | undefined, secret = false) {
     if (!b) return;
     if (!this.heartTex) this.heartTex = heartTexture();
+    if (secret && !this.secretHeartTex) this.secretHeartTex = heartTexture(true);
+    const tex = secret ? this.secretHeartTex! : this.heartTex;
     const cx = b.x + b.w / 2, cz = b.y + b.h / 2;
     let top = this.heightAt(cx, cz) + 1.9;
     const root = this.scene.getObjectByName(`building-${b.id}`);
     if (root) { const box = new THREE.Box3().setFromObject(root); if (isFinite(box.max.y)) top = box.max.y + 0.15; }
     const sprites: THREE.Sprite[] = [];
     for (let i = 0; i < 3; i++) {
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.heartTex, transparent: true, depthWrite: false, opacity: 0 }));
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0 }));
       s.renderOrder = 5; s.visible = false;
       this.scene.add(s); sprites.push(s);
     }
