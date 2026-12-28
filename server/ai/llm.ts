@@ -25,16 +25,19 @@ function hostOf(url: string): string {
   try { return new URL(url).host; } catch { return url; }
 }
 // LLM_DEBUG=1: one line per request (ok or failed) with timings and tokens. LLM_DEBUG=2: also the request and response text.
-const DEBUG_LEVEL = Number(process.env.LLM_DEBUG) || 0;
+let debugLevel = Number(process.env.LLM_DEBUG) || 0;
+/** runtime switch from the game menu (0 off, 1 requests, 2 deep) */
+export function setLlmDebug(level: number) { debugLevel = level; }
+export function getLlmDebug() { return debugLevel; }
 function fmtRequest(body: any): string {
   return (body.messages ?? []).map((m: any) => `[${m.role}] ${m.content}`).join("\n");
 }
 function debugLog(who: string, body: any, o: { ms: number; waitMs: number; usage?: any; text?: string | null; err?: string }) {
-  if (!DEBUG_LEVEL) return;
+  if (!debugLevel) return;
   const u = o.usage;
   const tok = u ? `, tokens ${u.prompt_tokens}/${u.completion_tokens}` : "";
   const tps = u?.completion_tokens && o.ms ? `, ${(u.completion_tokens / (o.ms / 1000)).toFixed(1)} tok/s` : "";
-  const deep = DEBUG_LEVEL >= 2 ? `\nrequest: ${fmtRequest(body)}\nresponse: ${o.err ?? o.text ?? ""}` : "";
+  const deep = debugLevel >= 2 ? `\nrequest: ${fmtRequest(body)}\nresponse: ${o.err ?? o.text ?? ""}` : "";
   console.log(`${who} ${o.err ? "FAILED" : "ok"} ${o.ms} ms (wait ${o.waitMs} ms${tok}${tps})${deep}`);
 }
 

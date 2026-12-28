@@ -543,7 +543,7 @@ export type ServerMsg =
   // [Housing] one building changed (stufe, capacity, construction progress) or was added: the client replaces/rebuilds only it
   | { type: "building"; building: Building }
   // [Saves] reply to saveList / after a save or delete: all named saves, newest first
-  | { type: "saves"; saves: SaveMeta[] }
+  | { type: "saves"; saves: SaveMeta[]; llmDebug?: number } // [LLM debug] current level (0..2)
   // [Saves] outcome of saveGame / deleteSave / loadGame / newGame. For load/new with ok the server restarts (see "restarting").
   | { type: "gameOp"; op: "save" | "delete" | "load" | "new"; ok: boolean; error?: GameOpError }
   // [Saves] the server is about to restart into another world: the client reloads the page once it is back
@@ -651,6 +651,7 @@ export type ClientMsg =
   | { type: "godAuth"; pw: string }                  // [God password] server answers with godAuth ok
   // [Saves] all need the god password; the server answers with saves / gameOp (or godAuth ok=false, ctx "game")
   | { type: "saveList"; pw?: string }
+  | { type: "llmDebug"; level: number; pw?: string }  // [LLM debug] 0 off, 1 requests, 2 deep; answered with saves
   | { type: "saveGame"; name: string; pw?: string }
   | { type: "deleteSave"; name: string; pw?: string }
   | { type: "loadGame"; name: string; pw?: string }              // restarts the server into that save

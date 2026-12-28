@@ -16,6 +16,7 @@ let send: (m: ClientMsg) => void = () => {};
 let dlg: HTMLElement | null = null;
 let saves: SaveMeta[] = [];
 let opening = false; // the password was sent, waiting for the first list
+let llmDebug = 0; // [LLM debug] level as the server reports it
 /** set once the server announced a restart: the next init message means a different world, so the page reloads */
 export let reloadOnInit = false;
 
@@ -40,6 +41,8 @@ function build() {
       <label>${esc(G.newSeed)} <input id="gSeed" type="number" min="0" max="2147483647" step="1" placeholder="${esc(G.newSeedHint)}"></label>
       <button id="gNewBtn">${esc(G.newBtn)}</button>
     </div>
+    <h4>${esc(G.debugH)}</h4>
+    <div class="grow"><select id="gDebug"><option value="0">${esc(G.debugOff)}</option><option value="1">${esc(G.debugReq)}</option><option value="2">${esc(G.debugDeep)}</option></select></div>
     <div id="gMsg"></div>`;
   document.body.appendChild(dlg);
   $("gClose").innerHTML = ico("close");
@@ -56,6 +59,7 @@ function build() {
     const seed = raw === "" ? undefined : Number(raw);
     send({ type: "newGame", lang: $<HTMLSelectElement>("gLang").value as Lang, seed: seed !== undefined && Number.isSafeInteger(seed) ? seed : undefined, pw: pw() });
   };
+  $("gDebug").onchange = () => send({ type: "llmDebug", level: Number($<HTMLSelectElement>("gDebug").value), pw: pw() });
   $("gList").addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest("button[data-act]") as HTMLElement | null;
     const name = b?.dataset.name;
@@ -81,6 +85,7 @@ function open() {
   const inp = $<HTMLInputElement>("gSaveName");
   if (!inp.value && S.time) inp.value = G.saveDefault(S.time.year, S.time.day);
   renderList();
+  $<HTMLSelectElement>("gDebug").value = String(llmDebug);
 }
 function close() { dlg?.classList.remove("open"); $("gameBtn").classList.remove("on"); }
 
@@ -101,6 +106,8 @@ export function onGameMsg(m: ServerMsg) {
   switch (m.type) {
     case "saves":
       saves = m.saves;
+      llmDebug = m.llmDebug ?? llmDebug;
+      if (dlg) $<HTMLSelectElement>("gDebug").value = String(llmDebug);
       if (opening) { opening = false; open(); } else if (dlg?.classList.contains("open")) renderList();
       break;
     case "gameOp":

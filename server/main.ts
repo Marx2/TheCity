@@ -25,7 +25,7 @@ import { GILDEN_GODS } from "./gilden.ts"; // [Guilds]
 import { ENTW_GODS } from "./entwicklung.ts"; // [Development]
 import { GELD_GODS } from "./geld.ts"; // [Money]
 import { listReports, readReport, toMarkdown } from "./monatsbericht.ts"; // [Monthly report]
-import { CAPTURE } from "./ai/llm.ts"; // [LLM capture]
+import { CAPTURE, getLlmDebug, setLlmDebug } from "./ai/llm.ts"; // [LLM capture] [LLM debug]
 
 const CLIENT = join(ROOT, "client");
 
@@ -194,16 +194,23 @@ function gameMsg(ws: { send(s: string): unknown }, msg: ClientMsg, ip: string) {
   if (switching) return;
   if (!godPwOk((msg as { pw?: unknown }).pw, ip)) { out({ type: "godAuth", ok: false, ctx: "game" }); console.log("[saves] rejected (password)"); return; }
   switch (msg.type) {
-    case "saveList": out({ type: "saves", saves: listSaves() }); break;
+    case "saveList": out({ type: "saves", saves: listSaves(), llmDebug: getLlmDebug() }); break;
+    case "llmDebug": {
+      const level = Math.max(0, Math.min(2, Math.round(msg.level)));
+      setLlmDebug(level);
+      console.log(`[llm] debug level ${level} (set from the game menu)`);
+      out({ type: "saves", saves: listSaves(), llmDebug: level });
+      break;
+    }
     case "saveGame": {
       const err = validName(msg.name) ? writeSave(saveMeta(msg.name), sim.save()) : "name";
       if (!err) console.log(`[saves] saved "${msg.name}"`);
-      op("save", err); if (!err) out({ type: "saves", saves: listSaves() });
+      op("save", err); if (!err) out({ type: "saves", saves: listSaves(), llmDebug: getLlmDebug() });
       break;
     }
     case "deleteSave": {
       const err = deleteSave(msg.name);
-      op("delete", err); if (!err) { console.log(`[saves] deleted "${msg.name}"`); out({ type: "saves", saves: listSaves() }); }
+      op("delete", err); if (!err) { console.log(`[saves] deleted "${msg.name}"`); out({ type: "saves", saves: listSaves(), llmDebug: getLlmDebug() }); }
       break;
     }
     case "loadGame": {
@@ -304,7 +311,7 @@ const server = Bun.serve<{ ip: string }, never>({
           ws.send(JSON.stringify({ type: "godAuth", ok: godPwOk(msg.pw, ip) }));
           break;
         }
-        case "saveList": case "saveGame": case "deleteSave": case "loadGame": case "newGame": gameMsg(ws, msg, ip); break; // [Saves]
+        case "saveList": case "saveGame": case "deleteSave": case "loadGame": case "newGame": case "llmDebug": gameMsg(ws, msg, ip); break; // [Saves] [LLM debug]
         case "god": {
           if (!godPwOk(msg.pw, ip)) { ws.send(JSON.stringify({ type: "godAuth", ok: false })); console.log("[god] rejected (password)"); break; } // no client text in the log // [God password]
           if (GODS.includes(msg.event)) { console.log(`[god] ${msg.event}`); sim.god(msg.event, msg.target); }
