@@ -375,6 +375,15 @@ export class World3D {
   }
 
   // ------------------------------------------------------------------ frame
+  /** ground height for walkers and animals: the arched deck on a bridge, the terrain elsewhere */
+  walkHeightAt(x: number, z: number): number {
+    for (const b of this.terrain?.bridges ?? []) {
+      if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) continue;
+      return bridgeYAt(b, b.axis === "x" ? (x - b.x0) / (b.x1 - b.x0) : (z - b.z0) / (b.z1 - b.z0));
+    }
+    return this.terrain?.heightAt(x, z) ?? 0;
+  }
+
   frame(dt: number, now: number, f: FrameInput) {
     this.timeSec += dt;
     const ts = this.timeSec;
@@ -426,15 +435,6 @@ export class World3D {
     const far = this.camCtl.cdist;
     SEELEN_ENV.night = ls.night; SEELEN_ENV.dist = far; // [Angel/Demon] halo / embers only up close or at night
     const showBadges = far < 55;
-    // a bridge deck lies above the riverbed its road tiles are drawn over: walkers follow the arched deck
-    const ter = this.terrain;
-    const groundAt = (x: number, z: number) => {
-      for (const b of ter?.bridges ?? []) {
-        if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) continue;
-        return bridgeYAt(b, b.axis === "x" ? (x - b.x0) / (b.x1 - b.x0) : (z - b.z0) / (b.z1 - b.z0));
-      }
-      return ter?.heightAt(x, z) ?? 0;
-    };
     for (const [id, p] of this.people) {
       const v = f.agents.get(id);
       const root = p.model.root;
@@ -447,7 +447,7 @@ export class World3D {
       if (!v || !v.seen || !v.st) { root.visible = false; continue; }
       const inside = !!v.st.inside;
       root.visible = !inside || id === f.selected;
-      root.position.set(v.x, groundAt(v.x, v.y), v.y);
+      root.position.set(v.x, this.walkHeightAt(v.x, v.y), v.y);
       const pop = Math.min(1, (now - p.born) / 600);
       root.scale.setScalar((pop < 1 ? 0.2 + 0.8 * (1 - Math.pow(1 - pop, 3)) : 1) * PEOPLE_SCALE);
       p.model.update(v.st, dt, ts);

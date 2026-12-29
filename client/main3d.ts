@@ -47,7 +47,7 @@ const entwFx = new EntwFx(world.scene, (x, z) => world.terrain?.heightAt(x, z) ?
 const einweihungFx = new EinweihungFx(world.scene, (x, z) => world.terrain?.heightAt(x, z) ?? 0); // [Look2]
 const wissenFx = new WissenFx(world.scene, (x, z) => world.terrain?.heightAt(x, z) ?? 0, (x, z) => world.terrain?.waterLevelAt(x, z) ?? 0); // [Look2]
 const geldFx = new GeldFx(world.scene, (x, z) => world.terrain?.heightAt(x, z) ?? 0); // [Money]
-const animals = new Animals(world.scene, (x, z) => world.terrain?.heightAt(x, z) ?? 0); // [Villagers] dogs, cats, horses, pigs, geese, bird flocks
+const animals = new Animals(world.scene, (x, z) => world.walkHeightAt(x, z)); // [Villagers] dogs, cats, horses, pigs, geese, bird flocks
 const cc = world.camCtl;
 setCamAdapter({
   centerOn: (x, y) => cc.jumpTo(x, y),

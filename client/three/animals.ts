@@ -211,7 +211,7 @@ export class Herd {
 }
 
 // ---------------------------------------------------------------- village animals
-interface Critter { x: number; z: number; yaw: number; tx: number; tz: number; walk: number; timer: number; phase: number; head: number; home: [number, number]; owner?: string; spd: number; r: number }
+interface Critter { x: number; z: number; yaw: number; tx: number; tz: number; walk: number; timer: number; phase: number; head: number; home: [number, number]; owner?: string; trail?: [number, number][]; spd: number; r: number }
 export interface AnimalsFrame { agents: Map<string, AgentView>; buildings: Building[]; minute: number; season: Season; night: number; camTarget: THREE.Vector3 }
 
 const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sv = new THREE.Vector3(), pv = new THREE.Vector3();
@@ -292,12 +292,24 @@ export class Animals {
     // dogs follow their owner (trot to catch up, sit when close); wait at the door while the owner is inside
     this.dogs.forEach((c, i) => {
       const v = c.owner ? f.agents.get(c.owner) : undefined;
+      const trail = (c.trail ??= []);
       let gx = c.x, gz = c.z;
       if (v?.st && !v.st.inside) {
-        const side = i % 2 ? 1 : -1, back = v.st.moving ? 0.45 : 0.3;
-        const fy = { s: 0, n: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 }[v.st.facing] ?? 0;
-        gx = v.x - Math.sin(fy) * back + Math.cos(fy) * side * 0.25; gz = v.y - Math.cos(fy) * back - Math.sin(fy) * side * 0.25;
+        // follow the owner's route (over the bridge, not straight across the river): walk back along his trail
+        const last = trail[trail.length - 1];
+        if (!last || Math.hypot(v.x - last[0], v.y - last[1]) > 0.15) trail.push([v.x, v.y]);
+        if (trail.length > 80) trail.splice(0, trail.length - 80);
+        const back = v.st.moving ? 0.45 : 0.3;
+        let p: [number, number] | undefined;
+        for (let k = trail.length - 1; k >= 0 && !p; k--) if (Math.hypot(trail[k]![0] - v.x, trail[k]![1] - v.y) >= back) p = trail[k];
+        if (p) [gx, gz] = p;
+        else {
+          const side = i % 2 ? 1 : -1;
+          const fy = { s: 0, n: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 }[v.st.facing] ?? 0;
+          gx = v.x - Math.sin(fy) * back + Math.cos(fy) * side * 0.25; gz = v.y - Math.cos(fy) * back - Math.sin(fy) * side * 0.25;
+        }
       } else if (v?.st?.inside) {
+        trail.length = 0;
         const b = f.buildings.find((x) => x.id === v.st.inside);
         if (b) { gx = b.door.x + 0.5 + (i % 2 ? 0.3 : -0.3); gz = b.door.y + 0.75; }
       }
