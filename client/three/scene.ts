@@ -11,7 +11,7 @@ import { createPerson } from "./people.ts";
 import { Post } from "./post.ts";
 import { createProps } from "./props.ts";
 import { SEASON_TINT, Sky } from "./sky.ts";
-import { buildTerrain, type TerrainData } from "./terrain3d.ts";
+import { buildTerrain, bridgeYAt, type TerrainData } from "./terrain3d.ts";
 import { getTexture } from "./texlib.ts";
 import { quality } from "./quality.ts";
 import { Grass } from "./grass.ts";
@@ -426,12 +426,14 @@ export class World3D {
     const far = this.camCtl.cdist;
     SEELEN_ENV.night = ls.night; SEELEN_ENV.dist = far; // [Angel/Demon] halo / embers only up close or at night
     const showBadges = far < 55;
-    // a bridge deck lies above the riverbed its road tiles are drawn over: walkers stand on the deck
+    // a bridge deck lies above the riverbed its road tiles are drawn over: walkers follow the arched deck
     const ter = this.terrain;
     const groundAt = (x: number, z: number) => {
-      let y = ter?.heightAt(x, z) ?? 0;
-      for (const b of ter?.bridges ?? []) if (x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1) y = Math.max(y, b.deckY);
-      return y;
+      for (const b of ter?.bridges ?? []) {
+        if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) continue;
+        return bridgeYAt(b, b.axis === "x" ? (x - b.x0) / (b.x1 - b.x0) : (z - b.z0) / (b.z1 - b.z0));
+      }
+      return ter?.heightAt(x, z) ?? 0;
     };
     for (const [id, p] of this.people) {
       const v = f.agents.get(id);

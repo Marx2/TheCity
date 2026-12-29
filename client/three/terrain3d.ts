@@ -19,7 +19,14 @@ const TYPE_LAYER: Record<Terrain, number> = {
   sand: LAYER.sand!, rock: LAYER.rock!, field: LAYER.field_soil!, road: LAYER.dirt_road!, plaza: LAYER.cobble!,
 };
 
-export interface Bridge { x0: number; z0: number; x1: number; z1: number; deckY: number; axis: "x" | "z" }
+export interface Bridge { x0: number; z0: number; x1: number; z1: number; deckY: number; e0: number; e1: number; axis: "x" | "z" }
+
+/** deck height at t ∈ [0,1] along the bridge: arched between the two banks */
+export function bridgeYAt(b: Bridge, t: number): number {
+  const ends = b.e0 + (b.e1 - b.e0) * t;
+  const bump = Math.sin(t * Math.PI);
+  return ends * (1 - bump) + (b.deckY + 0.18 * bump) * bump + 0.02;
+}
 
 export interface TerrainData {
   W: number; H: number;
@@ -545,13 +552,18 @@ vec3 tNrmW = normalize(vWNrm);
     let x1 = x, y1 = y;
     if (alongX) { while (x1 + 1 < W && bridgeTile[ti(x1 + 1, y)]) x1++; for (let k = x; k <= x1; k++) seen[ti(k, y)] = 1; }
     else { while (y1 + 1 < H && bridgeTile[ti(x, y1 + 1)]) y1++; for (let k = y; k <= y1; k++) seen[ti(x, k)] = 1; }
+    // the deck runs over the water until it reaches the banks on both ends
+    const wet = (xx: number, yy: number) => tAt(xx, yy) === "water" || bridgeTile[ti(xx, yy)] === 1;
+    let x0 = x, z0 = y;
+    if (alongX) { while (x0 - 1 >= 0 && wet(x0 - 1, y)) x0--; while (x1 + 1 < W && wet(x1 + 1, y)) x1++; }
+    else { while (z0 - 1 >= 0 && wet(x, z0 - 1)) z0--; while (y1 + 1 < H && wet(x, y1 + 1)) y1++; }
     const ext = 0.7;
     const b: Bridge = alongX
-      ? { x0: x - ext, z0: y + 0.05, x1: x1 + 1 + ext, z1: y + 0.95, deckY: 0, axis: "x" }
-      : { x0: x + 0.05, z0: y - ext, x1: x + 0.95, z1: y1 + 1 + ext, deckY: 0, axis: "z" };
-    const e0 = alongX ? heightAt(b.x0, y + 0.5) : heightAt(x + 0.5, b.z0);
-    const e1 = alongX ? heightAt(b.x1, y + 0.5) : heightAt(x + 0.5, b.z1);
-    b.deckY = Math.max(e0, e1, waterLevelAt(x + 0.5, y + 0.5) + 0.3) + 0.06;
+      ? { x0: x0 - ext, z0: y + 0.05, x1: x1 + 1 + ext, z1: y + 0.95, deckY: 0, e0: 0, e1: 0, axis: "x" }
+      : { x0: x + 0.05, z0: z0 - ext, x1: x + 0.95, z1: y1 + 1 + ext, deckY: 0, e0: 0, e1: 0, axis: "z" };
+    b.e0 = alongX ? heightAt(b.x0, y + 0.5) : heightAt(x + 0.5, b.z0);
+    b.e1 = alongX ? heightAt(b.x1, y + 0.5) : heightAt(x + 0.5, b.z1);
+    b.deckY = Math.max(b.e0, b.e1, waterLevelAt(x + 0.5, y + 0.5) + 0.3) + 0.06;
     bridges.push(b);
   }
   const bridgeGroup = new THREE.Group();
@@ -688,15 +700,7 @@ function buildBridge(b: Bridge, heightAt: (x: number, z: number) => number, anis
   const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
   // gently arched deck from segments
   const SEG = 10;
-  const arch = 0.18;
-  const e0 = along ? heightAt(b.x0, cz) : heightAt(cx, b.z0);
-  const e1 = along ? heightAt(b.x1, cz) : heightAt(cx, b.z1);
-  const yAt = (t: number) => {
-    const ends = e0 + (e1 - e0) * t;
-    const mid = b.deckY;
-    const bump = Math.sin(t * Math.PI);
-    return ends * (1 - bump) + (mid + arch * bump) * bump + 0.02;
-  };
+  const yAt = (t: number) => bridgeYAt(b, t);
   for (let s = 0; s < SEG; s++) {
     const t0 = s / SEG, t1 = (s + 1) / SEG;
     const y0 = yAt(t0), y1 = yAt(t1);
