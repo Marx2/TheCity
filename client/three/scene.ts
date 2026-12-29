@@ -450,6 +450,8 @@ export class World3D {
       root.position.set(v.x, this.walkHeightAt(v.x, v.y), v.y);
       const pop = Math.min(1, (now - p.born) / 600);
       root.scale.setScalar((pop < 1 ? 0.2 + 0.8 * (1 - Math.pow(1 - pop, 3)) : 1) * PEOPLE_SCALE);
+      const partner = v.st.talkWith ? f.agents.get(v.st.talkWith) : undefined;
+      p.model.setFace(partner?.seen ? Math.atan2(partner.x - v.x, partner.y - v.y) : null); // talkers face each other
       p.model.update(v.st, dt, ts);
       const hl = id === f.hover || id === f.selected;
       if (hl !== p.highlighted) { p.highlighted = hl; p.model.setHighlight(hl); }

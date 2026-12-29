@@ -50,6 +50,8 @@ export interface PersonModel {
   /** Pose/animation from current state: walking cycle when moving, sitting/praying/working gestures,
    *  carried item, facing. dt in real seconds. The scene core handles position + interpolation. */
   update(st: AgentState, dt: number, timeSec: number): void;
+  /** turn toward a point (yaw, world units) while talking; null = normal facing */
+  setFace(yaw: number | null): void;
   setHighlight(on: boolean): void;
   dispose(): void;
 }

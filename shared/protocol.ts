@@ -190,6 +190,8 @@ export interface AgentState {
   carrying?: "wheat" | "flour" | "bread" | "wood" | "tools" | "herbs" | "coins" | "ore" | "charcoal"; // [Smithy] ore, charcoal
   /** current utterance, shown as speech bubble */
   say?: { text: string; to?: string };
+  /** in a conversation: the partner's id (the client turns the figure to face them) */
+  talkWith?: string;
   /** short description of current intention in the world language, e.g. "goes to church, seeks counsel" */
   intent: string;
 }

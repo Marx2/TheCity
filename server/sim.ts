@@ -68,6 +68,12 @@ export interface Agent {
   cause?: string;
   workId?: string;
   x: number; y: number; ox: number; oy: number;
+  /** [Avoid] eased sidestep offset while walking (moves the target, not the position) */
+  av?: { x: number; y: number };
+  /** [Avoid] standing still because no sidestep is clear; waitT = how long so far */
+  wait?: boolean; waitT?: number;
+  /** [Avoid] route re-planned around people at this village time; offset flag of the current route */
+  replanAt?: number; pathOffset?: boolean;
   facing: AgentState["facing"];
   moving: boolean;
   emotion: Emotion; shown: Emotion; intensity: number;
@@ -120,6 +126,10 @@ interface Conv {
   idea?: string;
   /** listener+idea pairs already considered in this conversation */
   ideaDone?: string[];
+  /** the timer ran out: no new lines, both partners wait for the last bubble */
+  closing?: boolean;
+  /** real time until which the last bubble of this conversation is shown */
+  sayUntil?: number;
 }
 
 /** max. everyday stories per village day (big events are not limited) */
@@ -768,14 +778,15 @@ export class Sim {
     a.phase = "walk";
   }
 
-  planPath(a: Agent, dest: Pt, offset: boolean) {
+  planPath(a: Agent, dest: Pt, offset: boolean, cost: (i: number) => number = this.walkCost) {
     const W = this.map.width;
     let sx = Math.floor(a.x), sy = Math.floor(a.y);
     if (!this.walkable(sy * W + sx)) { const n = this.nearestWalkable(sx, sy); sx = n.x; sy = n.y; }
     let gx = dest.x, gy = dest.y;
     if (!this.walkable(gy * W + gx)) { const n = this.nearestWalkable(gx, gy); gx = n.x; gy = n.y; }
-    const p = astar(W, this.map.height, this.walkCost, sy * W + sx, gy * W + gx, 1);
+    const p = astar(W, this.map.height, cost, sy * W + sx, gy * W + gx, 1);
     if (!p) return false;
+    a.pathOffset = offset;
     a.path = p.slice(1).map((i) => ({ x: (i % W) + 0.5 + a.ox, y: Math.floor(i / W) + 0.5 + a.oy }));
     if (!offset && a.path.length) { const last = a.path[a.path.length - 1]!; last.x = gx + 0.5; last.y = gy + 0.5; }
     if (!a.path.length) a.path = [{ x: gx + 0.5 + (offset ? a.ox : 0), y: gy + 0.5 + (offset ? a.oy : 0) }];
@@ -807,12 +818,73 @@ export class Sim {
     this.arrivalStory(a, t);
   }
 
+  /** [Avoid] walkers sidestep people near their path (keep right); the offset eases in and out and never enters water or buildings */
+  avoidPeople(dt: number) {
+    const R = 0.6, MAX = 0.5, W = this.map.width, WAIT_MAX = 1;
+    const people = [...this.agents.values()].filter((a) => a.alive && !a.inside);
+    const k = 1 - Math.exp(-4 * dt);
+    this.occ.clear();
+    for (const b of people) { const i = Math.floor(b.y) * W + Math.floor(b.x); this.occ.set(i, (this.occ.get(i) ?? 0) + 1); }
+    for (const a of people) {
+      const p = a.phase === "walk" && a.pathIdx < a.path.length ? a.path[a.pathIdx] : undefined;
+      if (!p) {
+        a.wait = false; a.waitT = 0;
+        if (a.av) { a.av.x *= 1 - k; a.av.y *= 1 - k; if (Math.hypot(a.av.x, a.av.y) < 1e-3) a.av = undefined; }
+        continue;
+      }
+      let hx = p.x - a.x, hy = p.y - a.y;
+      const hl = Math.hypot(hx, hy);
+      if (hl < 1e-3) continue;
+      hx /= hl; hy /= hl;
+      const nx = -hy, ny = hx; // right-hand side of the walking direction
+      const last = a.pathIdx === a.path.length - 1;
+      // people in front of us (or beside us) are the ones a sidestep must not run into
+      const ahead = people.filter((b) => b !== a && Math.hypot(b.x - a.x, b.y - a.y) < 1.5 && (b.x - a.x) * hx + (b.y - a.y) * hy > -0.2);
+      let lat = 0;
+      for (const b of ahead) {
+        const dx = a.x - b.x, dy = a.y - b.y, d = Math.hypot(dx, dy);
+        if (d >= R) continue;
+        const side = dx * nx + dy * ny;
+        const s = Math.abs(side) < 1e-3 ? (a.info.id < b.info.id ? 1 : -1) : Math.sign(side);
+        lat += s * (R - d);
+      }
+      lat = Math.max(-MAX, Math.min(MAX, lat));
+      // a candidate offset is valid when its path stays clear of everyone ahead and on dry land
+      const clear = (ox: number, oy: number) => {
+        const tx = last ? p.x : p.x + ox, ty = last ? p.y : p.y + oy;
+        if (!this.walkable(Math.floor(ty) * W + Math.floor(tx))) return false;
+        return ahead.every((b) => [0.5, 1].every((f) => Math.hypot(a.x + (tx - a.x) * f - b.x, a.y + (ty - a.y) * f - b.y) >= R));
+      };
+      const cands: [number, number][] = [[nx * lat, ny * lat], [0, 0], [-nx * lat, -ny * lat], [nx * MAX, ny * MAX], [-nx * MAX, -ny * MAX]];
+      const ok = cands.find(([ox, oy]) => clear(ox, oy));
+      let tx = 0, ty = 0;
+      if (ok) { [tx, ty] = ok; a.wait = false; a.waitT = 0; }
+      else {
+        a.waitT = (a.waitT ?? 0) + dt;
+        // no clear sidestep: re-plan the whole route around the crowded tiles (at most every half village minute)
+        if (!last && (a.replanAt ?? 0) <= this.T) {
+          a.replanAt = this.T + 0.5;
+          const end = a.path[a.path.length - 1]!;
+          const dest = { x: Math.floor(end.x), y: Math.floor(end.y) };
+          this.planPath(a, dest, a.pathOffset ?? false, (i) => { const c = this.walkCost(i); return isFinite(c) ? c + 4 * (this.occ.get(i) ?? 0) : c; });
+        }
+        if (a.waitT < WAIT_MAX) a.wait = true; // stand and let them pass
+        else { a.wait = false; a.waitT = 0; } // waited long enough: go on
+      }
+      const cur = a.av ?? { x: 0, y: 0 };
+      cur.x += (tx - cur.x) * k; cur.y += (ty - cur.y) * k;
+      a.av = cur;
+    }
+  }
+
   /** move along path; returns true when path finished */
   move(a: Agent, dt: number): boolean {
     let dist = WALK_SPEED * dt * this.speedAt(a.x, a.y) * this.ageSpeed(a);
     while (dist > 0 && a.pathIdx < a.path.length) {
       const p = a.path[a.pathIdx]!;
-      const dx = p.x - a.x, dy = p.y - a.y;
+      const last = a.pathIdx === a.path.length - 1;
+      const ax = !last && a.av ? a.av.x : 0, ay = !last && a.av ? a.av.y : 0; // [Avoid] sidestep, not on the final spot
+      const dx = p.x + ax - a.x, dy = p.y + ay - a.y;
       const d = Math.hypot(dx, dy);
       if (d > 1e-6) a.facing = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "e" : "w") : (dy > 0 ? "s" : "n");
       if (d <= dist) { a.x = p.x; a.y = p.y; dist -= d; a.pathIdx++; }
@@ -1338,6 +1410,15 @@ export class Sim {
     }
   }
 
+  /** a talk whose timer ran out waits (both partners) until the last bubble has gone */
+  holdTalk(a: Agent, nowReal: number): boolean {
+    if (a.task?.kind !== "talk" || a.convId === undefined) return false;
+    const c = this.convs.get(a.convId);
+    if (!c) return false;
+    c.closing = true;
+    return nowReal < (c.sayUntil ?? 0);
+  }
+
   endConv(id: number) {
     const c = this.convs.get(id);
     if (!c) return;
@@ -1406,6 +1487,7 @@ export class Sim {
     for (const c of [...this.convs.values()]) {
       const a = this.agents.get(c.a), b = this.agents.get(c.b);
       if (!a?.alive || !b?.alive || a.convId !== c.id || b.convId !== c.id) { this.endConv(c.id); continue; }
+      if (c.closing) continue; // timer ran out: the pair only waits for the last bubble (holdTalk)
       // conversation logic runs in village time (so it works at any speed);
       // only the speech bubble is throttled in real time so it stays readable
       if (this.T < c.nextAt) continue;
@@ -1422,6 +1504,7 @@ export class Sim {
         const entry = c.script.news !== undefined && sp === a ? this.chronicle.find((e) => e.id === c.script!.news) : undefined;
         if (nowReal >= c.nextReal || this.speed <= 2) {
           sp.say = { text: line.text, to: li.info.id, untilReal: nowReal + 8200 };
+          c.sayUntil = nowReal + 8200;
           c.nextReal = nowReal + 5200;
         }
         c.idx = (c.idx ?? 0) + 1; c.lines++;
@@ -1440,6 +1523,7 @@ export class Sim {
       });
       if (nowReal >= c.nextReal) {
         sp.say = { text, to: li.info.id, untilReal: nowReal + 8200 };
+        c.sayUntil = nowReal + 8200;
         c.nextReal = nowReal + 5200;
       }
       c.lines++; c.turn = c.turn === 0 ? 1 : 0;
@@ -1514,6 +1598,8 @@ export class Sim {
   expireSay(nowReal: number) { for (const a of this.agents.values()) if (a.say && a.say.untilReal < nowReal) a.say = undefined; }
 
   lawCache = new Map<string, number>();
+  /** people per tile this tick (route re-planning avoids crowded tiles) */
+  occ = new Map<number, number>();
   priests: Agent[] = [];
 
   step(dt: number, nowReal: number) {
@@ -1534,12 +1620,14 @@ export class Sim {
     // [Economy] spoilage per good now in economy.step()
     // funerals
     for (const f of [...this.funerals]) if (this.T >= f.at) { this.funerals.splice(this.funerals.indexOf(f), 1); this.funeral(f.deadId); }
+    this.avoidPeople(dt);
     for (const a of this.agents.values()) {
       if (!a.alive) continue;
       if (!a.task) this.decide(a);
       if (a.phase === "walk") {
         a.carrying = a.task?.carryWalk;
-        if (this.move(a, dt)) this.arrive(a);
+        if (a.wait) a.moving = false;
+        else if (this.move(a, dt)) this.arrive(a);
       } else {
         const t = a.task!;
         a.carrying = t.carryDo;
@@ -1554,7 +1642,7 @@ export class Sim {
             }
           }
         }
-        if (this.T >= (t.until ?? 0)) {
+        if (this.T >= (t.until ?? 0) && !this.holdTalk(a, nowReal)) {
           const done = t.onDone;
           a.task = undefined;
           if (a.convId !== undefined && t.kind === "talk") this.endConv(a.convId);
@@ -1967,6 +2055,7 @@ export class Sim {
     const activity: Activity = a.phase === "walk" ? (t?.kind === "explore" ? "exploring" : "walking") : (t?.activity ?? "idle");
     const s: AgentState = {
       id: a.info.id, x: r3(a.x), y: r3(a.y), facing: a.facing, moving: a.moving, activity,
+      talkWith: a.convId !== undefined ? this.convs.get(a.convId)?.a === a.info.id ? this.convs.get(a.convId)?.b : this.convs.get(a.convId)?.a : undefined,
       emotion: a.emotion, shown: a.shown, intensity: r2(a.intensity),
       needs: { hunger: r2(a.needs.hunger), energy: r2(a.needs.energy), social: r2(a.needs.social), curiosity: r2(a.needs.curiosity), faith: r2(a.needs.faith) },
       mood: r2(a.mood),

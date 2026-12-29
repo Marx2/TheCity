@@ -570,7 +570,7 @@ export function createPerson(info: AgentInfo, ctx: ModelCtx): PersonModel {
 
   // ---- animation state
   let skipT = 0;
-  let yaw = 0, phase = seed * 6, walkAmt = 0, highlighted = false, spd = 0, heading: number | null = null;
+  let yaw = 0, phase = seed * 6, walkAmt = 0, highlighted = false, spd = 0, heading: number | null = null, faceYaw: number | null = null;
   let blinkAt = 1 + seed * 4, glanceAt = 2 + seed * 5, glance = 0, tilt = 0, habit = habit0, habitAt = 6 + seed * 10;
   const lastPos = new THREE.Vector3(NaN, 0, 0);
   const pose: Pose = { ...P0 }, tgt: Pose = { ...P0 };
@@ -600,7 +600,7 @@ export function createPerson(info: AgentInfo, ctx: ModelCtx): PersonModel {
       if (Number.isFinite(lastPos.x) && mdist > 1e-3 && mdist < 1) heading = Math.atan2(mdx, mdz);
       lastPos.copy(root.position);
       // facing (the dance turns on top)
-      yaw += wrap((heading ?? FACING[st.facing]) - yaw) * (1 - Math.exp(-10 * dt));
+      yaw += wrap((faceYaw ?? heading ?? FACING[st.facing]) - yaw) * (1 - Math.exp(-10 * dt));
       walkAmt = damp(walkAmt, st.moving ? 1 : 0, 7, dt);
       if (st.intent !== lastIntent || st.activity !== lastAct || st.moving !== lastMoving) {
         lastIntent = st.intent; lastAct = st.activity; lastMoving = st.moving;
@@ -883,6 +883,7 @@ export function createPerson(info: AgentInfo, ctx: ModelCtx): PersonModel {
         placeItems((F.hip - 0.098) * F.scale);
       }
     },
+    setFace(yaw: number | null) { faceYaw = yaw; },
     setHighlight(on: boolean) {
       highlighted = on;
       rec.hi = on ? 1 : 0;
