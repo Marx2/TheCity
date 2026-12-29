@@ -4,7 +4,7 @@
 import {
   DAYS_PER_YEAR, MINUTES_PER_DAY, REAL_SECONDS_PER_VILLAGE_MINUTE,
   type Activity, type AgentDetail, type AgentInfo, type AgentState, type Building, type BuildingKind,
-  type ChronicleEntry, type Emotion, type GodEvent, type Job, type Needs, type Season, type ServerMsg,
+  type ChronicleEntry, type Emotion, type GodEvent, type Job, type MemPrio, type MemoryView, type Needs, type Season, type ServerMsg,
   type Stats, type Temperament, type WorldMap, type WorldTime,
 } from "../shared/protocol.ts";
 import { LANG, type Lang } from "../shared/i18n.ts";
@@ -30,6 +30,7 @@ import { Freizeit, type FreizeitAgent } from "./freizeit.ts"; // [Leisure] bored
 import { Wesen, type WesenSave } from "./wesen.ts"; // [Being] the higher being, its altar, wishes, miracles, oracle
 import { Gilden, type GildenSave } from "./gilden.ts"; // [Guilds] guilds + the Collegium in the Mist
 import { Entwicklung, type EntwSave } from "./entwicklung.ts"; // [Development] knowledge tree, major projects, apprentices, strangers, town charter
+import { insertMemory, loadMemories, nightlyForgetting, type Memory } from "./memory.ts"; // [Memory] priorities, insert rule, nightly forgetting
 import { Geld, type GeldSave } from "./geld.ts"; // [Money] upkeep, liege lord, festivals & endowments, consumer goods
 import { llmView } from "./ai/llm.ts"; // [LLM stats]
 import { EMOTION_LABEL, FEMALE, JOB_LABEL, MALE, STRANGER_SURNAMES, SEASON_LABEL, speak, toneOf, habitOf, type Topic } from "./speech.ts";
@@ -86,7 +87,10 @@ export interface Agent {
   beliefs: Record<string, number>;
   /** identity core: beliefs drift back towards it; only drastic experiences move it */
   core: Record<string, number>;
-  memories: string[];
+  /** [Memory] newest first, at most 30 (server/memory.ts) */
+  memories: Memory[];
+  /** [Memory] village day of the last nightly forgetting (undefined = never) */
+  lastCompacted?: number;
   rel: Record<string, number>;
   spouse?: string;
   /** [Romance] after a divorce: the former spouse and the absolute day (never the same pair again; remarriage is likelier for a year) */
@@ -661,8 +665,9 @@ export class Sim {
     }
     const first = s.lines.find((l) => l.who === "a")?.text;
     const label = T.outcome[s.outcome]!;
-    this.remember(a, T.talkedA(b.info.name, about, label, first));
-    this.remember(b, T.talkedB(a.info.name, about, label));
+    const talkPrio = s.outcome === "streit" || s.outcome === "trost" ? 3 : 4; // small talk is cheap, quarrels and comfort are not
+    this.remember(a, T.talkedA(b.info.name, about, label, first), talkPrio);
+    this.remember(b, T.talkedB(a.info.name, about, label), talkPrio);
   }
   /** short place phrase (in the world's language) for where an agent is ("at the market", "outside Berger House", …) */
   placeOf(a: Agent): string {
@@ -741,11 +746,10 @@ export class Sim {
     if (a.knows.length > 40) a.knows.shift();
     return true;
   }
-  remember(a: Agent, text: string) {
+  remember(a: Agent, text: string, prio: MemPrio = 3) {
     const t = this.time();
-    if (a.memories[0]?.endsWith(text)) return; // no repetition
-    a.memories.unshift(T.memoryPrefix(t.year, t.day) + text);
-    if (a.memories.length > 30) a.memories.pop();
+    if (a.memories[0]?.text.endsWith(text)) return; // no repetition
+    insertMemory(a.memories, { text: T.memoryPrefix(t.year, t.day) + text, prio, t: this.T });
   }
 
   setEmotion(a: Agent, e: Emotion, intensity: number) {
@@ -1561,7 +1565,8 @@ export class Sim {
     if (entry && r.chance(0.85)) {
       if (this.learn(li, entry.id)) {
         li.needs.curiosity = clamp(li.needs.curiosity - 0.15);
-        this.remember(li, T.heardFrom(sp.info.name, entry.text));
+        const ce = this.chronicle.find((e) => e.id === entry.id);
+        this.remember(li, T.heardFrom(sp.info.name, entry.text), ce && (ce.big || ce.kind === "death" || ce.kind === "love" || ce.kind === "conflict") ? 3 : 4); // hearsay is cheap unless it is big news
         this.naehe.onNews(li, sp, entry.id); // [Romance] a betrayed spouse hears the rumour
       }
     }
@@ -1580,7 +1585,7 @@ export class Sim {
     this.figures.onHear(li, sp, topic); // [Figures] Philosoph loosens beliefs, the Chaot rubs off
     this.seelen.onHear(li, sp, topic); // [Angel/Demon] light / shadow, rumours
     this.wesen.onHear(li, sp); // [Being] belief in the being spreads by gossip
-    if ((perceived !== "calm" || topic !== "greeting") && r.chance(0.12)) this.remember(li, T.spoke(sp.info.name, topic !== "greeting" ? T.topicAbout[topic] : "", EMOTION_LABEL[perceived]));
+    if ((perceived !== "calm" || topic !== "greeting") && r.chance(0.12)) this.remember(li, T.spoke(sp.info.name, topic !== "greeting" ? T.topicAbout[topic] : "", EMOTION_LABEL[perceived]), 4);
   }
 
   // ------------------------------------------------------------ main step
@@ -1719,6 +1724,7 @@ export class Sim {
     this.life.daily(); // [Life]
     this.chronik.daily(); // [Knowledge & Chronicle] weekly newspaper
     this.ai?.daily();
+    nightlyForgetting(this); // [Memory] the nights: a few villagers forget (one LLM call each)
     this.drama.daily(); // drama: fate, village council, feuds, levy, priest
     this.figures.daily(); // [Figures] arrivals, forecasts, camps, banishment vote
     this.land.daily(); // [Land] rations, grain purchase, clearing motions
@@ -1841,6 +1847,7 @@ export class Sim {
     this.setRel(baby, m, 0.8); this.setRel(baby, f, 0.9); this.setRel(m, baby, 0.9); this.setRel(f, baby, 0.95);
     this.births++;
     this.setEmotion(m, "joy", 0.8); this.setEmotion(f, "love", 0.9);
+    this.remember(m, T.childBornMem(baby.info.name), 1); this.remember(f, T.childBornMem(baby.info.name), 1);
     this.outbox.push({ type: "agentAdded", agent: baby.info });
     this.life.onBirth(baby, m, f); // [Life]
     this.houses.onBirth(baby); // [Houses] christening wreath
@@ -1872,7 +1879,7 @@ export class Sim {
         o.mournFor = a.info.id;
         o.needs.faith = clamp(o.needs.faith + 0.2 * strength);
         this.learn(o, this.chronicle[this.chronicle.length - 1]!.id);
-        this.remember(o, T.diedMemory(a.info.name));
+        this.remember(o, T.diedMemory(a.info.name), family || aff > 0.6 ? 1 : 2);
       }
     }
     const home = this.bById.get(a.info.homeId);
@@ -2120,11 +2127,11 @@ export class Sim {
       .filter((x) => !seen.has(x.o.info.id) && seen.add(x.o.info.id))
       .slice(0, 10)
       .map(({ o, v }) => ({ id: o.info.id, name: o.info.name + (o.alive ? "" : gone(o.cause) ? " →" : " †"), affinity: r2(v), label: label(o, v) }));
-    const extra: string[] = [];
-    if (!a.alive) extra.push(gone(a.cause) ? T.leftVillage(a.cause!) : T.deceased(a.cause ?? ""));
+    const extra: MemoryView[] = [];
+    if (!a.alive) extra.push({ text: gone(a.cause) ? T.leftVillage(a.cause!) : T.deceased(a.cause ?? ""), prio: 3 });
     return {
       id, age: Math.floor(this.age(a)),
-      memories: [...extra, ...a.memories],
+      memories: [...extra, ...a.memories.map(({ text, prio }) => ({ text, prio }))],
       relationships: rels,
       romance: this.naehe.romanceText(a), // [Romance]
       beliefs: BELIEFS.map((b) => ({ topic: b, value: r2(a.beliefs[b]!) })),
@@ -2176,7 +2183,7 @@ export class Sim {
     this.map = s.map; this.buildings = s.buildings;
     for (const b of this.buildings) for (const [from, to] of T.legacyRenames) if (b.name?.includes(from)) b.name = b.name.replace(from, to); // buildings renamed after old saves were written
     this.land.load(s.land); // [Land] old 64×48 boards grow to the full world (old coordinates unchanged)
-    this.agents = new Map(s.agents.map((a) => [a.info.id, { ...a, core: a.core ?? { ...a.beliefs }, phase: "do" as const, path: [], pathIdx: 0 } as Agent]));
+    this.agents = new Map(s.agents.map((a) => [a.info.id, { ...a, memories: loadMemories(a.memories as unknown[]), core: a.core ?? { ...a.beliefs }, phase: "do" as const, path: [], pathIdx: 0 } as Agent]));
     this.chronicle = s.chronicle as (ChronicleEntry & { id: number })[]; this.nextChron = s.nextChron;
     this.food = s.food; this.births = s.births; this.deaths = s.deaths; this.discovered = s.discovered;
     this.stormUntil = s.stormUntil; this.festivalUntil = s.festivalUntil; this.plagueUntil = s.plagueUntil;

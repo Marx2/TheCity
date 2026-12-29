@@ -5,6 +5,7 @@ import type { Agent, Sim } from "../sim.ts";
 import { EMOTION_LABEL, SEASON_LABEL, jobLabel } from "../speech.ts";
 import { T } from "../text/persona.ts";
 import { stripMemoryPrefix } from "../text/sim.ts";
+import { memoriesForPrompt } from "../memory.ts";
 
 const lvl = (v: number) => T.levels[v < 0.2 ? 0 : v < 0.4 ? 1 : v < 0.6 ? 2 : v < 0.8 ? 3 : 4]!;
 const pole = (v: number, neg: string, pos: string) =>
@@ -66,7 +67,7 @@ export function persona(sim: Sim, a: Agent, present: Agent[] = [], compact = fal
   if (entw) lines.push(entw);
   const geld = sim.geld?.personaLine(a); // [Money] habits, jewellery, billeting, bailiff
   if (geld) lines.push(geld);
-  const mem = a.memories.slice(0, compact ? 1 : 3).map((m) => (compact && m.length > 160 ? m.slice(0, 157) + "…" : m)).map(stripMemoryPrefix);
+  const mem = memoriesForPrompt(a.memories, sim.rng, compact).map((m) => m.text).map((m) => (compact && m.length > 160 ? m.slice(0, 157) + "…" : m)).map(stripMemoryPrefix);
   if (mem.length) lines.push(T.recent + mem.join(" | "));
   lines.push(T.time(tm.year, tm.day, SEASON_LABEL[tm.season], hh, mm, sim.isSunday(), sim.placeOf(a)));
   return lines.join("\n");

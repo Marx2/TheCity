@@ -73,6 +73,12 @@ a:hover { text-decoration: underline; }
 .list li .bar { margin-top: 1px; }
 .list li .bl { display: none; }
 .mem li { border-left: 2px solid rgba(138,106,64,.5); padding-left: 6px; margin: 3px 0; }
+.mem li.p1 { border-left-color: #c0463a; color: #e8b0a8; }
+.mem li.p2 { border-left-color: #c9a040; }
+.mem li.p4 { opacity: .6; }
+.mem li.memMore { border-left: none; padding-left: 0; }
+.mem li.memMore button { background: none; border: 1px solid rgba(138,106,64,.5); color: inherit; border-radius: 4px; font: inherit; font-size: 11px; padding: 2px 8px; cursor: pointer; opacity: .8; }
+.mem li.memMore button:hover { opacity: 1; }
 
 #chronicle { position: fixed; left: 10px; bottom: 10px; width: 400px; max-height: 34vh; display: flex; flex-direction: column;
   background: var(--wood); border: 1px solid var(--edge); border-radius: 8px; z-index: 3; }

@@ -64,7 +64,13 @@ export function initUI() {
     const a = (e.target as HTMLElement).closest("[data-agent]") as HTMLElement | null;
     if (a?.dataset.agent) select(a.dataset.agent, true);
   });
+  $("pMem").addEventListener("click", (e) => {
+    if ((e.target as HTMLElement).closest("[data-memall]")) { memAll = !memAll; updateDetail(); }
+  });
 }
+
+/** all memories of the selected villager instead of the newest 12 (for testing); reset when another villager is selected */
+let memAll = false, memAllId = "";
 
 export function setConnected(ok: boolean) {
   $("banner").classList.toggle("show", !ok);
@@ -170,7 +176,9 @@ export function updatePanel(force = false) {
 export function updateDetail() {
   const d = S.detail;
   if (!d || d.id !== S.selected) return;
-  $("pMem").innerHTML = d.memories.length ? d.memories.slice(0, 12).map((m) => `<li>${esc(m)}</li>`).join("") : `<li class="dim">${TX.noMemories}</li>`;
+  if (d.id !== memAllId) { memAllId = d.id; memAll = false; }
+  const memRow = d.memories.length > 12 ? `<li class="memMore"><button type="button" data-memall>${memAll ? TX.memLess : TX.memMore(d.memories.length - 12)}</button></li>` : "";
+  $("pMem").innerHTML = d.memories.length ? (memAll ? d.memories : d.memories.slice(0, 12)).map((m) => `<li class="p${m.prio}">${esc(m.text)}</li>`).join("") + memRow : `<li class="dim">${TX.noMemories}</li>`;
   $("pRel").innerHTML = d.relationships.length
     ? d.relationships.slice(0, 10).map((r) => `<li><a data-agent="${r.id}">${esc(r.name)}</a> <span class="dim">${esc(r.label)}</span>${biBar("", r.affinity, r.affinity.toFixed(2))}</li>`).join("")
     : `<li class="dim">${TX.nobody}</li>`;

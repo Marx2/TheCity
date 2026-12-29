@@ -169,6 +169,9 @@ export function initUI() {
     const a = (e.target as HTMLElement).closest("[data-agent]") as HTMLElement | null;
     if (a?.dataset.agent) select(a.dataset.agent, true);
   });
+  $("pMem").addEventListener("click", (e) => {
+    if ((e.target as HTMLElement).closest("[data-memall]")) { memAll = !memAll; updateDetail(); }
+  });
 }
 
 export function setConnected(ok: boolean) {
@@ -365,9 +368,13 @@ export function updatePanel(force = false) {
   }
 }
 
+/** all memories of the selected villager instead of the newest 12 (for testing); reset when another villager is selected */
+let memAll = false, memAllId = "";
+
 export function updateDetail() {
   const d = S.detail;
   if (!d || d.id !== S.selected) return;
+  if (d.id !== memAllId) { memAllId = d.id; memAll = false; }
   { const g = document.getElementById("pGoals"); if (g) g.innerHTML = renderGoals(d); } // [Life]
   { const g = document.getElementById("pGoals"); if (g && d.werkzeug) g.insertAdjacentHTML("afterbegin", toolHtml(d)); } // [Smithy] tool quality
   renderFigur(d); // [Figures] Being badge / camps
@@ -376,7 +383,8 @@ export function updateDetail() {
   renderEntw(d); // [Development] office, apprentice, guest
   renderGeld(d); // [Money] goods in the house, preferences, habits
   { const g = document.getElementById("pGoals"); if (g) g.insertAdjacentHTML("afterbegin", freizeitHtml(d)); } // [Housing] [Leisure]
-  $("pMem").innerHTML = d.memories.length ? d.memories.slice(0, 12).map((m) => `<li>${esc(m)}</li>`).join("") : `<li class="dim">${T.noMemories}</li>`;
+  const memRow = d.memories.length > 12 ? `<li class="memMore"><button type="button" data-memall>${memAll ? T.memLess : T.memMore(d.memories.length - 12)}</button></li>` : "";
+  $("pMem").innerHTML = d.memories.length ? (memAll ? d.memories : d.memories.slice(0, 12)).map((m) => `<li class="p${m.prio}">${esc(m.text)}</li>`).join("") + memRow : `<li class="dim">${T.noMemories}</li>`;
   $("pRel").innerHTML = (d.romance ? `<li class="rom">${esc(d.romance)}</li>` : "") + (d.relationships.length
     ? d.relationships.slice(0, 10).map((r) => `<li><a data-agent="${r.id}">${esc(r.name)}</a> <span class="dim">${esc(r.label)}</span>${biBar("", r.affinity, r.affinity.toFixed(2))}</li>`).join("")
     : `<li class="dim">${T.nobody}</li>`);

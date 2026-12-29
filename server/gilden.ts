@@ -820,7 +820,7 @@ export class Gilden {
     this.theftYear()[1]++;
     th.numbness = clamp(th.numbness + 0.06);
     s.setEmotion(v, r.chance(0.5) ? "anger" : "fear", 0.6);
-    s.remember(v, T.burgledMem(loot));
+    s.remember(v, T.burgledMem(loot), 2);
     this.addLog("diebe", T.burgledLog(this.name(v), loot, this.first(th)), false);
     this.tell(`einbruch:${v.info.id}`, 20, "conflict", T.burgledTell(this.name(v), loot), [v.info.id], 1, 0);
   }
@@ -978,7 +978,7 @@ export class Gilden {
       this.c("anschlag_misslungen");
       try { this.dr().injured[tg.info.id] = s.T + r.int(4, 8) * DAY; } catch { /* optional */ }
       s.setEmotion(tg, "fear", 0.95);
-      s.remember(tg, T.attackMem);
+      s.remember(tg, T.attackMem, 2);
       this.chron("conflict", T.attackChron(this.name(tg)), [tg.info.id], true);
       this.addLog("witwen", T.attackLog(this.name(tg)), false);
       const seen = r.chance(clamp(0.3 + watch * 0.4));
@@ -1377,7 +1377,7 @@ export class Gilden {
         yes: T.motions.nachtwache.yes, no: T.motions.nachtwache.no,
         lage: T.motions.nachtwache.lage(G.adults(16).filter((a) => G.fit("nachtwache", a) > 0).length, G.theftYear()[0] + G.theftYear()[1], Math.round(G.s.treasury)),
       }),
-      lean: (a: Agent) => -0.05 + (a.beliefs.Obrigkeit ?? 0) * 0.35 + a.info.temperament.anxiety * 0.35 + (a.memories.slice(0, 12).some((m) => T.theftMemory.test(m)) ? 0.4 : 0) - (a.coins > 200 ? 0.05 : 0) - (G.isMember("diebe", a) ? 1 : 0) + (a.info.job === "watchman" ? 1 : 0),
+      lean: (a: Agent) => -0.05 + (a.beliefs.Obrigkeit ?? 0) * 0.35 + a.info.temperament.anxiety * 0.35 + (a.memories.slice(0, 12).some((m) => T.theftMemory.test(m.text)) ? 0.4 : 0) - (a.coins > 200 ? 0.05 : 0) - (G.isMember("diebe", a) ? 1 : 0) + (a.info.job === "watchman" ? 1 : 0),
       apply: (_q: unknown, pass: boolean) => {
         if (!pass) { G.next.nachtwache = G.day() + 90; G.c("nachtwache_abgelehnt"); return T.motions.nachtwache.rejected; }
         if (G.g("nachtwache")) return "";

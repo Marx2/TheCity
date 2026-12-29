@@ -485,7 +485,7 @@ export class Drama {
         this.s.remember(x, TX.slightMem(this.name(y), why));
       } else if (f.st === 2) {
         this.tell(`fehde:${this.s.pair(a, b)}`, 10, "conflict", TX.feudStory(this.name(a), this.name(b), why, !!f.again), [a.info.id, b.info.id]);
-        for (const p of [a, b]) this.s.remember(p, TX.feudMem(this.name(p === a ? b : a)));
+        for (const p of [a, b]) this.s.remember(p, TX.feudMem(this.name(p === a ? b : a)), 2);
         this.s.setRel(a, b, Math.min(a.rel[b.info.id] ?? 0, -0.35)); this.s.setRel(b, a, Math.min(b.rel[a.info.id] ?? 0, -0.35));
       } else if (f.st === 3) {
         if (!f.fightAt || f.fightAt < this.T()) {
@@ -519,8 +519,8 @@ export class Drama {
     // witnesses gossip
     const e = this.s.chronicle[this.s.chronicle.length - 1]!;
     if (told) for (const w of this.r.shuffle(this.s.living().filter((x) => x !== a && x !== b && this.s.age(x) >= 10)).slice(0, 6)) { this.s.learn(w, e.id); this.emo(w, "fear", 0.3); }
-    this.s.remember(lose, TX.brawlMemLose(this.name(win), hurt));
-    this.s.remember(win, TX.brawlMemWin(this.name(lose)));
+    this.s.remember(lose, TX.brawlMemLose(this.name(win), hurt), 2);
+    this.s.remember(win, TX.brawlMemWin(this.name(lose)), 2);
     this.s.setRel(a, b, Math.min(a.rel[b.info.id] ?? 0, -0.6)); this.s.setRel(b, a, Math.min(b.rel[a.info.id] ?? 0, -0.6));
     f.g = clamp(f.g + 0.1);
     this.escalate(a, b, f);
@@ -579,7 +579,7 @@ export class Drama {
       this.s.setRel(x, y, Math.max(x.rel[y.info.id] ?? 0, 0) + 0.15);
       this.emo(x, "joy", 0.5);
       x.needs.faith = clamp(x.needs.faith - 0.2);
-      this.s.remember(x, TX.reconMem(this.name(y)));
+      this.s.remember(x, TX.reconMem(this.name(y)), 2);
     }
     if (mediator) { this.addRep(mediator, 0.08); this.addRel(a, mediator, 0.1); this.addRel(b, mediator, 0.1); }
     if (wasFeud) this.tell(`versoehnung:${k}`, 10, "misc", TX.reconciled(this.name(a), this.name(b), how, mediator ? this.name(mediator) : undefined), [a.info.id, b.info.id, ...(mediator ? [mediator.info.id] : [])]);
@@ -652,8 +652,8 @@ export class Drama {
           this.emo(victim, "anger", 0.8); this.emo(a, "shame", 0.9);
           const told = this.tell(`diebstahl:${a.info.id}`, 3, "conflict", TX.caughtStory(this.name(w), this.name(a), this.name(victim), what, w === victim, this.female(a)), [a.info.id, victim.info.id, w.info.id], false, 8);
           if (told) for (const h of [...this.household(victim), ...this.household(a)]) this.s.learn(h, s.chronicle[s.chronicle.length - 1]!.id);
-          this.s.remember(victim, TX.caughtMemVictim(this.name(a)));
-          this.s.remember(a, TX.caughtMemThief);
+          this.s.remember(victim, TX.caughtMemVictim(this.name(a)), 2);
+          this.s.remember(a, TX.caughtMemThief, 2);
           this.onDispute(a, victim, 3, TX.theftWhy);
           this.timer({ at: this.nextHour(10), kind: "court", a: a.info.id, b: victim.info.id, s: "theft", n: hungry ? 5 : amount });
         } else {
@@ -665,7 +665,7 @@ export class Drama {
           const poor = this.adults(12).filter((p) => p !== victim && p.coins < 10 && p.info.homeId !== victim.info.homeId);
           const suspect = this.r.chance(0.4) ? a : poor.length ? this.r.pick(poor) : a;
           this.addRel(victim, suspect, -0.15);
-          this.s.remember(victim, TX.suspectMem(this.name(suspect)));
+          this.s.remember(victim, TX.suspectMem(this.name(suspect)), 2);
           if (suspect !== a) this.count("wrong_suspicion");
         }
       }, need);
@@ -736,7 +736,7 @@ export class Drama {
       else { txt = TX.verdictService(this.name(a), b ? this.name(b) : undefined); if (b) { this.addRel(b, a, 0.1); this.addRel(a, b, 0.05); } this.addRep(a, -0.03); }
       this.count("verdict:" + choice);
       this.emo(a, "shame", 0.8);
-      this.s.remember(a, TX.verdictMem(opts[choice]!));
+      this.s.remember(a, TX.verdictMem(opts[choice]!), 2);
       this.chron("conflict", `${chair}: ${txt}`, [a.info.id, head.info.id, ...(b ? [b.info.id] : [])], true);
     };
     if (rec >= 2) { apply("pranger"); return; }

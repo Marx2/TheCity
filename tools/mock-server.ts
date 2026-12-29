@@ -269,7 +269,7 @@ const server = Bun.serve({
         const others = infos.filter((i) => i.id !== m.id && states.has(i.id)).slice(0, 5);
         const detail: AgentDetail = {
           id: m.id, age: time.year - info.birthYear,
-          memories: M.memories,
+          memories: M.memories.map((text) => ({ text, prio: 3 as const })),
           relationships: others.map((o, i) => ({ id: o.id, name: o.name, affinity: Math.sin(i * 2.3 + nextId) * 0.9, label: M.relLabels[i]! })),
           beliefs: [{ topic: M.beliefs[0]!, value: 0.4 }, { topic: M.beliefs[1]!, value: -0.3 }, { topic: M.beliefs[2]!, value: 0.6 }],
         };
