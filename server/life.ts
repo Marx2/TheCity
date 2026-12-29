@@ -1466,7 +1466,7 @@ export class Life {
       const g = p.life?.goals.find((x) => x.state === "aktiv" && x.kind === "kind");
       if (g) this.endGoal(p, g, "erreicht");
     }
-    for (const id of [...m.info.parents, ...f.info.parents]) { const gp = s.agents.get(id); if (gp?.alive) this.addJoy(gp, 0.15); }
+    for (const id of [...m.info.parents, ...f.info.parents]) { const gp = s.agents.get(id); if (gp?.alive) { this.addJoy(gp, 0.15); s.remember(gp, TX.grandchildMem(s.first(baby)), 2); } }
     this.ensure(baby);
     const at = (this.day() + r.int(2, 6)) * MINUTES_PER_DAY + r.range(15, 16.5) * 60;
     this.schedule({ at, kind: "geburt", ids: [baby.info.id, m.info.id, f.info.id] });
