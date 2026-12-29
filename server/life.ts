@@ -1443,7 +1443,7 @@ export class Life {
         : outside(s.tiles.plaza, "talking", r.range(100, 170), TX.weddingWalk(s.first(m), s.first(f)), TX.weddingDoDance(s.first(m), s.first(f)), { kind: "wedding" });
       if (g.convId !== undefined) s.endConv(g.convId);
       s.assign(g, t);
-      if (g !== m && g !== f) { this.addJoy(g, 0.08); s.setRel(g, m, (g.rel[m.info.id] ?? 0) + 0.02); s.setRel(g, f, (g.rel[f.info.id] ?? 0) + 0.02); }
+      if (g !== m && g !== f) { this.addJoy(g, 0.08); s.setRel(g, m, (g.rel[m.info.id] ?? 0) + 0.02); s.setRel(g, f, (g.rel[f.info.id] ?? 0) + 0.02); s.remember(g, TX.weddingGuestMem(s.first(m), s.first(f)), 3); }
     }
     // the families pay for the feast
     let cost = 0;
