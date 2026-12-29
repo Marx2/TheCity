@@ -5,6 +5,7 @@
 //   2. Nemotron on the shared vLLM via logprob letter readout (one pass per question)
 //   3. null → the caller uses its rule-based code
 import type { Llm } from "./llm.ts";
+import { callerTag, record } from "./llm.ts";
 import { T } from "../text/jev.ts";
 
 export type Question =
@@ -97,6 +98,7 @@ export class Jev {
     // load shedding: routine questions are dropped (→ rules) instead of queueing up behind
     // each other and arriving too late anyway; important ones (council, events, life) may wait
     if (this.active >= JEFF_PARALLEL && this.queue.length >= (prio === "high" ? MAX_QUEUE_HIGH : MAX_QUEUE_LOW)) throw new Shed();
+    const tq = performance.now(), tag = callerTag(["llm", "jev"]);
     if (this.active >= JEFF_PARALLEL) await new Promise<void>((r) => this.queue.push(r));
     this.active++;
     const t0 = performance.now();
@@ -115,7 +117,12 @@ export class Jev {
       const ms = performance.now() - t0;
       this.stats.jeff++; this.stats.jeffMs += ms;
       this.emaJeff = this.emaJeff * 0.9 + ms * 0.1;
+      record({ t: Date.now(), client: "jev", model: this.model, tag, status: "ok", ms: Math.round(ms), waitMs: Math.round(t0 - tq) });
       return j.answers;
+    } catch (e) {
+      const timedOut = String(e).includes("TimeoutError") || String(e).includes("timed out");
+      record({ t: Date.now(), client: "jev", model: this.model, tag, status: timedOut ? "timeout" : "error", ms: Math.round(performance.now() - t0), waitMs: Math.round(t0 - tq) });
+      throw e;
     } finally {
       this.active--;
       this.queue.shift()?.();

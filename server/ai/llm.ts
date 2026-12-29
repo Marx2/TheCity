@@ -13,11 +13,11 @@ const MAX_CONCURRENT = 3;
 // answer, tokens, latency): usage analysis and a possible distillation dataset. Off when the file grows past 1 GB.
 import { appendFile, stat } from "node:fs/promises";
 export const CAPTURE = { file: "", maxBytes: 1024 ** 3, off: false };
-function callerTag(): string {
+export function callerTag(skip: string[] = ["llm"]): string {
   const st = (new Error().stack ?? "").split("\n").slice(2);
   for (const l of st) {
     const m = l.match(/\/server\/(?:ai\/)?([\w-]+)\.ts/);
-    if (m && m[1] !== "llm") { const fn = l.match(/at (?:async )?([\w.<>]+) /)?.[1]; return fn ? `${m[1]}:${fn.split(".").pop()}` : m[1]!; }
+    if (m && !skip.includes(m[1]!)) { const fn = l.match(/at (?:async )?([\w.<>]+) /)?.[1]; return fn ? `${m[1]}:${fn.split(".").pop()}` : m[1]!; }
   }
   return "?";
 }
@@ -46,9 +46,9 @@ let capChecked = 0;
 // [LLM stats] in-memory record of the last calls, served to the overview tab "LLM" (llmView)
 const STARTED = Date.now();
 const MAX_RECS = 2000;
-type LlmRec = { t: number; client: string; model: string; tag: string; status: string; ms: number; waitMs: number; tokIn?: number; tokOut?: number };
+export type LlmRec = { t: number; client: string; model: string; tag: string; status: string; ms: number; waitMs: number; tokIn?: number; tokOut?: number };
 const recs: LlmRec[] = [];
-function record(r: LlmRec) {
+export function record(r: LlmRec) {
   recs.push(r);
   if (recs.length > MAX_RECS) recs.splice(0, recs.length - MAX_RECS);
 }
