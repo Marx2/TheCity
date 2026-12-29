@@ -1411,6 +1411,7 @@ export class Life {
   onMarry(m: Agent, f: Agent) {
     const s = this.sim, r = this.r;
     this.addJoy(m, 0.4); this.addJoy(f, 0.4);
+    s.remember(m, TX.weddingMem(s.first(f)), 2); s.remember(f, TX.weddingMem(s.first(m)), 2);
     // dowry: the bride's parents give part of their savings to the young couple
     const brideParents = f.info.parents.map((id) => s.agents.get(id)).filter((p): p is Agent => !!p?.alive);
     let dowry = 0;
