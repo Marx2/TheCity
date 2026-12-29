@@ -247,6 +247,7 @@ export interface Stats {
   wesen?: WesenView; // [Being] the higher being and its altar (server/wesen.ts); absent while nobody has sensed it
   entw?: EntwView; // [Development] knowledge tree, era, major projects, strangers, town charter (server/entwicklung.ts)
   gilden?: GildenView; // [Guilds] guilds and the Kollegium im Nebel (server/gilden.ts); absent before the first guild
+  haeuser?: HaeuserView; // [Houses] houses with inhabitants and status, dashboard tab "Houses" (server/houses.ts)
   geld?: GeldView; // [Money] upkeep, liege lord, festivals & endowments, consumer goods (server/geld.ts)
   llm?: LlmView; // [LLM stats] request timings, errors and tokens of all LLM calls (server/ai/llm.ts)
 }
@@ -332,6 +333,24 @@ export interface GildenView {
   murders: number;           // murders by the assassins' guild so far (observer view)
   /** running 3D effects at the Kollegium tower */
   fx?: { kind: "irrlicht" | "nebel" | "fehlschlag"; left: number }[];
+}
+
+/** [Houses] dashboard tab "Houses": every house with its inhabitants and status (server/houses.ts view()) */
+export type HaeuserStatus = "ok" | "building" | "mourning" | "decaying" | "empty";
+export type HaeuserAge = "child" | "youth" | "adult" | "elder";
+export type HaeuserRole = "wife" | "husband" | "son" | "daughter" | "mother" | "father" | "grandma" | "grandpa" | "child" | "resident";
+export interface HaeuserPerson { id: string; name: string; sex: "f" | "m"; age: number; group: HaeuserAge; job: Job; role: HaeuserRole }
+export interface HaeuserHouse {
+  id: string; name: string; family?: string; built?: number; tier: 0 | 1 | 2 | 3; condition: number;
+  status: HaeuserStatus; people: HaeuserPerson[];
+}
+export interface HaeuserView {
+  houses: HaeuserHouse[];
+  houseCount: Record<HaeuserStatus, number>;
+  people: number;
+  sex: { f: number; m: number };
+  ages: Record<HaeuserAge, number>;
+  roles: Record<HaeuserRole, number>;
 }
 
 /** [Being] state of the higher being for the dashboard, the altar panel and the 3D effects */

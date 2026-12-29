@@ -21,6 +21,7 @@ import { GOD_GELD, drawGeld, renderGeld, updateGeldPanel } from "./geld.ts"; // 
 import { drawLlm } from "./llm.ts"; // [LLM stats] tab "LLM"
 import { GOD_WESEN, drawWesen, updateWesenPanel } from "./wesen.ts"; // [Being] god buttons, dashboard box, altar panel
 import { GOD_GILDEN, drawGilden, renderGilden, updateGildenPanel } from "./gilden.ts"; // [Guilds] god buttons, tab "Gilden", panels
+import { drawHaeuser } from "./haeuser.ts"; // [Houses] tab "Houses": houses with inhabitants and status
 import { mountQualitySelector } from "./three/quality.ts"; // [World] graphics quality
 import { ico } from "./icons.ts"; // [UI] line icons
 import { LANG, LOCALE } from "../shared/i18n.ts";
@@ -436,7 +437,7 @@ export function initDashboard() {
 }
 
 /** [UI] which dashboard tab shows which box (boxes are created by their modules; CSS shows only the active one) */
-const DASH_TABS: [string, string][] = [["dorf", "dashDorf"], ["land", "dashLand"], ["wirtschaft", "dashEcon"], ["schmiede", "dashSmithy"], ["seelen", "dashSeelen"], ["wesen", "dashWesen"] /* [Being] */, ["gilden", "dashGilden"] /* [Guilds] */, ["entw", "dashEntw"] /* [Development] */, ["kasse", "dashGeld"] /* [Money] */, ["llm", "dashLlm"] /* [LLM stats] */];
+const DASH_TABS: [string, string][] = [["dorf", "dashDorf"], ["haeuser", "dashHaeuser"] /* [Houses] */, ["land", "dashLand"], ["wirtschaft", "dashEcon"], ["schmiede", "dashSmithy"], ["seelen", "dashSeelen"], ["wesen", "dashWesen"] /* [Being] */, ["gilden", "dashGilden"] /* [Guilds] */, ["entw", "dashEntw"] /* [Development] */, ["kasse", "dashGeld"] /* [Money] */, ["llm", "dashLlm"] /* [LLM stats] */];
 
 function spark(c: HTMLCanvasElement, vals: number[], col: string, range?: [number, number]) {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -478,6 +479,7 @@ export function drawDashboard() {
   }
   const s = S.stats;
   drawDorfordnung($("dashboard"), s?.village); // [Drama] village order
+  drawHaeuser($("dashboard"), s?.haeuser, (id) => select(id, true)); // [Houses] houses and inhabitants
   drawLand($("dashboard"), s?.land); // [Land] land & food
   drawGoods($("dashboard"), s?.smithy); // [Smithy] smithy & goods
   drawEconomy($("dashboard"), s?.economy); // [Economy] stores & economy

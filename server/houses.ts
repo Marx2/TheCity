@@ -15,7 +15,7 @@
 //   • building materials: coins (partly to woodcutters/smiths of the village), nails/iron from the smithy module
 //     when present (defensive: (sim as any).smithy?.take?.("naegel", n), see docs/haeuser.md)
 // Changes are sent as { type: "houseLook" } messages; the look is saved with the buildings.
-import { DAYS_PER_YEAR, MINUTES_PER_DAY, type Building, type HouseLook } from "../shared/protocol.ts";
+import { DAYS_PER_YEAR, MINUTES_PER_DAY, type Building, type HaeuserAge, type HaeuserPerson, type HaeuserRole, type HaeuserStatus, type HaeuserView, type HouseLook } from "../shared/protocol.ts";
 import type { Agent, Sim } from "./sim.ts";
 import { clamp } from "./rng.ts";
 import { T } from "./text/houses.ts";
@@ -579,6 +579,49 @@ export class Houses {
     }
   }
 
+  // ------------------------------------------------------------------ dashboard tab "Houses"
+  view(): HaeuserView {
+    const s = this.s, day = this.day();
+    const STATUS: HaeuserStatus[] = ["ok", "building", "mourning", "decaying", "empty"];
+    const AGES: HaeuserAge[] = ["child", "youth", "adult", "elder"];
+    const ROLES: HaeuserRole[] = ["wife", "husband", "son", "daughter", "mother", "father", "grandma", "grandpa", "child", "resident"];
+    const v: HaeuserView = {
+      houses: [],
+      houseCount: Object.fromEntries(STATUS.map((k) => [k, 0])) as Record<HaeuserStatus, number>,
+      people: 0,
+      sex: { f: 0, m: 0 },
+      ages: Object.fromEntries(AGES.map((k) => [k, 0])) as Record<HaeuserAge, number>,
+      roles: Object.fromEntries(ROLES.map((k) => [k, 0])) as Record<HaeuserRole, number>,
+    };
+    for (const b of this.houses()) {
+      const L = b.look;
+      if (!L) continue;
+      const res = this.household(b);
+      const people: HaeuserPerson[] = res.map((a) => {
+        const age = Math.floor(s.age(a));
+        return { id: a.info.id, name: a.info.name, sex: a.info.sex, age, group: ageGroup(age), job: a.info.job, role: this.roleIn(a, res) };
+      }).sort((p, q) => q.age - p.age);
+      const status: HaeuserStatus = b.construction !== undefined ? "building"
+        : L.deco?.some((d) => d.kind === "trauer" && d.until > day) ? "mourning"
+        : res.length === 0 ? "empty"
+        : L.condition < 0.45 ? "decaying" : "ok";
+      v.houses.push({ id: b.id, name: b.name, family: L.family, built: L.built, tier: L.tier, condition: L.condition, status, people });
+      v.houseCount[status]++;
+      for (const p of people) { v.people++; v.sex[p.sex]++; v.ages[p.group]++; v.roles[p.role]++; }
+    }
+    return v;
+  }
+  /** family role of a person within the household (who of the house is spouse, parent or child of whom) */
+  private roleIn(a: Agent, res: Agent[]): HaeuserRole {
+    const ids = new Set(res.map((x) => x.info.id));
+    const f = a.info.sex === "f", age = this.s.age(a);
+    if (a.spouse && ids.has(a.spouse)) return f ? "wife" : "husband";
+    if (res.some((x) => x.info.parents.includes(a.info.id))) return age >= 60 ? (f ? "grandma" : "grandpa") : f ? "mother" : "father";
+    if (a.info.parents.some((p) => ids.has(p))) return f ? "daughter" : "son";
+    if (age >= 60) return f ? "grandma" : "grandpa";
+    return age < 15 ? "child" : "resident";
+  }
+
   // ------------------------------------------------------------------ test/debug
   summary() {
     const hs = this.houses().filter((b) => b.look);
@@ -599,6 +642,7 @@ export function defaultFloors(b: Building, L: HouseLook): 1 | 2 {
 }
 
 function condText(c: number) { return T.condition[c > 0.85 ? 0 : c > 0.65 ? 1 : c > 0.45 ? 2 : c > 0.25 ? 3 : 4]!; }
+function ageGroup(age: number): HaeuserAge { return age < 15 ? "child" : age < 18 ? "youth" : age < 60 ? "adult" : "elder"; }
 function workLabel(o: Opt) {
   switch (o.key) {
     case "anbau": return T.annex[o.what!]?.name ?? T.workFallbackAnbau;

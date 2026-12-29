@@ -1955,6 +1955,7 @@ export class Sim {
       wohnen: this.wohnen.view(), freizeit: this.freizeit.view(), // [Housing] [Leisure]
       wesen: this.wesen.view(), // [Being]
       gilden: this.gilden.view(), // [Guilds]
+      haeuser: this.houses.view(), // [Houses] dashboard tab "Houses"
       entw: this.entw.view(), // [Development]
       geld: this.geld.view(), // [Money]
       llm: llmView(), // [LLM stats] request timings and errors (server/ai/llm.ts)
