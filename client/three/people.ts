@@ -570,7 +570,7 @@ export function createPerson(info: AgentInfo, ctx: ModelCtx): PersonModel {
 
   // ---- animation state
   let skipT = 0;
-  let yaw = 0, phase = seed * 6, walkAmt = 0, highlighted = false, spd = 0;
+  let yaw = 0, phase = seed * 6, walkAmt = 0, highlighted = false, spd = 0, heading: number | null = null;
   let blinkAt = 1 + seed * 4, glanceAt = 2 + seed * 5, glance = 0, tilt = 0, habit = habit0, habitAt = 6 + seed * 10;
   const lastPos = new THREE.Vector3(NaN, 0, 0);
   const pose: Pose = { ...P0 }, tgt: Pose = { ...P0 };
@@ -593,11 +593,14 @@ export function createPerson(info: AgentInfo, ctx: ModelCtx): PersonModel {
       keyCheck -= dt;
       if (keyCheck <= 0) { keyCheck = 2 + seed; if (lookKey(curInfo, ctx.season) !== curKey) setInfo(curInfo); }
       fx?.update(t, dt); // [Angel/Demon]
-      // facing (the dance turns on top)
-      yaw += wrap(FACING[st.facing] - yaw) * (1 - Math.exp(-10 * dt));
       // real ground speed → stride rate (no foot sliding)
       if (Number.isFinite(lastPos.x)) { const d = lastPos.distanceTo(root.position); spd = damp(spd, Math.min(3, d / Math.max(dt, 1e-3)), 6, dt); }
+      // heading from real movement: server facing is only n/e/s/w, so diagonal paths would snap
+      const mdx = root.position.x - lastPos.x, mdz = root.position.z - lastPos.z, mdist = Math.hypot(mdx, mdz);
+      if (Number.isFinite(lastPos.x) && mdist > 1e-3 && mdist < 1) heading = Math.atan2(mdx, mdz);
       lastPos.copy(root.position);
+      // facing (the dance turns on top)
+      yaw += wrap((heading ?? FACING[st.facing]) - yaw) * (1 - Math.exp(-10 * dt));
       walkAmt = damp(walkAmt, st.moving ? 1 : 0, 7, dt);
       if (st.intent !== lastIntent || st.activity !== lastAct || st.moving !== lastMoving) {
         lastIntent = st.intent; lastAct = st.activity; lastMoving = st.moving;
