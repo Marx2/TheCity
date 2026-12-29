@@ -26,7 +26,7 @@ const en = {
 
   // ---- conversations
   belief: {
-    Glaube: "faith", Teilen: "sharing", Fremde: "strangers", Neues: "new ways", Obrigkeit: "authority",
+    Glaube: "faith", Teilen: "sharing", Fremde: "strangers", Neues: "new ways", Obrigkeit: "authority", Sitte: "morals and custom",
   } as Record<string, string>,
   /** fragment handed to the dispute log (starts with a space) */
   disputeWhy: (belief: string) => ` about ${belief}`,
@@ -48,6 +48,7 @@ const en = {
   topicAbout: {
     weather: "the weather", work: "work", food: "food", faith: "faith", gossip: "the news", discovery: "a discovery",
     grief: "a loss", feelings: "feelings", stranger: "the stranger", festival: "the festival", purse: "a purse", fear: "the plague", habit: "a neighbour's habit",
+    courtship: "courtship", love: "love", jealousy: "jealousy", customs: "morals and custom",
     greeting: "",
   } as Record<Topic, string>,
   /** `about` is empty for a plain greeting */
@@ -271,7 +272,7 @@ const de: typeof en = {
   wedding: (m, f) => `Hochzeit! ${m} und ${f} haben sich das Jawort gegeben.`,
 
   belief: {
-    Glaube: "den Glauben", Teilen: "das Teilen", Fremde: "die Fremden", Neues: "Neuerungen", Obrigkeit: "die Obrigkeit",
+    Glaube: "den Glauben", Teilen: "das Teilen", Fremde: "die Fremden", Neues: "Neuerungen", Obrigkeit: "die Obrigkeit", Sitte: "Sitte und Anstand",
   },
   disputeWhy: (belief) => ` über ${belief}`,
   aboutLoss: "einen Verlust",
@@ -290,6 +291,7 @@ const de: typeof en = {
   topicAbout: {
     weather: "das Wetter", work: "die Arbeit", food: "das Essen", faith: "den Glauben", gossip: "Neuigkeiten", discovery: "eine Entdeckung",
     grief: "einen Verlust", feelings: "Gefühle", stranger: "den Fremden", festival: "das Fest", purse: "eine Geldbörse", fear: "die Seuche", habit: "eine Gewohnheit im Dorf",
+    courtship: "Liebeswerben", love: "die Liebe", jealousy: "Eifersucht", customs: "Sitte und Anstand",
     greeting: "",
   },
   spoke: (sp, about, emotion) => `Sprach mit ${sp}${about ? ` über ${about}` : ""} – wirkte ${emotion}.`,
@@ -499,7 +501,7 @@ const pl: typeof en = {
   wedding: (m, f) => `Wesele! ${m} i ${f} wymienili przysięgę.`,
 
   belief: {
-    Glaube: "wierze", Teilen: "dzieleniu się", Fremde: "obcych", Neues: "nowinkach", Obrigkeit: "władzy",
+    Glaube: "wierze", Teilen: "dzieleniu się", Fremde: "obcych", Neues: "nowinkach", Obrigkeit: "władzy", Sitte: "obyczajach",
   },
   disputeWhy: (belief) => ` o ${belief}`,
   aboutLoss: "stracie",
@@ -518,6 +520,7 @@ const pl: typeof en = {
   topicAbout: {
     weather: "pogodzie", work: "pracy", food: "jedzeniu", faith: "wierze", gossip: "nowinkach", discovery: "odkryciu",
     grief: "stracie", feelings: "uczuciach", stranger: "obcym", festival: "festynie", purse: "sakiewce", fear: "zarazie", habit: "nawyku ze wsi",
+    courtship: "zalotach", love: "miłości", jealousy: "zazdrości", customs: "obyczajach",
     greeting: "",
   },
   spoke: (sp, about, emotion) => `Rozmawiałem z ${sp}${about ? ` o ${about}` : ""} – wydawał się ${emotion}.`,

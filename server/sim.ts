@@ -143,7 +143,7 @@ const STORY_CAT_EVERY: Record<string, number> = { probe: 2, erkundet: 3, gottesd
 
 interface Law { id: string; effect: "health" | "food" | "wealth" }
 
-const BELIEFS = ["Glaube", "Teilen", "Fremde", "Neues", "Obrigkeit"] as const;
+const BELIEFS = ["Glaube", "Teilen", "Fremde", "Neues", "Obrigkeit", "Sitte"] as const;
 type Belief = (typeof BELIEFS)[number];
 
 const NEG: Emotion[] = ["sadness", "anger", "fear", "grief", "shame"];
@@ -357,6 +357,7 @@ export class Sim {
       Fremde: c(t.curiosity * 1.0 - t.anxiety * 1.0 + n()),
       Neues: c(t.curiosity * 1.2 - t.stubbornness * 0.8 - 0.1 + n()),
       Obrigkeit: c(t.stubbornness * 0.4 + t.anxiety * 0.6 - t.curiosity * 0.5 - 0.1 + n()),
+      Sitte: c(t.stubbornness * 0.5 + t.anxiety * 0.4 + conscience * 0.4 - t.curiosity * 0.6 - 0.35 + n()), // [Romance] strict about morals ↔ free in love
     };
   }
 
@@ -636,7 +637,7 @@ export class Sim {
 
   /** effects of an LLM dialogue's outcome (tagged by the LLM, strength from JEV "persuade") */
   dialogueOutcome(a: Agent, b: Agent, s: Script) {
-    const bk = ({ faith: "Glaube", food: "Teilen", stranger: "Fremde", discovery: "Neues", work: "Obrigkeit" } as Partial<Record<Topic, string>>)[s.topic];
+    const bk = ({ faith: "Glaube", food: "Teilen", stranger: "Fremde", discovery: "Neues", work: "Obrigkeit", customs: "Sitte" } as Partial<Record<Topic, string>>)[s.topic];
     const about = bk ? T.belief[bk]! : s.topic === "grief" ? T.aboutLoss : T.aboutMisc;
     const k = s.persuade ?? 0.4;
     if (s.outcome === "einigung") {
@@ -1380,6 +1381,7 @@ export class Sim {
         let p = 0.12 * ((ta.sociability + tb.sociability) / 2 + 0.2) * (0.5 + (a.needs.social + b.needs.social) / 2) * (1 + aff) * festival;
         if (working) p *= 0.3;
         if (this.naehe.partnered(a, b)) p *= 2.5; // [Romance] partners talk more
+        else p *= this.naehe.encounterBoost(a, b); // [Romance] so do two people who could fall in love
         if (aff < -0.4) p *= 0.3; // enemies avoid each other
         if (this.rng.chance(Math.min(0.9, p * dtMin))) { this.startConv(a, b); break; }
       }
@@ -1464,10 +1466,12 @@ export class Sim {
     if (sp.mournUntil > this.T && r.chance(0.6)) return { topic: "grief", third: this.firstById(sp.mournFor) };
     if (sp.dilemma && r.chance(0.5)) return { topic: "purse" };
     if (this.plagueUntil > this.T && r.chance(0.5)) return { topic: "fear" };
+    const love = this.naehe.topicFor(sp, li); // [Romance] a couple talks of love or jealousy, two who could fall for each other flirt
+    if (love) return { topic: love, romance: true };
     if (sp.needs.hunger > 0.5 || this.food < this.living().length * 3) return { topic: "food" };
     const options: [Topic, number][] = [
       ["weather", 1], ["work", 1], ["feelings", sp.intensity * 2], ["faith", Math.abs(sp.beliefs.Glaube!) + sp.needs.faith],
-      ["stranger", this.recentStranger() ? 1.2 : 0],
+      ["stranger", this.recentStranger() ? 1.2 : 0], ["customs", 0.2 + Math.abs(sp.beliefs.Sitte ?? 0) * 0.5],
     ];
     const habit = this.habitTalk(sp, li);
     if (habit) options.push(["habit", 0.6 + sp.info.temperament.sociability]);
@@ -1572,7 +1576,7 @@ export class Sim {
     }
     // beliefs: inertia via stubbornness and age; trust via affinity
     const ageF = (() => { const g = this.age(li); return g < 20 ? 1.5 : g < 40 ? 1 : g < 60 ? 0.6 : 0.35; })();
-    const topicBelief: Partial<Record<Topic, Belief>> = { faith: "Glaube", food: "Teilen", stranger: "Fremde", discovery: "Neues", work: "Obrigkeit" };
+    const topicBelief: Partial<Record<Topic, Belief>> = { faith: "Glaube", food: "Teilen", stranger: "Fremde", discovery: "Neues", work: "Obrigkeit", customs: "Sitte" };
     const bk = topicBelief[topic];
     if (bk && Math.abs(sp.beliefs[bk]! - li.beliefs[bk]!) > 0.9 && (sp.emotion === "anger" || perceived === "anger" || r.chance(0.12)) && (this.drama.onDispute(sp, li, 0.5, T.disputeWhy(T.belief[bk]!)), true)) // drama
       this.story(`disput:${this.pair(sp, li)}:${bk}`, 12, "conflict", T.argue(sp.info.name, li.info.name, this.placeOf(sp), T.belief[bk]!), [sp.info.id, li.info.id]);
@@ -2194,7 +2198,11 @@ export class Sim {
     this.economy.load(s.economy); // [Economy] after smithy: old saves migrate sim.food + smithy goods
     this.treasury = s.treasury ?? 0; // drama
     this.chronik.load(s.chronik); // [Knowledge & Chronicle]
-    for (const a of this.agents.values()) this.know.migrate(a);
+    for (const a of this.agents.values()) {
+      this.know.migrate(a);
+      if (a.beliefs.Sitte === undefined) a.beliefs.Sitte = this.initBeliefs(a.info.temperament, a.info.conscience).Sitte!; // [Romance] old saves: the morals axis is new
+      if (a.core.Sitte === undefined) a.core.Sitte = a.beliefs.Sitte;
+    }
     this.lastDay = this.dayAbs();
     this.indexWorld();
     this.drama.load(s.drama); // drama (after indexWorld: needs tiles/day)

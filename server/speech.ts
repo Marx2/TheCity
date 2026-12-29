@@ -13,7 +13,8 @@ export const SEASON_LABEL: Record<Season, string> = T.season;
 
 export type Topic =
   | "greeting" | "weather" | "work" | "food" | "faith" | "gossip" | "discovery"
-  | "grief" | "feelings" | "stranger" | "festival" | "purse" | "fear" | "habit";
+  | "grief" | "feelings" | "stranger" | "festival" | "purse" | "fear" | "habit"
+  | "courtship" | "love" | "jealousy" | "customs"; // [Romance]
 
 export interface SpeechCtx {
   listener: string;     // first name of the listener

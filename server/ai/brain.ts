@@ -71,8 +71,8 @@ class Bucket {
 /** how long (real ms) a conversation waits for its LLM dialogue before template lines start */
 export const DIALOGUE_WAIT_MS = 28000; // Glimmer (Splash, shared with the agent session) needs ~10-30 s; was 11000 for the village model
 
-const TOPIC_BELIEF: Partial<Record<Topic, string>> = { faith: "Glaube", food: "Teilen", stranger: "Fremde", discovery: "Neues", work: "Obrigkeit" };
-const BELIEF_TOPIC: Record<string, Topic> = { Glaube: "faith", Teilen: "food", Fremde: "stranger", Neues: "discovery", Obrigkeit: "work" };
+const TOPIC_BELIEF: Partial<Record<Topic, string>> = { faith: "Glaube", food: "Teilen", stranger: "Fremde", discovery: "Neues", work: "Obrigkeit", customs: "Sitte" };
+const BELIEF_TOPIC: Record<string, Topic> = { Glaube: "faith", Teilen: "food", Fremde: "stranger", Neues: "discovery", Obrigkeit: "work", Sitte: "customs" };
 type Outcome = "einigung" | "streit" | "trost" | "neutral";
 export class AIBrain {
   llm?: Llm;
@@ -260,7 +260,7 @@ export class AIBrain {
   // ------------------------------------------------------------------ (b) pretending (daily)
   masks() {
     const sim = this.sim;
-    const cands = sim.living().filter((a) => sim.age(a) >= 12 && ["sadness", "anger", "fear", "grief", "shame"].includes(a.emotion) && a.intensity > 0.3);
+    const cands = sim.living().filter((a) => sim.age(a) >= 12 && ((["sadness", "anger", "fear", "grief", "shame"].includes(a.emotion) && a.intensity > 0.3) || (a.emotion === "love" && sim.naehe.hasAffair(a))));
     sim.rng.shuffle(cands);
     for (const a of cands.slice(0, 6)) {
       void this.ask(persona(sim, a), {
@@ -295,20 +295,27 @@ export class AIBrain {
       topic = BELIEF_TOPIC[bk]!;
     }
     if (bk) issue = sim.rng.pick(T.issues[bk]!);
+    // [Romance] how the two stand to each other: tone, how open they may be (adults only), jealousy
+    const bond = sim.naehe.bondOf(A, B);
+    const jealous = !!bond && bond !== "spark" && (topic === "jealousy" || sim.naehe.isJealous(A) || sim.naehe.isJealous(B));
+    const adults = sim.age(A) >= 18 && sim.age(B) >= 18;
+    const bondText = bond
+      ? T.bond(T.bondTexts[bond] + (jealous ? T.bondJealous : "") + (adults ? (["love", "courtship", "jealousy", "feelings"].includes(topic) ? T.bondOpen : "") : T.bondYoung))
+      : "";
     const planned: Outcome = idea
       ? (() => { const o = sim.know.openness(B, A), x = sim.rng.next(); return x < o * 0.8 ? "einigung" : x > 0.55 + o * 0.4 ? "streit" : "neutral"; })()
-      : this.planOutcome(A, B, bk, topic);
+      : this.planOutcome(A, B, bk, topic, jealous);
     const stance = (x: Agent) => { const v = x.beliefs[bk!] ?? 0; const [neg, pos] = BELIEF_POLES[bk!]!; const p = v >= 0 ? pos : neg; return Math.abs(v) < 0.2 ? PT.stanceLean(p) : Math.abs(v) > 0.6 ? PT.stanceFirm(p) : p; };
     const recent = sim.chronicle.slice(-4).map((e) => `- ${e.text}`).join("\n");
     const nLines = 4 + Math.floor(sim.rng.next() * 3) + (A.info.temperament.sociability + B.info.temperament.sociability > 1.2 ? 2 : 0);
     const system = T.dialogueSystem;
     const first = (x: Agent) => x.info.name.split(" ")[0];
-    const user = T.people(first(A), pa, first(B), pb) + T.topic(T.topics[topic]) +
+    const user = T.people(first(A), pa, first(B), pb) + bondText + T.topic(T.topics[topic]) +
       (issue ? T.issue(issue, stance(A), stance(B)) : "") +
       (news ? T.news(news.text) : "") +
       (idea ? T.idea(idea) : "") + (third ? T.third(third) : "") +
       (recent ? T.recent(recent) : "") +
-      T.outcome(planned, T.outcomeHow[planned]) +
+      T.outcome(planned, (bond ? T.outcomeHowLove : T.outcomeHow)[planned]) +
       T.task(nLines, first(A), first(B)); // [Gemma] less formulaic openings
     // (d) listener's openness to persuasion — JEV score, only for opinion topics and if budget allows
     let persuade: number | undefined;
@@ -374,7 +381,7 @@ export class AIBrain {
   }
 
   /** decide in code how a conversation ends: belief gap, affinity, temper, mood and grief */
-  planOutcome(A: Agent, B: Agent, bk: string | undefined, topic: Topic): Outcome {
+  planOutcome(A: Agent, B: Agent, bk: string | undefined, topic: Topic, jealous = false): Outcome {
     const sim = this.sim, r = sim.rng;
     if (topic === "grief" || A.mournUntil > sim.T || B.mournUntil > sim.T) return r.chance(0.8) ? "trost" : "neutral";
     const aff = sim.mutual(A, B);
@@ -382,7 +389,7 @@ export class AIBrain {
     const stub = (A.info.temperament.stubbornness + B.info.temperament.stubbornness) / 2;
     const angry = (A.emotion === "anger" ? 0.5 : 0) + (B.emotion === "anger" ? 0.5 : 0);
     const sour = Math.max(0, -A.mood) + Math.max(0, -B.mood);
-    const heat = 1.4 * gap + 0.9 * stub + angry + 0.5 * sour - 1.2 * aff - 1.1;
+    const heat = 1.4 * gap + 0.9 * stub + angry + 0.5 * sour - 1.2 * aff - 1.1 + (jealous ? 1.2 : 0);
     const pStreit = 1 / (1 + Math.exp(-3 * heat));
     const pEinig = (1 - pStreit) * (gap < 0.6 || aff > 0.3 ? 0.75 : 0.45);
     const x = r.next();

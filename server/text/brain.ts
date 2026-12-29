@@ -5,9 +5,11 @@ import { tx } from "../../shared/i18n.ts";
 // (JSON keys "zeilen"/"wer"/"text"/"ausgang", outcome ids "einigung"/"streit"/"trost"/"neutral").
 
 type Sex = "f" | "m";
+type Bond = "spouse" | "sweetheart" | "lover" | "spark";
 type TopicId =
   | "greeting" | "weather" | "work" | "food" | "faith" | "gossip" | "discovery"
-  | "grief" | "feelings" | "stranger" | "festival" | "purse" | "fear" | "habit";
+  | "grief" | "feelings" | "stranger" | "festival" | "purse" | "fear" | "habit"
+  | "courtship" | "love" | "jealousy" | "customs";
 
 const en = {
   topics: {
@@ -15,6 +17,8 @@ const en = {
     faith: "faith and the church", gossip: "a piece of news from the village", discovery: "a discovery", grief: "a death, mourning",
     feelings: "how one is feeling just now", stranger: "the stranger in the village", festival: "the village festival", purse: "a purse that was found (delicate!)",
     fear: "the plague, fear", habit: "a habit or routine of someone in the village",
+    courtship: "flirting and courtship: two people who are drawn to each other", love: "their love for each other: tenderness, longing, plans for the two of them",
+    jealousy: "jealousy and mistrust between the two", customs: "love, marriage and proper conduct: what is decent and what is not",
   } as Record<TopicId, string>,
   /** concrete village issues per belief, so small talk turns into real opinions */
   issues: {
@@ -23,6 +27,7 @@ const en = {
     Fremde: ["whether newcomers can be trusted", "whether strangers should lodge at the inn", "whether a travelling pedlar is welcome in the village", "whether the newcomers may keep their own customs"],
     Neues: ["whether to try a new crop rotation", "whether all children must learn to read", "whether herbs from the forest edge can be trusted", "whether the old mill should be renewed"],
     Obrigkeit: ["whether the lord of the manor may raise the dues", "who decides over the common pasture", "whether one must obey the council of elders", "whether the schoolmaster may punish the children"],
+    Sitte: ["whether a girl may choose her own husband", "whether a widow may marry again within the year", "whether a young couple may walk out alone before the wedding", "whether a dowry counts for more than affection", "whether a faithless spouse should be shamed before the whole village", "whether a man and woman may live together without a wedding"],
   } as Record<string, string[]>,
   outcomeHow: {
     streit: "It turns into a real quarrel: backtalk, accusations, pointed remarks, growing anger; in the end at least one leaves annoyed or offended.",
@@ -30,6 +35,42 @@ const en = {
     trost: "One is suffering, the other comforts them warmly and concretely; the sad one takes some heart in the end.",
     neutral: "A lively chat with opinions, teasing or news, without any great outcome.",
   } as Record<"einigung" | "streit" | "trost" | "neutral", string>,
+  /** the same for two people who are bound to each other (or drawn to each other) */
+  outcomeHowLove: {
+    streit: "A quarrel between two people who care for each other: reproaches, wounded pride, jealous or hurtful remarks; at least one leaves hurt.",
+    einigung: "They grow closer: tenderness, a confession or a promise, or they arrange to meet again.",
+    trost: "One is sad or troubled; the other holds them, comforts them tenderly and promises to be there.",
+    neutral: "Warm, teasing talk between two people who like each other, without any great turn.",
+  } as Record<"einigung" | "streit" | "trost" | "neutral", string>,
+  /** how two people stand to each other (only one of these applies) */
+  bondTexts: {
+    spouse: "A and B are married to each other. Tone: the familiarity of a long life together; household and worries, old jokes, tenderness, a little nagging.",
+    sweetheart: "A and B are sweethearts and court each other. Tone: shy and eager, teasing, compliments, longing to see each other, plans to meet.",
+    lover: "A and B are secret lovers; at least one of them is married to somebody else. Tone: hushed and careful, double meanings, fear of being seen, longing, a pang of guilt.",
+    spark: "A and B are drawn to each other, but nothing has been said yet. Tone: flirting, glances, teasing, a little awkwardness; one risks a compliment.",
+  } as Record<Bond, string>,
+  bondJealous: " One of them is jealous or suspicious: reproaches, probing questions (where were you?), wounded pride; the other soothes or defends themselves.",
+  bondOpen: " Both are adults and may speak openly and plainly about desire, kisses and nights together, in everyday words, warm and unashamed, but never crude or vulgar.",
+  bondYoung: " At least one of them is under 18: only innocent, shy affection (glances, holding hands, a kiss on the cheek, walking out together); nothing sexual, not even an allusion.",
+  bond: (text: string) => `\nRelationship between A and B: ${text}`,
+
+  // --- decisions about love (naehe.ts)
+  love: {
+    courtLage: (name: string, other: string) => `\nSituation: ${name} and ${other} get along well and have often sought each other's company lately. Both are unmarried.`,
+    courtQ: (name: string, other: string) => `Does ${name} want to start courting ${other}?`,
+    courtYes: "starts courting", courtNo: "keeps it friendly",
+    temptLage: (name: string, spouse: string, lover: string) => `\nSituation: ${name} is married to ${spouse}, but feels drawn to ${lover}, who likes ${name} in return. At first nobody would know.`,
+    temptQ: (name: string, spouse: string, lover: string) => `Does ${name} give in and start a secret affair with ${lover}, behind ${spouse}'s back?`,
+    temptYes: "gives in to the temptation", temptNo: "stays faithful",
+    leaveLage: (name: string, spouse: string, lover: string, exposed: boolean, kids: number) =>
+      `\nSituation: ${name} has been meeting ${lover} in secret for some time. ${name} is married to ${spouse}.` + (exposed ? " The affair is out in the open; the whole village knows." : "") + (kids ? ` ${kids} children live at home.` : ""),
+    leaveQ: (name: string, spouse: string, lover: string) => `Does ${name} leave ${spouse} for ${lover}?`,
+    leaveYes: "leaves the marriage for the lover", leaveNo: "ends the affair and stays in the marriage",
+    confrontLage: (name: string, cheater: string, lover: string) => `\nSituation: ${name} has just heard from a neighbour that ${name}'s spouse ${cheater} is secretly meeting ${lover}.`,
+    confrontQ: (name: string, cheater: string) => `Does ${name} confront ${cheater} right away?`,
+    confrontYes: "confronts them at once", confrontNo: "says nothing for now and watches",
+    silentMem: (cheater: string, lover: string) => `I have heard that ${cheater} is meeting ${lover} in secret. I said nothing – not yet.`,
+  },
 
   // --- decision questions
   thinkNext: "wonders what to do next …",
@@ -77,6 +118,9 @@ const en = {
     "The characters speak according to temperament, beliefs, relationship and mood. Someone who hides a feeling (\"but shows …\") hardly lets it show. " +
     "After the greeting the talk is mainly about the given topic. If the beliefs on the topic are far apart or the two dislike each other, there is contradiction up to a quarrel; " +
     "if someone is grieving, they are comforted; if they are close, they agree. Not every conversation ends harmoniously. " +
+    "When two people are bound to each other or drawn to each other, they talk like real people in love: tenderness, shyness, longing, teasing, jealousy, desire. " +
+    "Between adults this may be open and direct (kisses, lying together, wanting each other), in plain everyday words, warm and unashamed; never crude or vulgar, no anatomical detail. " +
+    "Anything romantic involving someone under 18 stays innocent (glances, holding hands, a kiss on the cheek). Use love words of the period and not in every line: no modern romance clichés. " +
     "Keep strictly to the speaker order: \"wer\" is always the person who says the line. The speaker addresses the other by their first name (never their own) and speaks from their own point of view (\"I\" = the speaker). " +
     "Answer only with JSON: {\"zeilen\":[{\"wer\":\"A\"|\"B\",\"text\":\"…\"}],\"ausgang\":\"einigung\"|\"streit\"|\"trost\"|\"neutral\"} " +
     "(einigung = agreement, streit = quarrel, trost = comfort, neutral = neither). Write the \"text\" values in English.",
@@ -99,6 +143,8 @@ const de: typeof en = {
     faith: "Glaube und Kirche", gossip: "eine Neuigkeit aus dem Dorf", discovery: "eine Entdeckung", grief: "einen Todesfall, Trauer",
     feelings: "wie es einem gerade geht", stranger: "den Fremden im Dorf", festival: "das Dorffest", purse: "eine gefundene Geldbörse (heikel!)",
     fear: "die Seuche, Angst", habit: "eine Gewohnheit von jemandem im Dorf",
+    courtship: "Flirt und Werben: zwei Menschen, die sich zueinander hingezogen fühlen", love: "ihre Liebe zueinander: Zärtlichkeit, Sehnsucht, Pläne für die beiden",
+    jealousy: "Eifersucht und Misstrauen zwischen den beiden", customs: "Liebe, Ehe und Anstand: was sich gehört und was nicht",
   },
   issues: {
     Glaube: ["ob man am Sonntag aufs Feld darf, wenn Regen droht", "ob der Pfarrer zu streng predigt", "ob Unglück eine Strafe Gottes ist", "ob man für eine gute Ernte beten oder lieber düngen soll"],
@@ -106,12 +152,46 @@ const de: typeof en = {
     Fremde: ["ob man Zugezogenen trauen kann", "ob Fremde im Gasthaus übernachten sollen", "ob ein fahrender Händler im Dorf willkommen ist", "ob die Neuen ihre eigenen Sitten behalten dürfen"],
     Neues: ["ob man eine neue Fruchtfolge ausprobieren soll", "ob alle Kinder lesen lernen müssen", "ob man Kräutern vom Waldrand trauen kann", "ob die alte Mühle erneuert werden sollte"],
     Obrigkeit: ["ob der Grundherr die Abgaben erhöhen darf", "wer über die Gemeindeweide bestimmt", "ob man dem Ältestenrat gehorchen muss", "ob der Lehrer die Kinder strafen darf"],
+    Sitte: ["ob ein Mädchen sich den Mann selbst wählen darf", "ob eine Witwe vor Ablauf des Jahres wieder heiraten darf", "ob ein junges Paar vor der Hochzeit allein spazieren gehen darf", "ob die Mitgift mehr zählt als die Zuneigung", "ob man einen untreuen Ehepartner vor dem ganzen Dorf beschämen soll", "ob Mann und Frau ohne Trauschein zusammenleben dürfen"],
   },
   outcomeHow: {
     streit: "Es wird ein echter Streit: Widerworte, Vorwürfe, spitze Bemerkungen, wachsender Ärger; am Ende geht mindestens einer verärgert oder beleidigt.",
     einigung: "Sie finden zusammen: erst unterschiedliche Sicht oder Zweifel, dann Verständnis; am Ende sind sie sich einig oder verabreden etwas Konkretes.",
     trost: "Einer leidet, der andere tröstet warmherzig und konkret; der Traurige fasst am Ende etwas Mut.",
     neutral: "Ein lebhafter Plausch mit Meinung, Neckerei oder Neuigkeiten, ohne großen Ausgang.",
+  },
+  outcomeHowLove: {
+    streit: "Ein Streit zwischen zwei Menschen, die aneinander hängen: Vorwürfe, verletzter Stolz, eifersüchtige oder kränkende Bemerkungen; mindestens einer geht gekränkt.",
+    einigung: "Sie kommen sich näher: Zärtlichkeit, ein Geständnis oder ein Versprechen, oder sie verabreden ein Wiedersehen.",
+    trost: "Einer ist traurig oder bedrückt; der andere nimmt ihn in den Arm, tröstet zärtlich und verspricht, da zu sein.",
+    neutral: "Warmes, neckendes Gespräch zwischen zwei Menschen, die sich mögen, ohne große Wendung.",
+  },
+  bondTexts: {
+    spouse: "A und B sind miteinander verheiratet. Ton: die Vertrautheit eines langen gemeinsamen Lebens; Haushalt und Sorgen, alte Scherze, Zärtlichkeit, ein bisschen Gemecker.",
+    sweetheart: "A und B sind ein Paar und gehen miteinander. Ton: schüchtern und eifrig, neckend, Komplimente, Sehnsucht nacheinander, Verabredungen.",
+    lover: "A und B sind heimliche Liebende; mindestens einer ist mit jemand anderem verheiratet. Ton: gedämpft und vorsichtig, Doppeldeutigkeiten, Angst vor Entdeckung, Sehnsucht, ein Stich schlechtes Gewissen.",
+    spark: "A und B fühlen sich zueinander hingezogen, aber ausgesprochen ist noch nichts. Ton: Flirt, Blicke, Necken, etwas Verlegenheit; einer wagt ein Kompliment.",
+  },
+  bondJealous: " Einer von beiden ist eifersüchtig oder misstrauisch: Vorwürfe, bohrende Fragen (wo warst du?), verletzter Stolz; der andere beschwichtigt oder verteidigt sich.",
+  bondOpen: " Beide sind erwachsen und dürfen offen und unverblümt über Begehren, Küsse und gemeinsame Nächte reden, in alltäglichen Worten, warm und unbefangen, aber nie derb oder vulgär.",
+  bondYoung: " Mindestens einer von beiden ist unter 18: nur unschuldige, schüchterne Zuneigung (Blicke, Händchenhalten, ein Kuss auf die Wange, gemeinsam spazieren gehen); nichts Sexuelles, nicht einmal Andeutungen.",
+  bond: (text) => `\nBeziehung zwischen A und B: ${text}`,
+
+  love: {
+    courtLage: (name, other) => `\nLage: ${name} und ${other} verstehen sich gut und suchen in letzter Zeit oft die Nähe des anderen. Beide sind unverheiratet.`,
+    courtQ: (name, other) => `Will ${name} anfangen, ${other} den Hof zu machen?`,
+    courtYes: "fängt an zu werben", courtNo: "bleibt freundschaftlich",
+    temptLage: (name, spouse, lover) => `\nLage: ${name} ist mit ${spouse} verheiratet, fühlt sich aber zu ${lover} hingezogen, und das beruht auf Gegenseitigkeit. Zunächst würde es niemand erfahren.`,
+    temptQ: (name, spouse, lover) => `Gibt ${name} nach und beginnt ein heimliches Verhältnis mit ${lover}, hinter dem Rücken von ${spouse}?`,
+    temptYes: "gibt der Versuchung nach", temptNo: "bleibt treu",
+    leaveLage: (name, spouse, lover, exposed, kids) =>
+      `\nLage: ${name} trifft sich seit einiger Zeit heimlich mit ${lover}. ${name} ist mit ${spouse} verheiratet.` + (exposed ? " Die Affäre ist aufgeflogen; das ganze Dorf weiß es." : "") + (kids ? ` ${kids} Kinder leben im Haus.` : ""),
+    leaveQ: (name, spouse, lover) => `Verlässt ${name} ${spouse} für ${lover}?`,
+    leaveYes: "verlässt die Ehe für die neue Liebe", leaveNo: "beendet die Affäre und bleibt in der Ehe",
+    confrontLage: (name, cheater, lover) => `\nLage: ${name} hat soeben von jemandem im Dorf gehört, dass ${name}s Ehepartner ${cheater} sich heimlich mit ${lover} trifft.`,
+    confrontQ: (name, cheater) => `Stellt ${name} ${cheater} sofort zur Rede?`,
+    confrontYes: "stellt den Ehepartner sofort zur Rede", confrontNo: "schweigt vorerst und beobachtet",
+    silentMem: (cheater, lover) => `Ich habe gehört, dass ${cheater} sich heimlich mit ${lover} trifft. Ich habe nichts gesagt – noch nicht.`,
   },
 
   thinkNext: "überlegt, was als Nächstes …",
@@ -158,6 +238,9 @@ const de: typeof en = {
     "Die Figuren sprechen gemäß Temperament, Überzeugungen, Beziehung und Stimmung. Wer ein Gefühl verbirgt (\"zeigt sich aber …\"), lässt es sich kaum anmerken. " +
     "Nach der Begrüßung geht es hauptsächlich um das vorgegebene Thema. Liegen die Überzeugungen zum Thema weit auseinander oder mögen sich die beiden nicht, gibt es Widerspruch bis Streit; " +
     "trauert jemand, wird getröstet; liegen sie nah beieinander, sind sie sich einig. Nicht jedes Gespräch endet harmonisch. " +
+    "Sind zwei Menschen einander verbunden oder fühlen sie sich zueinander hingezogen, reden sie wie echte Verliebte: Zärtlichkeit, Schüchternheit, Sehnsucht, Necken, Eifersucht, Begehren. " +
+    "Zwischen Erwachsenen darf das offen und direkt sein (Küsse, beieinander liegen, einander wollen), in einfachen Alltagsworten, warm und unbefangen; nie derb oder vulgär, keine anatomischen Details. " +
+    "Alles Romantische mit jemandem unter 18 bleibt unschuldig (Blicke, Händchenhalten, ein Kuss auf die Wange). Liebesworte der Zeit, nicht in jeder Zeile: keine modernen Liebesklischees. " +
     "Sprecherwechsel streng einhalten: \"wer\" ist immer die Person, die die Zeile sagt. Wer spricht, redet den anderen mit dessen Vornamen an (nie mit dem eigenen) und spricht aus der eigenen Sicht (\"ich\" = Sprecher). " +
     "Antworte ausschließlich mit JSON: {\"zeilen\":[{\"wer\":\"A\"|\"B\",\"text\":\"…\"}],\"ausgang\":\"einigung\"|\"streit\"|\"trost\"|\"neutral\"}",
   people: (a, pa, b, pb) => `Person A = ${a}:\n${pa}\n\nPerson B = ${b}:\n${pb}`,
@@ -180,6 +263,8 @@ const pl: typeof en = {
     faith: "wiara i kościół", gossip: "nowina ze wsi", discovery: "odkrycie", grief: "śmierć, żałoba",
     feelings: "jak się teraz czujemy", stranger: "obcy we wsi", festival: "wiejskie święto", purse: "znaleziony mieszek (delikatna sprawa!)",
     fear: "zaraza, strach", habit: "nawyk kogoś ze wsi",
+    courtship: "flirt i zaloty: dwoje ludzi, których ciągnie ku sobie", love: "ich miłość: czułość, tęsknota, plany we dwoje",
+    jealousy: "zazdrość i nieufność między nimi", customs: "miłość, małżeństwo i przyzwoitość: co wypada, a co nie",
   } as Record<TopicId, string>,
   issues: {
     Glaube: ["czy wolno pracować w polu w niedzielę, gdy grozi deszcz", "czy proboszcz kazania prawi zbyt surowo", "czy nieszczęście to kara Boża", "czy modlić się o dobre żniwa, czy raczej użyźnić pole"],
@@ -187,6 +272,7 @@ const pl: typeof en = {
     Fremde: ["czy można ufać przybyszom", "czy obcy powinni nocować w karczmie", "czy wędrowny kramarz jest we wsi mile widziany", "czy nowi mogą zachować swoje obyczaje"],
     Neues: ["czy wypróbować nowy płodozmian", "czy wszystkie dzieci mają się uczyć czytać", "czy ziołom z leśnej miedzy można ufać", "czy stary młyn warto odnowić"],
     Obrigkeit: ["czy pan dworu może podnieść daniny", "kto decyduje o wspólnym pastwisku", "czy trzeba słuchać rady starszych", "czy nauczyciel może karać dzieci"],
+    Sitte: ["czy dziewczyna może sama wybrać męża", "czy wdowa może wyjść za mąż przed upływem roku", "czy młodzi mogą chodzić razem sami przed ślubem", "czy posag liczy się więcej niż serce", "czy niewiernego małżonka trzeba zawstydzić przed całą wsią", "czy mężczyzna i kobieta mogą mieszkać razem bez ślubu"],
   } as Record<string, string[]>,
   outcomeHow: {
     streit: "Dochodzi do prawdziwej kłótni: odpowiedzi, oskarżenia, złośliwe uwagi, rosnący gniew; na koniec przynajmniej jedno odchodzi zirytowane albo urażone.",
@@ -194,6 +280,39 @@ const pl: typeof en = {
     trost: "Jedno cierpi, drugie pociesza serdecznie i konkretnie; smutny na koniec nabiera otuchy.",
     neutral: "Ożywiona pogawędka z opiniami, przekomarzaniem lub nowinami, bez większego finału.",
   } as Record<"einigung" | "streit" | "trost" | "neutral", string>,
+  outcomeHowLove: {
+    streit: "Kłótnia dwojga ludzi, którzy są sobie bliscy: wyrzuty, urażona duma, zazdrosne lub ranące uwagi; przynajmniej jedno odchodzi zranione.",
+    einigung: "Zbliżają się do siebie: czułość, wyznanie albo obietnica, albo umawiają się na kolejne spotkanie.",
+    trost: "Jedno jest smutne lub przygnębione; drugie przytula je, czule pociesza i obiecuje być przy nim.",
+    neutral: "Ciepła, przekomarzająca się rozmowa dwojga ludzi, którzy się lubią, bez większego zwrotu.",
+  } as Record<"einigung" | "streit" | "trost" | "neutral", string>,
+  bondTexts: {
+    spouse: "A i B są małżeństwem. Ton: swojskość długiego wspólnego życia; dom i troski, stare żarty, czułość, odrobina zrzędzenia.",
+    sweetheart: "A i B są parą i zalecają się do siebie. Ton: nieśmiało i gorliwie, przekomarzanie, komplementy, tęsknota za sobą, umawianie się na spotkania.",
+    lover: "A i B są potajemnymi kochankami; przynajmniej jedno z nich jest żonate lub zamężne z kimś innym. Ton: przyciszony i ostrożny, dwuznaczności, strach przed zdemaskowaniem, tęsknota, ukłucie wyrzutów sumienia.",
+    spark: "A i B ciągnie ku sobie, ale nic jeszcze nie zostało powiedziane. Ton: flirt, spojrzenia, przekomarzanie, odrobina zakłopotania; jedno ośmiela się na komplement.",
+  } as Record<Bond, string>,
+  bondJealous: " Jedno z nich jest zazdrosne lub podejrzliwe: wyrzuty, wypytywanie (gdzie byłeś/byłaś?), urażona duma; drugie uspokaja albo się broni.",
+  bondOpen: " Oboje są dorośli i mogą mówić otwarcie i bez owijania o pożądaniu, pocałunkach i wspólnych nocach, prostymi, codziennymi słowami, ciepło i bez wstydu, ale nigdy rubasznie ani wulgarnie.",
+  bondYoung: " Przynajmniej jedno z nich nie ma jeszcze 18 lat: tylko niewinna, nieśmiała czułość (spojrzenia, trzymanie się za ręce, pocałunek w policzek, wspólny spacer); nic seksualnego, nawet w aluzjach.",
+  bond: (text) => `\nRelacja między A i B: ${text}`,
+
+  love: {
+    courtLage: (name, other) => `\nSytuacja: ${name} i ${other} dobrze się rozumieją i ostatnio często szukają swojego towarzystwa. Oboje są stanu wolnego.`,
+    courtQ: (name, other) => `Czy ${name} zaczyna zalecać się do: ${other}?`,
+    courtYes: "zaczyna zaloty", courtNo: "zostaje przy przyjaźni",
+    temptLage: (name, spouse, lover) => `\nSytuacja: ${name} jest w małżeństwie z: ${spouse}, ale czuje pociąg do: ${lover}, i to z wzajemnością. Z początku nikt by się nie dowiedział.`,
+    temptQ: (name, spouse, lover) => `Czy ${name} ulega i zaczyna potajemny romans z: ${lover}, za plecami: ${spouse}?`,
+    temptYes: "ulega pokusie", temptNo: "zostaje wierny lub wierna",
+    leaveLage: (name, spouse, lover, exposed, kids) =>
+      `\nSytuacja: ${name} od pewnego czasu potajemnie spotyka się z: ${lover}. ${name} jest w małżeństwie z: ${spouse}.` + (exposed ? " Romans wyszedł na jaw; cała wieś o tym wie." : "") + (kids ? ` Dzieci w domu: ${kids}.` : ""),
+    leaveQ: (name, spouse, lover) => `Czy ${name} odchodzi od: ${spouse} do: ${lover}?`,
+    leaveYes: "porzuca małżeństwo dla nowej miłości", leaveNo: "kończy romans i zostaje w małżeństwie",
+    confrontLage: (name, cheater, lover) => `\nSytuacja: ${name} właśnie usłyszał lub usłyszała od kogoś ze wsi, że małżonek lub małżonka, ${cheater}, potajemnie spotyka się z: ${lover}.`,
+    confrontQ: (name, cheater) => `Czy ${name} od razu staje twarzą w twarz z: ${cheater}?`,
+    confrontYes: "od razu żąda wyjaśnień", confrontNo: "na razie milczy i obserwuje",
+    silentMem: (cheater, lover) => `Słyszałem lub słyszałam, że ${cheater} potajemnie spotyka się z: ${lover}. Nic nie powiedziałem ani nie powiedziałam – jeszcze nie.`,
+  },
 
   thinkNext: "zastanawia się, co robić dalej …",
   thinkVisit: (_sex) => "zastanawia się, kogo odwiedzić …",
@@ -239,6 +358,9 @@ const pl: typeof en = {
     "Postacie mówią zgodnie z temperamentem, przekonaniami, relacją i nastrojem. Kto ukrywa uczucie („ale pokazuje …”), ledwo pozwala je poznać. " +
     "Po powitaniu rozmowa dotyczy głównie zadanego tematu. Jeśli przekonania w tym temacie są dalekie od siebie albo obaj się nie lubią, dochodzi do sprzeciwu aż po kłótnię; " +
     "jeśli ktoś opłakuje zmarłego, zostaje pocieszony; jeśli są sobie bliscy, zgadzają się. Nie każda rozmowa kończy się zgodnie. " +
+    "Gdy dwoje ludzi jest ze sobą związanych albo ciągnie ich ku sobie, rozmawiają jak prawdziwie zakochani: czułość, nieśmiałość, tęsknota, przekomarzanie, zazdrość, pożądanie. " +
+    "Między dorosłymi może to być otwarte i bezpośrednie (pocałunki, leżenie razem, pragnienie siebie nawzajem), prostymi, codziennymi słowami, ciepło i bez wstydu; nigdy rubasznie ani wulgarnie, bez anatomicznych szczegółów. " +
+    "Wszystko, co romantyczne z udziałem osoby poniżej 18 lat, pozostaje niewinne (spojrzenia, trzymanie się za ręce, pocałunek w policzek). Słowa miłosne z tamtej epoki, nie w każdej linii: żadnych współczesnych romantycznych frazesów. " +
     "Ściśle pilnuj kolejności mówiących: \"wer\" to zawsze osoba, która mówi daną linię. Mówiący zwraca się do drugiego po imieniu (nigdy po własnym) i mówi z własnego punktu widzenia (\"ja\" = mówiący). " +
     "Odpowiedz wyłącznie JSON-em: {\"zeilen\":[{\"wer\":\"A\"|\"B\",\"text\":\"…\"}],\"ausgang\":\"einigung\"|\"streit\"|\"trost\"|\"neutral\"}",
   people: (a, pa, b, pb) => `Osoba A = ${a}:\n${pa}\n\nOsoba B = ${b}:\n${pb}`,

@@ -10,7 +10,7 @@ const en = {
   strongly: (s: string) => `strongly ${s}`,
   undecided: "undecided",
   // belief key (German wire id) → name shown in prompts
-  beliefName: { Glaube: "Faith", Teilen: "Sharing", Fremde: "Strangers", Neues: "Novelty", Obrigkeit: "Authority" } as Record<string, string>,
+  beliefName: { Glaube: "Faith", Teilen: "Sharing", Fremde: "Strangers", Neues: "Novelty", Obrigkeit: "Authority", Sitte: "Morals" } as Record<string, string>,
   // belief key → [negative pole, positive pole]; must read after "strongly " and "leaning towards "
   beliefPoles: {
     Glaube: ["doubts God and the Church", "devout"],
@@ -18,6 +18,7 @@ const en = {
     Fremde: ["distrusts strangers", "open to strangers"],
     Neues: ["clings to the old ways", "curious about new things"],
     Obrigkeit: ["defiant towards authority", "respects authority"],
+    Sitte: ["relaxed about love and custom", "strict about morals and propriety"],
   } as Record<string, [string, string]>,
   // relationship labels, from closest to most hostile (after "Relationship with X (…):" and in "X (…)")
   relations: ["closely bound", "friends", "likes", "acquainted", "does not get on with", "at enmity"] as [string, string, string, string, string, string],
@@ -53,13 +54,14 @@ const de: typeof en = {
   levels: ["sehr gering", "gering", "mittel", "hoch", "sehr hoch"],
   strongly: (s) => `stark ${s}`,
   undecided: "unentschieden",
-  beliefName: { Glaube: "Glaube", Teilen: "Teilen", Fremde: "Fremde", Neues: "Neues", Obrigkeit: "Obrigkeit" },
+  beliefName: { Glaube: "Glaube", Teilen: "Teilen", Fremde: "Fremde", Neues: "Neues", Obrigkeit: "Obrigkeit", Sitte: "Sitte" },
   beliefPoles: {
     Glaube: ["zweifelt an Gott und Kirche", "gläubig"],
     Teilen: ["jeder sorgt für sich", "man muss teilen"],
     Fremde: ["misstraut Fremden", "offen für Fremde"],
     Neues: ["hält am Alten fest", "neugierig auf Neues"],
     Obrigkeit: ["aufmüpfig gegen Obrigkeit", "achtet die Obrigkeit"],
+    Sitte: ["locker in Liebesdingen und Sitte", "streng in Sitte und Anstand"],
   },
   relations: ["eng verbunden", "befreundet", "mag", "kennt", "kann nicht gut mit", "verfeindet mit"],
   stanceLean: (pole) => `unentschieden, neigt zu ${pole}`,
@@ -92,13 +94,14 @@ const pl: typeof en = {
   levels: ["bardzo niski", "niski", "średni", "wysoki", "bardzo wysoki"],
   strongly: (s) => `silnie ${s}`,
   undecided: "niezdecydowany",
-  beliefName: { Glaube: "Wiara", Teilen: "Dzielenie się", Fremde: "Obcy", Neues: "Nowinki", Obrigkeit: "Władza" },
+  beliefName: { Glaube: "Wiara", Teilen: "Dzielenie się", Fremde: "Obcy", Neues: "Nowinki", Obrigkeit: "Władza", Sitte: "Obyczaje" },
   beliefPoles: {
     Glaube: ["wątpi w Boga i Kościół", "pobożny"],
     Teilen: ["każdy dba tylko o siebie", "trzeba się dzielić"],
     Fremde: ["nie ufa obcym", "otwarty na obcych"],
     Neues: ["trzyma się starego", "ciekawy nowości"],
     Obrigkeit: ["buntuje się przeciw władzy", "szanuje władzę"],
+    Sitte: ["swobodny w sprawach miłości i obyczaju", "surowy w sprawach obyczaju i przyzwoitości"],
   },
   relations: ["ścisła więź", "przyjaźń", "sympatia", "znajomość", "chłód", "wrogość"],
   stanceLean: (pole) => `niezdecydowany, skłania się ku: ${pole}`,

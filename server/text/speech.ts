@@ -5,7 +5,8 @@ import type { Emotion, Season } from "../../shared/protocol.ts";
 type Tone = "pos" | "neg" | "angry" | "afraid";
 type Topic =
   | "greeting" | "weather" | "work" | "food" | "faith" | "gossip" | "discovery"
-  | "grief" | "feelings" | "stranger" | "festival" | "purse" | "fear" | "habit";
+  | "grief" | "feelings" | "stranger" | "festival" | "purse" | "fear" | "habit"
+  | "courtship" | "love" | "jealousy" | "customs";
 type Lines = Partial<Record<Tone, string[]>> & { any?: string[]; love?: string[] };
 
 const en = {
@@ -114,6 +115,18 @@ const en = {
     },
     fear: {
       any: ["Let's hope it doesn't strike us.", "Stay healthy, {L}.", "I'm afraid for the children."],
+    },
+    courtship: {
+      any: ["You have lovely eyes, {L}. I hope you don't mind my saying so.", "I always look out for you at the well, {L}.", "Walk a little way with me, {L}?", "Somehow you make me forget what I came for."],
+    },
+    love: {
+      any: ["Come here, {L}. Let me hold you a moment.", "I counted the hours until I could see you.", "The house is cold without you.", "I'd rather spend tonight with you than anywhere else."],
+    },
+    jealousy: {
+      any: ["Where were you yesterday evening, {L}?", "I saw how you looked at them. Don't pretend otherwise.", "Do I mean nothing to you any more?", "Everybody is talking, {L}. Do you take me for a fool?"],
+    },
+    customs: {
+      any: ["In my day a girl did not walk out alone with a young man.", "Hearts should make a marriage, not fathers.", "It isn't proper, what goes on behind the barns.", "A widow ought to mourn a full year, and no less."],
     },
   } as Record<Topic, Lines>,
 };
@@ -230,6 +243,18 @@ const de: typeof en = {
     fear: {
       any: ["Hoffentlich trifft's uns nicht.", "Bleib gesund, {L}.", "Ich hab Angst um die Kinder."],
     },
+    courtship: {
+      any: ["Du hast schöne Augen, {L}. Hoffentlich verzeihst du, dass ich's sage.", "Ich halte am Brunnen immer nach dir Ausschau, {L}.", "Gehst du ein Stück mit mir, {L}?", "Neben dir vergesse ich, was ich eigentlich wollte."],
+    },
+    love: {
+      any: ["Komm her, {L}. Lass dich einen Augenblick halten.", "Ich habe die Stunden gezählt, bis ich dich sehe.", "Ohne dich ist das Haus kalt.", "Die Nacht verbringe ich lieber mit dir als sonstwo."],
+    },
+    jealousy: {
+      any: ["Wo warst du gestern Abend, {L}?", "Ich hab gesehen, wie du geschaut hast. Tu nicht so.", "Bedeute ich dir nichts mehr?", "Das ganze Dorf redet, {L}. Hältst du mich für dumm?"],
+    },
+    customs: {
+      any: ["Zu meiner Zeit ging ein Mädchen nicht allein mit einem Burschen aus.", "Herzen sollen eine Ehe schließen, nicht die Väter.", "Es schickt sich nicht, was hinter den Scheunen vorgeht.", "Eine Witwe soll ein volles Jahr trauern, keinen Tag weniger."],
+    },
   },
 };
 
@@ -344,6 +369,18 @@ const pl: typeof en = {
     },
     fear: {
       any: ["Oby nas to nie dotknęło.", "Zdrowia, {L}.", "Boję się o dzieci."],
+    },
+    courtship: {
+      any: ["Masz piękne oczy, {L}. Mam nadzieję, że nie weźmiesz mi tego za złe.", "Zawsze wypatruję cię przy studni, {L}.", "Przejdziesz się ze mną kawałek, {L}?", "Przy tobie wylatuje mi z głowy, po co tu jestem."],
+    },
+    love: {
+      any: ["Chodź tu, {L}. Pozwól się chwilę przytulić.", "Liczę godziny do spotkania z tobą.", "Bez ciebie dom jest zimny.", "Tę noc wolę spędzić z tobą niż gdziekolwiek indziej."],
+    },
+    jealousy: {
+      any: ["Gdzie spędzasz wieczory, {L}? Wczoraj cię nie było.", "Wszystko widać po twoim spojrzeniu. Nie udawaj.", "Czy już nic dla ciebie nie znaczę?", "Cała wieś gada, {L}. Za głupca mnie masz?"],
+    },
+    customs: {
+      any: ["Za moich czasów dziewczyna nie chodziła sama z chłopakiem.", "Małżeństwo mają zawierać serca, nie ojcowie.", "Nie przystoi to, co się wyprawia za stodołami.", "Wdowa powinna opłakiwać męża cały rok, ani dnia krócej."],
     },
   },
 };
