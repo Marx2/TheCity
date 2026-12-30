@@ -27,6 +27,7 @@ import { mountQualitySelector } from "./three/quality.ts"; // [World] graphics q
 import { ico } from "./icons.ts"; // [UI] line icons
 import { LANG, LOCALE } from "../shared/i18n.ts";
 import { T } from "./text/ui.ts";
+import { T as TH } from "./text/haeuser.ts"; // [Houses] status words for the Home tab
 import { portrait } from "./three/portrait.ts"; // [UI] villager portraits
 import { noteRecent } from "./suche.ts"; // [Search] recently selected people and buildings
 import { setBuildingLabel } from "./three/overlay.ts"; // [UI] hover label with icon + kind
@@ -168,6 +169,16 @@ export function initUI() {
   $("panelClose").onclick = () => select(null);
   $("bClose").onclick = () => closeBuilding();
   $("pBack").onclick = () => { const b = backBuilding; if (b) selectBuilding(b); };
+  $("bBack").onclick = () => { const ba = backAgent; if (ba) select(ba.id, false, ba.back); };
+  renderBBack();
+  $("pHome").addEventListener("click", (e) => {
+    const h = (e.target as HTMLElement).closest("[data-building]") as HTMLElement | null;
+    if (h?.dataset.building) {
+      const b = S.buildingById.get(h.dataset.building);
+      if (b) { camA.centerOn(b.x + b.w / 2, b.y + b.h / 2); S.follow = false; $("followBtn").classList.remove("on"); }
+      selectBuilding(h.dataset.building, S.selected, backBuilding);
+    }
+  });
   // rows: pointerdown so live re-renders between down/up don't swallow the click
   $("bpanel").addEventListener("pointerdown", (e) => {
     const r = (e.target as HTMLElement).closest("[data-agent]") as HTMLElement | null;
@@ -417,6 +428,7 @@ export function updateDetail() {
   renderGilden(d); // [Guilds] memberships and titles
   renderEntw(d); // [Development] office, apprentice, guest
   renderGeld(d); // [Money] goods in the house, preferences, habits
+  renderHome(d.id);
   { const g = document.getElementById("pGoals"); if (g) g.insertAdjacentHTML("afterbegin", freizeitHtml(d)); } // [Housing] [Leisure]
   const memRow = d.memories.length > 12 ? `<li class="memMore"><button type="button" data-memall>${memAll ? T.memLess : T.memMore(d.memories.length - 12)}</button></li>` : "";
   $("pMem").innerHTML = d.memories.length ? (memAll ? d.memories : d.memories.slice(0, 12)).map((m) => `<li class="${memClass(m.importance)}">${esc(m.text)}</li>`).join("") + memRow : `<li class="dim">${T.noMemories}</li>`;
@@ -604,6 +616,7 @@ export const GATHERING: ReadonlySet<BuildingKind> = new Set(["tavern", "church",
 
 let selBuilding: string | null = null;
 let backBuilding: string | null = null;
+let backAgent: { id: string; back: string | null } | null = null;
 let onBuildingChange: (id: string | null) => void = () => {};
 export function setOnBuildingChange(fn: (id: string | null) => void) { onBuildingChange = fn; }
 export function selectedBuilding() { return selBuilding; }
@@ -633,10 +646,32 @@ function renderBack() {
   el.textContent = b ? T.back(b.name) : "";
 }
 
-export function selectBuilding(id: string | null) {
+function renderBBack() {
+  const el = $("bBack");
+  const ba = backAgent ? S.agents.get(backAgent.id) : undefined;
+  el.style.display = ba ? "block" : "none";
+  el.textContent = ba ? T.back(ba.info.name) : "";
+}
+
+/** [Home] the agent's house: name (link to the house panel), status, residents */
+function renderHome(id: string) {
+  const el = $("pHome");
+  const info = S.agents.get(id)?.info;
+  const b = info?.homeId ? S.buildingById.get(info.homeId) : undefined;
+  if (!b) { el.innerHTML = `<div class="dim">${T.home.none}</div>`; return; }
+  const status = S.stats?.haeuser?.houses.find((h) => h.id === b.id)?.status;
+  const residents = [...S.agents].filter(([, a]) => a.info.homeId === b.id).map(([rid]) => rid);
+  el.innerHTML = `<div><span class="dim">${T.home.house}:</span> <a data-building="${b.id}">${esc(b.name)}</a></div>` +
+    (status ? `<div><span class="dim">${T.home.status}:</span> <span title="${esc(TH.statusTip[status])}">${esc(TH.status[status])}</span></div>` : "") +
+    `<h4>${T.home.residents}</h4><div class="rows">${residents.length ? residents.map((r) => personRow(r, null)).join("") : `<div class="dim">${TH.nobody}</div>`}</div>`;
+}
+
+export function selectBuilding(id: string | null, fromAgent: string | null = null, agentBack: string | null = null) {
   if (id && !S.buildingById.has(id)) id = null;
+  backAgent = id && fromAgent ? { id: fromAgent, back: agentBack } : null;
   if (id) { select(null); noteRecent("building", id); } // [Search]
   selBuilding = id;
+  renderBBack();
   $("bpanel").classList.toggle("open", !!id);
   onBuildingChange(id);
   if (id) updateBuildingPanel(true);
@@ -644,6 +679,8 @@ export function selectBuilding(id: string | null) {
 export function closeBuilding() {
   if (!selBuilding) return;
   selBuilding = null;
+  backAgent = null;
+  renderBBack();
   $("bpanel").classList.remove("open");
   onBuildingChange(null);
 }

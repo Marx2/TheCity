@@ -172,7 +172,7 @@ kbd { display: inline-block; font: 700 10.5px/1 var(--sans); padding: 3px 5px 2p
 .pb h4::after, #bSite h4::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(236,200,120,.4), transparent); }
 #pBody .pane { display: none; }
 #pBody[data-tab="jetzt"] .pane[data-pane="jetzt"], #pBody[data-tab="wesen"] .pane[data-pane="wesen"],
-#pBody[data-tab="wissen"] .pane[data-pane="wissen"], #pBody[data-tab="leben"] .pane[data-pane="leben"] { display: block; animation: fadein .15s ease-out; }
+#pBody[data-tab="wissen"] .pane[data-pane="wissen"], #pBody[data-tab="leben"] .pane[data-pane="leben"], #pBody[data-tab="dom"] .pane[data-pane="dom"] { display: block; animation: fadein .15s ease-out; }
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
 .back { display: none; padding: 8px 14px 0; font: 600 12.5px var(--sans); cursor: pointer; }
 .intent { font: italic 400 16.5px/1.35 var(--serif); margin: 10px 0 8px; color: var(--paper); padding-left: 10px; border-left: 2px solid rgba(236,200,120,.5); }

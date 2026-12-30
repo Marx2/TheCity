@@ -108,6 +108,7 @@ const en = {
     steinbruecke: "Stone Bridge", buecherei: "Library", spital: "Infirmary", rathaus: "Town Hall", // [Development]
   } as Record<BuildingKind, string>,
   back: (name: string) => `← back: ${name}`,
+  home: { none: "No home", house: "House", status: "Status", residents: "Residents" },
   mn: { hunger: "Hunger", tired: "Tiredness", loneliness: "Loneliness", boredom: "Boredom", conscience: "Troubled conscience" },
   shownFelt: (shown: string, felt: string | null) => `shows ${shown}${felt ? `, feels ${felt}` : ""}`,
   moodTitle: (v: string) => `Mood ${v}`,
@@ -229,6 +230,7 @@ const de: typeof en = {
     steinbruecke: "Steinbrücke", buecherei: "Bücherei", spital: "Spital", rathaus: "Rathaus",
   },
   back: (name) => `← zurück: ${name}`,
+  home: { none: "Kein Zuhause", house: "Haus", status: "Zustand", residents: "Bewohner" },
   mn: { hunger: "Hunger", tired: "Müdigkeit", loneliness: "Einsamkeit", boredom: "Langeweile", conscience: "Gewissensunruhe" },
   shownFelt: (shown, felt) => `zeigt ${shown}${felt ? `, fühlt ${felt}` : ""}`,
   moodTitle: (v) => `Stimmung ${v}`,
@@ -349,6 +351,7 @@ const pl: typeof en = {
     steinbruecke: "Kamienny most", buecherei: "Biblioteka", spital: "Szpital", rathaus: "Ratusz",
   },
   back: (name) => `← wstecz: ${name}`,
+  home: { none: "Brak domu", house: "Dom", status: "Stan", residents: "Mieszkańcy" },
   mn: { hunger: "Głód", tired: "Zmęczenie", loneliness: "Samotność", boredom: "Nuda", conscience: "Niespokojne sumienie" },
   shownFelt: (shown, felt) => `okazuje ${shown}${felt ? `, czuje ${felt}` : ""}`,
   moodTitle: (v) => `Nastrój ${v}`,

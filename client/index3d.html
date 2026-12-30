@@ -42,7 +42,7 @@
       <button id="panelClose" class="x" data-i18n-title="closeEsc" title="Close (Esc)"></button>
     </div>
     <nav class="tabs" id="pTabs">
-      <button data-tab="jetzt" class="on" data-i18n="tabNow">Now</button><button data-tab="wesen" data-i18n="tabCharacter">Character</button><button data-tab="wissen" data-i18n="tabKnowledge">Knowledge</button><button data-tab="leben" data-i18n="tabLife">Life</button>
+      <button data-tab="jetzt" class="on" data-i18n="tabNow">Now</button><button data-tab="wesen" data-i18n="tabCharacter">Character</button><button data-tab="wissen" data-i18n="tabKnowledge">Knowledge</button><button data-tab="leben" data-i18n="tabLife">Life</button><button data-tab="dom" data-i18n="tabHome">Home</button>
     </nav>
     <div class="pb" id="pBody" data-tab="jetzt">
       <div class="pane" data-pane="jetzt">
@@ -61,10 +61,14 @@
         <h4 data-i18n="relationships">Relationships</h4><ul id="pRel" class="list rel"></ul>
         <h4 data-i18n="memories">Memories</h4><ul id="pMem" class="list mem"></ul>
       </div>
+      <div class="pane" data-pane="dom">
+        <section id="pHome"></section>
+      </div>
     </div>
   </aside>
 
   <aside id="bpanel" class="card">
+    <a id="bBack" class="back"></a>
     <div class="ph">
       <span id="bIcon" class="bicon"></span>
       <div class="pt"><div id="bName"></div><div id="bSub"></div></div>
