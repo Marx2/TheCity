@@ -209,6 +209,10 @@ export interface WorldTime {
   fast?: number;
 }
 
+/** [Romance] one living pair with name and age of both */
+export type RomancePair = [{ id: string; name: string; age: number }, { id: string; name: string; age: number }];
+export interface RomancePairs { married: RomancePair[]; dating: RomancePair[]; affairs: RomancePair[] }
+
 export interface Stats {
   population: number;
   avgMood: number;        // -1..1
@@ -220,7 +224,7 @@ export interface Stats {
   births: number;
   deaths: number;
   /** [Romance] living couples: marriages, dating pairs, affairs */
-  romance?: { married: number; dating: number; affairs: number };
+  romance?: { married: number; dating: number; affairs: number; pairs?: RomancePairs };
   knowledge: number;      // count of true natural laws some living villager is convinced of
   /** distinct ideas currently only suspected (0.2 < conf, nobody convinced yet) */
   hypotheses?: number;

@@ -1,6 +1,7 @@
 import { tx } from "../../shared/i18n.ts";
 
 const en = {
+  pairs: { married: "Married", dating: "Dating", affairs: "Affairs", none: "none" },
   god: {
     romance_friend: { label: "Court a friend", tip: "The selected person starts a courtship with their best-fitting friend (only if one fits)" },
     romance_date_now: { label: "Date now", tip: "The selected person and their partner drop their work and meet now (test)" },
@@ -8,6 +9,7 @@ const en = {
   },
 };
 const de: typeof en = {
+  pairs: { married: "Verheiratet", dating: "Verabredet", affairs: "Affären", none: "keine" },
   god: {
     romance_friend: { label: "Freund umwerben", tip: "Die gewählte Person beginnt eine Werbung bei ihrem passendsten Freund (nur wenn einer passt)" },
     romance_date_now: { label: "Jetzt verabreden", tip: "Die gewählte Person und ihr Partner lassen die Arbeit liegen und treffen sich jetzt (Test)" },
@@ -15,6 +17,7 @@ const de: typeof en = {
   },
 };
 const pl: typeof en = {
+  pairs: { married: "Małżeństwa", dating: "Pary w zalotach", affairs: "Romanse", none: "brak" },
   god: {
     romance_friend: { label: "Zaloty do przyjaciela", tip: "Wybrana osoba zaczyna zaloty u najlepiej pasującego przyjaciela (tylko jeśli ktoś pasuje)" },
     romance_date_now: { label: "Randka teraz", tip: "Wybrana osoba i jej partner rzucają pracę i spotykają się teraz (test)" },

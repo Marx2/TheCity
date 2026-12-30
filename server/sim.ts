@@ -4,7 +4,7 @@
 import {
   DAYS_PER_YEAR, MINUTES_PER_DAY, REAL_SECONDS_PER_VILLAGE_MINUTE,
   type Activity, type AgentDetail, type AgentInfo, type AgentState, type Building, type BuildingKind,
-  type ChronicleEntry, type Emotion, type GodEvent, type Job, type MemoryView, type Needs, type Season, type ServerMsg,
+  type ChronicleEntry, type Emotion, type GodEvent, type Job, type MemoryView, type Needs, type RomancePair, type Season, type ServerMsg,
   type Stats, type Temperament, type WorldMap, type WorldTime,
 } from "../shared/protocol.ts";
 import { LANG, type Lang } from "../shared/i18n.ts";
@@ -2048,9 +2048,15 @@ export class Sim {
       wealth: Math.round(living.reduce((s, a) => s + a.coins, 0)),
       diversity: r2(div),
       births: this.births, deaths: this.deaths,
-      romance: { married: Math.round(married), dating: couples.filter((c) => c.kind === "dating").length, affairs: couples.filter((c) => c.kind === "affair").length },
+      romance: { married: Math.round(married), dating: couples.filter((c) => c.kind === "dating").length, affairs: couples.filter((c) => c.kind === "affair").length, pairs: { married: marriedPairs, dating: pairsOf("dating"), affairs: pairsOf("affair") } },
       ...this.know.stats(),
       village: this.drama.view(), // drama
+    const pair = (x: Agent, y: Agent): RomancePair => [{ id: x.info.id, name: x.info.name, age: Math.floor(this.age(x)) }, { id: y.info.id, name: y.info.name, age: Math.floor(this.age(y)) }];
+    const pairsOf = (kind: "dating" | "affair") => couples.filter((c) => c.kind === kind).flatMap((c) => {
+      const x = this.agents.get(c.a), y = this.agents.get(c.b);
+      return x?.alive && y?.alive ? [pair(x, y)] : [];
+    });
+    const marriedPairs = living.filter((a) => a.spouse && a.info.id < a.spouse && this.agents.get(a.spouse)?.alive).map((a) => pair(a, this.agents.get(a.spouse!)!));
       land: this.land.view(), // [Land]
       smithy: this.smithy.view(), // [Smithy]
       economy: this.economy.view(), // [Economy]

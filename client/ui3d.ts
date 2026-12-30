@@ -1,5 +1,5 @@
 // DOM HUD for the 3D client (adapted from ui.ts): top bar, agent panel, chronicle, god mode, dashboard, minimap.
-import type { AgentInfo, AgentState, BuildingKind, ChronicleEntry, ClientMsg, Emotion, Stats } from "../shared/protocol.ts";
+import type { AgentInfo, AgentState, BuildingKind, ChronicleEntry, ClientMsg, Emotion, RomancePair, RomancePairs, Stats } from "../shared/protocol.ts";
 import { ACTIVITY, CARRY, EMOTION, GOD, KIND_COLOR, KIND_LABEL, SEASON, job } from "./labels.ts";
 import { EMO_COLOR, emoIcon } from "./three/overlay.ts";
 import { S } from "./state.ts";
@@ -16,6 +16,7 @@ import { drawSiteMarks, updateSitePanel } from "./sites.ts"; // [Transport] work
 import { GOD_FIGUREN, renderFigur } from "./figures.ts"; // [Figures] special figures: god buttons + badge
 import { GOD_SEELEN, drawSeelen, renderSeele } from "./seelen.ts"; // [Angel/Demon] god buttons, scales of souls, soul line
 import { GOD_ROMANZE, GOD_NACHT } from "./romance.ts"; // [Romance] god buttons: one person, and the night of love for all
+import { T as TR } from "./text/romance.ts"; // [Romance] pairs panel labels
 import { GOD_ENTW, drawEntw, renderEntw } from "./entwicklung.ts"; // [Development] god buttons, tab "Entwicklung", agent badge
 import { GOD_GELD, drawGeld, renderGeld, updateGeldPanel } from "./geld.ts"; // [Money] tab "Kasse", goods in agent / house panel
 import { drawLlm } from "./llm.ts"; // [LLM stats] tab "LLM"
@@ -90,9 +91,32 @@ export function initUI() {
   tip.id = "chipTip";
   document.body.appendChild(tip);
   let tipTimer = 0;
+  const romPanel = document.createElement("div");
+  romPanel.id = "romPanel";
+  romPanel.className = "card";
+  document.body.appendChild(romPanel);
   document.addEventListener("pointerdown", e => {
     tip.classList.remove("show");
-    const chip = (e.target as HTMLElement).closest<HTMLElement>("#stats .chip");
+    const target = e.target as HTMLElement;
+    if (romPanel.contains(target)) { // names select the person (pointerdown: the panel re-renders with every stats update)
+      const a = target.closest<HTMLElement>("[data-agent]");
+      if (a?.dataset.agent && S.agents.has(a.dataset.agent)) select(a.dataset.agent, true);
+      return;
+    }
+    const liebe = target.closest<HTMLElement>('#stats .chip[data-k="liebe"]'); // [Romance] click: the pairs
+    if (liebe) {
+      const open = !romPanel.classList.contains("show");
+      romPanel.classList.toggle("show", open);
+      if (open) {
+        const r = liebe.getBoundingClientRect();
+        romPanel.style.left = `${Math.max(10, Math.min(r.left, window.innerWidth - 350))}px`;
+        romPanel.style.top = `${r.bottom + 6}px`;
+        romPanel.innerHTML = romPairsHTML(S.stats?.romance?.pairs);
+      }
+      return;
+    }
+    romPanel.classList.remove("show");
+    const chip = target.closest<HTMLElement>("#stats .chip");
     if (!chip?.title) return;
     const r = chip.getBoundingClientRect();
     tip.textContent = chip.title;
@@ -268,8 +292,17 @@ export function updateTopbar() {
       chip("muenzen", "coins", T.chip.coins, T.chipCoins(nf(s.wealth)), nf(s.wealth)),
       chip("vielfalt", "diversity", T.chip.diversity, T.chipDiversity(Math.round(s.diversity * 100)), `${Math.round(s.diversity * 100)}%`),
     ].join("");
+    const rp = document.getElementById("romPanel");
+    if (rp?.classList.contains("show")) rp.innerHTML = romPairsHTML(s.romance?.pairs);
   }
 }
+const romPairsHTML = (p?: RomancePairs) => {
+  const person = (x: RomancePair[number]) => `<a class="rn" data-agent="${x.id}">${esc(x.name)}</a> <span class="ra">(${x.age})</span>`;
+  const sec = (title: string, list: RomancePair[] = []) => `<h4>${title}<span class="rc">${list.length}</span></h4>` + (list.length
+    ? `<ul class="list romList">${list.map(([a, b], i) => `<li><span class="ri">${i + 1}.</span><span>${person(a)}, ${person(b)}</span></li>`).join("")}</ul>`
+    : `<div class="romNone">${TR.pairs.none}</div>`);
+  return sec(TR.pairs.married, p?.married) + sec(TR.pairs.dating, p?.dating) + sec(TR.pairs.affairs, p?.affairs);
+};
 const chip = (k: string, icon: string, label: string, tip: string, v: string, col?: string) =>
   `<span class="chip" data-k="${k}" title="${esc(tip)}">${ico(icon)}<span class="k">${label}</span><span class="v"${col ? ` style="color:${col}"` : ""}>${esc(v)}</span></span>`;
 const moodColor = (m: number) => (m > 0.1 ? "#b4e89a" : m > -0.15 ? "#f0e0a0" : "#f09080");
