@@ -504,7 +504,7 @@ const pl: typeof en = {
   festCancelled: (name) => `Zaplanowany ${name.toLowerCase()} odwołany – skarbiec zbyt się wyczerpał.`,
   festHeld: (text, cost, grand) => `${text}. Wspólny skarbiec płaci ${cost} ${talar(cost)}.${grand === 2 ? " Wieś nigdy nie świętowała tak wspaniale." : grand === 1 ? " Skarbiec nie żałuje grosza." : ""}`,
   festHeldLog: (name, cost) => `${name} (${cost} ${talar(cost)} ze skarbca)`,
-  festChampion: "Zostałem królem strzelców!",
+  festChampion: "Król strzelców – zwycięzca!",
 
   stift: {
     kirchenfenster: { name: "witraż w kościele", the: "Witraż", acc: "witraż w kościele", benefit: "kolorowe światło w kościele, pobożni znajdują pociechę" },
@@ -641,7 +641,7 @@ const pl: typeof en = {
     no: "zatrzymuje pieniądze",
   },
   marketCrowd: (buyers, top, total) => `Na targu tłum ciśnie się do krytych wozów: ${buyers} gospodarstw kupuje ${top.map((t) => t.toLowerCase()).join(", ")} – razem za ${total} ${talar(total)}.`,
-  shopped: (spent, grocer) => `Zrobiłem zakupy za ${spent} ${talar(spent)}${grocer ? " u kramarza" : " u kupców"}.`,
+  shopped: (spent, grocer) => `Zakupy za ${spent} ${talar(spent)}${grocer ? " u kramarza" : " u kupców"}.`,
   grocerSetUp: (name) => `${name} urządza w domu sklep spożywczy: sól, świece, miód i co jeszcze przywiozą karawany – także między targami.`,
   grocerLog: (name) => `Nowy kramarz: ${name}`,
 

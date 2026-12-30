@@ -1028,7 +1028,7 @@ const pl: typeof en = {
   chaot: {
     rumourWalk: "biegnie na plac wiejski z błyszczącymi oczami",
     rumourDo: "szepcze każdemu coś do ucha",
-    praiseMemory: (a, y) => `${a} mówi, że ${y} niedawno dobrze o mnie mówił. Może byłem zbyt ostry.`,
+    praiseMemory: (a, y) => `${a} mówi, że ktoś niedawno dobrze o mnie mówił. Może zabrakło łagodności.`,
     whyRumour: " o plotkę",
     praiseStory: (a, x, y) => `${a} puszcza w świat plotkę: ${y} rzekomo po cichu chwalił ${x}. Czy to prawda, nikt nie wie – ale oboje znów się witają.`,
     slanderMemory: (a, y) => `Mówią, że ${y} obgaduje mnie za plecami. ${a} to słyszał.`,
@@ -1177,7 +1177,7 @@ const pl: typeof en = {
     ritualStory: (a, list, adopted, clash) => `Rytuał księżycowy na łące: ${a} każe ${list} chodzić w kręgu, rzucać zioła do ognia i pytać gwiazdy.${adopted}${clash}`,
     sellWalk: "niesie swój bauchladen na plac wiejski",
     sellDo: "sprzedaje amulety na każdą troskę",
-    amuletMemory: (a) => `Kupiłem u ${a} amulet. Teraz czuję się bezpieczniej.`,
+    amuletMemory: (a) => `Amulet kupiony u ${a}. Teraz bezpieczniej.`,
     amuletStory: (a, buyers, n) => `${a} sprzedaje na placu wiejskim amulety na gorączkę, wilki i złe oko. ${buyers} ${n > 1 ? "biorą" : "bierze"} jeden.`,
     mathMemory: (a) => `${a} znów sprzedaje blachę na gorączkę. Prawdopodobieństwo, że to działa: zero.`,
     palmWalk: (first) => `odwiedza ${first}`,
@@ -1268,7 +1268,7 @@ const pl: typeof en = {
       result: "Przy pełni księżyca macha kadzidłem nad studnią. Czy to pomoże, okaże się.",
     },
     speechStory: (title, f, said) => `Na radzie wiejskiej, przy „${title}”, ${f} zabiera głos: „${said}”`,
-    mathGrain: (yes, text) => yes ? `Policzyłem. ${text} Kto głosuje przeciw, głosuje za głodem.` : `Policzyłem. ${text} Pieniądze lepiej zostaną w skarbcu.`,
+    mathGrain: (yes, text) => yes ? `Rachunek zrobiony. ${text} Kto głosuje przeciw, głosuje za głodem.` : `Rachunek zrobiony. ${text} Pieniądze lepiej zostaną w skarbcu.`,
     mathSegen: "Trzydzieści talarów za dym. Prawdopodobieństwo, że to zadziała, wynosi zero.",
     mathYes: (t) => `Liczby przemawiają za: w skarbcu jest ${t} talarów. Przelicźcie sami.`,
     mathNo: (short, text, t) => `Liczby przemawiają przeciw. ${short ? text : `W skarbcu jest ${t} talarów.`}`,
@@ -1298,7 +1298,7 @@ const pl: typeof en = {
     },
     math: {
       heads: ["Liczby zamiast opinii", "Rachunek dla wsi", "Przeliczone jeszcze raz"],
-      also: (n, clause) => `Poza tym: ${n} ${plN(n, "osoba wierzy", "osoby wierzą", "osób wierzy")}, że ${clause}. Przeliczyłem jeszcze raz – nie ma żadnej różnicy. `,
+      also: (n, clause) => `Poza tym: ${n} ${plN(n, "osoba wierzy", "osoby wierzą", "osób wierzy")}, że ${clause}. Rachunek sprawdzony jeszcze raz – nie ma żadnej różnicy. `,
       body: (reply, text, also) => `${reply}${text} ${also}Kto mi nie wierzy, niech sam policzy. Liczby nie mają przyjaciół.`,
     },
     chaot: {

@@ -734,7 +734,7 @@ const pl: typeof en = {
     refuseDeed: (x: string) => `${x} (na razie) milczy`,
     confessStory: (x: string, v: string, food: boolean, amount: number, sex: string) =>
       `${x} przynosi ${v} ${food ? "zapasy" : `${amount} ${plural(amount, "ukradzioną monetę", "ukradzione monety", "ukradzionych monet")}`} z powrotem i prosi o przebaczenie. Mówi się, że cichy pielgrzym długo wcześniej rozmawiał z ${sex === "f" ? "nią" : "nim"}.`,
-    confessMemory: (v: string) => `Wyznałem ${v} i oddałem. Czuję się lżej.`,
+    confessMemory: (v: string) => `Wyznanie: ${v}. Lżej na sercu.`,
     confessMemoryV: (x: string, sex: string) => `${x} oddał${sex === "f" ? "a" : ""} mi to, co ${sex === "f" ? "wzięła" : "wziął"}.`,
     confessDeed: (x: string, v: string) => `${x} oddał ${v} skradzione rzeczy`,
     lagePlain: (e: string, x: string, sex: string) => `Cichy pielgrzym ${e} rozmawia z ${x} o tym, co ${sex === "f" ? "ona" : "on"} ostatnio zrobił${sex === "f" ? "a" : ""} – bez wyrzutów, tylko z pytaniami.`,
@@ -818,7 +818,7 @@ const pl: typeof en = {
     lage: (d: string, x: string, xc: number) => `Wędrowny handlarz ${d} schlebia ${x} (${xc} ${plural(xc, "moneta", "monety", "monet")}, zamożny): kto tyle osiągnął, nie musi dzielić się z tymi, którzy nic nie znaczą.`,
     instr: (x: string) => `Czy ${x} zachowa skromność i nie da się wciągnąć w pychę?`,
     yes: "zachowuje skromność", no: "staje się pyszny",
-    memory: "Dużo osiągnąłem. Czemu miałbym się dzielić?",
+    memory: "Dużo osiągnięte. Po co się dzielić?",
     story: (x: string, sex: string) => `${x} od pewnego czasu nosi głowę bardzo wysoko i ledwo wita już biedniejszych. Ludzie szepczą, że wędrowny handlarz ${sex === "f" ? "ją" : "go"} schlebiał.`,
     deed: (x: string) => `${x} stał się pyszny`,
   },

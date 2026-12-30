@@ -191,7 +191,7 @@ const pl: typeof en = {
   spazWithDo: (name) => `spaceruje z ${name}`,
   angelnWalk: "idzie nad rzekę z wędką",
   angelnDo: ["łowi ryby nad rzeką", "cierpliwie czeka na branie", "zarzuca wędkę"],
-  angelnMemory: "Na wędkę złapałem ładną rybę.",
+  angelnMemory: "Na wędkę złapana ładna ryba.",
   bastelnWalk: "wraca do domu, by coś majsterkować",
   bastelnWomen: ["haftuje obrus", "cerauje ubrania", "plecie koszyk", "rzeźbi łyżkę"],
   bastelnMen: ["rzeźbi figurkę", "naprawia krzesło", "rzeźbi łyżkę", "plecie koszyk"],
