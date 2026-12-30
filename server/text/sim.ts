@@ -112,6 +112,7 @@ const en = {
   died: (name: string, age: number, cause: string) => `${name} died at the age of ${age} (${cause}).`,
   diedMemory: (name: string) => `${name} has died.`,
   childBornMem: (name: string) => `A child was born: ${name}.`,
+  tookNameMem: (name: string) => `I took my husband's name: ${name}.`,
   buried: (name: string, n: number) => `${name} was laid to rest in the graveyard. ${n} people came to the funeral.`,
 
   // ---- causes of death / departure (stored in the world state)
@@ -348,6 +349,7 @@ const de: typeof en = {
   died: (name, age, cause) => `${name} ist im Alter von ${age} Jahren gestorben (${cause}).`,
   diedMemory: (name) => `${name} ist gestorben.`,
   childBornMem: (name) => `Ein Kind wurde geboren: ${name}.`,
+  tookNameMem: (name) => `Ich habe den Namen meines Mannes angenommen: ${name}.`,
   buried: (name, n) => `${name} wurde auf dem Friedhof beigesetzt. ${n} Menschen kamen zur Beerdigung.`,
 
   cause: {
@@ -577,6 +579,7 @@ const pl: typeof en = {
   died: (name, age, cause) => `${name} zmarł w wieku ${age} lat (${cause}).`,
   diedMemory: (name) => `${name} zmarł.`,
   childBornMem: (name) => `Urodziło się dziecko: ${name}.`,
+  tookNameMem: (name) => `Przyjęłam nazwisko męża: ${name}.`,
   buried: (name, n) => `${name} spoczął na cmentarzu. Na pogrzeb przyszło ${n} ${plural(n, "osoba", "osoby", "osób")}.`,
 
   cause: {

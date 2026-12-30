@@ -549,11 +549,25 @@ export class Sim {
     this.naehe.onMarry(m, f); // [Romance] courtships end, jilted sweethearts
     if (announce) {
       this.addChron("festival", T.wedding(m.info.name, f.info.name), [m.info.id, f.info.id]);
+      this.takeHusbandName(m, f);
       this.setEmotion(m, "love", 0.9); this.setEmotion(f, "love", 0.9);
       this.life.onMarry(m, f); // [Life] wedding feast, dowry
       this.houses.onMarry(m, f); // [Houses] wedding wreath
     }
   }
+
+  /** the bride takes the husband's surname; skipped for special figures, a nameless husband, equal surnames and name collisions */
+  private takeHusbandName(m: Agent, f: Agent) {
+    const sur = this.surnameOf(m);
+    if (!sur || this.surnameOf(f) === sur || this.isFigure(m) || this.isFigure(f)) return;
+    const name = `${this.first(f)} ${sur}`;
+    if (this.living().some((x) => x !== f && x.info.name === name)) return;
+    f.info.name = name;
+    this.remember(f, T.tookNameMem(name), IMP.important);
+    this.outbox.push({ type: "agentAdded", agent: f.info });
+  }
+
+  private isFigure(a: Agent) { try { return !!this.figures.kindOf(a); } catch { return false; } }
 
   /** [Romance] end a marriage: no spouse any more, the bond collapses, both remember it for the remarriage roll */
   divorce(a: Agent, b: Agent) {
@@ -604,6 +618,7 @@ export class Sim {
   }
   living() { return [...this.agents.values()].filter((a) => a.alive); }
   first(a: Agent) { return a.info.name.split(" ")[0]!; }
+  surnameOf(a: Agent) { return a.info.name.split(" ").slice(1).join(" "); }
   firstById(id?: string) { const a = id ? this.agents.get(id) : undefined; return a ? this.first(a) : T.someone; }
 
   // ------------------------------------------------------------ everyday stories
@@ -1875,7 +1890,7 @@ export class Sim {
   }
 
   birth(m: Agent, f: Agent) {
-    const sur = f.info.name.split(" ").slice(1).join(" ");
+    const sur = this.surnameOf(m) || this.surnameOf(f);
     const baby = this.createAgent({ surname: sur, sex: this.rng.chance(0.5) ? "f" : "m", age: 0, job: "child", homeId: f.info.homeId, parents: [m, f] });
     baby.inside = f.info.homeId;
     this.setRel(baby, m, 0.8); this.setRel(baby, f, 0.9); this.setRel(m, baby, 0.9); this.setRel(f, baby, 0.95);
