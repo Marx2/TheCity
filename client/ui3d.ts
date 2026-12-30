@@ -134,7 +134,7 @@ export function initUI() {
     const b = document.createElement("button");
     b.textContent = g.label; b.title = g.tip;
     b.onclick = () => {
-      if ((g.ev === "romance_friend" || g.ev === "romance_date_now") && !S.selected) return; // [Romance] needs a selected person
+      if ((g.ev === "romance_friend" || g.ev === "romance_date_now" || g.ev === "self_tell") && !S.selected) return; // [Romance] needs a selected person
       send({ type: "god", event: g.ev, pw: localStorage.getItem("thecity.godpw") ?? "", target: S.selected ?? undefined }); // [Password hardening]
       if (g.ev === "storm") S.rainUntil = performance.now() + 60000;
       b.classList.add("flash"); setTimeout(() => b.classList.remove("flash"), 600);

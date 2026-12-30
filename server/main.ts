@@ -24,6 +24,7 @@ import { WESEN_GODS } from "./wesen.ts"; // [Being]
 import { GILDEN_GODS } from "./gilden.ts"; // [Guilds]
 import { ENTW_GODS } from "./entwicklung.ts"; // [Development]
 import { GELD_GODS } from "./geld.ts"; // [Money]
+import { MONOLOG_GODS } from "./monolog.ts"; // [Monolog]
 import { listReports, readReport, toMarkdown } from "./monatsbericht.ts"; // [Monthly report]
 import { CAPTURE, getLlmDebug, setLlmDebug } from "./ai/llm.ts"; // [LLM capture] [LLM debug]
 
@@ -233,7 +234,7 @@ function gameMsg(ws: { send(s: string): unknown }, msg: ClientMsg, ip: string) {
   }
 }
 
-const GODS: GodEvent[] = ["harvest_fail", "stranger", "storm", "festival", "plague", "new_priest", "found_purse", "romance_friend", "romance_date_now", "romance_night", ...DRAMA_GODS, ...FIG_GODS /* [Figures] */, ...SEELEN_GODS /* [Angel/Demon] */, ...WESEN_GODS /* [Being] */, ...GILDEN_GODS /* [Guilds] */, ...ENTW_GODS /* [Development] */, ...GELD_GODS /* [Money] */];
+const GODS: GodEvent[] = ["harvest_fail", "stranger", "storm", "festival", "plague", "new_priest", "found_purse", "romance_friend", "romance_date_now", "romance_night", ...MONOLOG_GODS /* [Monolog] */, ...DRAMA_GODS, ...FIG_GODS /* [Figures] */, ...SEELEN_GODS /* [Angel/Demon] */, ...WESEN_GODS /* [Being] */, ...GILDEN_GODS /* [Guilds] */, ...ENTW_GODS /* [Development] */, ...GELD_GODS /* [Money] */];
 
 const server = Bun.serve<{ ip: string }, never>({
   hostname: "0.0.0.0",

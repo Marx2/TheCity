@@ -674,7 +674,9 @@ export type GodEvent = "harvest_fail" | "stranger" | "storm" | "festival" | "pla
   // [Romance] the selected person courts their best-fitting friend now (server/naehe.ts godCourt)
   | "romance_friend" | "romance_date_now"
   // [Romance] a night of love at 22:00: every couple meets, every married couple shares a night, everybody without a partner looks for one (server/naehe.ts godLoveNight)
-  | "romance_night";
+  | "romance_night"
+  // [Monolog] the selected person stops and tells everybody around about themselves: 5 speech bubbles (server/monolog.ts)
+  | "self_tell";
 
 export type ClientMsg =
   | { type: "setSpeed"; speed: number; pw?: string }   // 0 (pause), 1, 10, 60, 600 — [Speed password] needs the god password

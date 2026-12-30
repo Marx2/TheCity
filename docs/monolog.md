@@ -1,0 +1,9 @@
+# Tell me about you (god action)
+
+God mode, group "One Person": the selected person stops where they stand and tells everybody around about themselves.
+
+- **Flow** (`server/monolog.ts`): the person gets a `monolog` task (no destination); up to 8 people within 14 tiles walk close and get a `monolog_listen` task. Five speech bubbles follow, one every 6.5 s (`say`). Afterwards everybody goes back to normal life.
+- **Text:** five statements in a fixed order, each starting with the same words: *I plan to … / I miss … / My desire is … / I am afraid of … / Nobody knows that …*. The profile (`persona()` + the people gone from the person's life (dead or left), the strongest memories, closest friends, spouse, worst enemy) goes to the writing LLM. Each statement must rest on a concrete fact from the profile and should surprise (a contradiction, a hidden feeling, a secret). Without an LLM, or if the answer is unusable, template statements built from the same data are used (`server/text/monolog.ts`, `fb`): plan from the active life goal, miss from the closest dead or departed person, desire from the strongest need, fear from enemies / hunger / anxiety, secret from a love affair, numbness or loneliness. A statement the LLM leaves out is filled from the templates.
+- **Effects:** the speaker's loneliness drops and they get a memory; each listener gets a memory and +0.04 affinity to the speaker; one chronicle line.
+- **Files:** `server/monolog.ts`, `server/text/monolog.ts`, hook in `Sim.god()` / `Sim.step()`, `self_tell` in `shared/protocol.ts` and `server/main.ts` (`GODS`), button in `client/romance.ts` + `client/text/romance.ts`.
+- **Sample without the game running:** `bun run tools/selbst-sample.ts [name-part] [--template] [--widow]` (`--widow`: the spouse counts as dead, in memory only, to try the "I miss" line) (env `SAMPLE_LLM_URL`, `SAMPLE_LLM_MODEL`, `SAMPLE_LLM_KEY`; reads `data/world.json`, writes nothing).

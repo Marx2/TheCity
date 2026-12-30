@@ -24,6 +24,7 @@ import { Figures, type FiguresSave } from "./figures.ts"; // [Figures] special f
 import { Houses, type HousesSave } from "./houses.ts"; // [Houses] individual houses, renovations by the inhabitants
 import { Seelen, type SeelenSave } from "./seelen.ts"; // [Angel/Demon] Raffael & Bartimäus, scales of souls
 import { Transport } from "./transport.ts"; // [Transport] work sites as buildings, carts
+import { Monolog } from "./monolog.ts"; // [Monolog]
 import { Naehe, type NaeheSave } from "./naehe.ts"; // [Transport] [Romance] couples, courtship, affairs, hearts and the gossip about them
 import { Wohnen, type WohnenSave } from "./wohnen.ts"; // [Housing] housing tiers, households, construction sites, population
 import { Freizeit, type FreizeitAgent } from "./freizeit.ts"; // [Leisure] boredom + leisure activities
@@ -232,6 +233,7 @@ export class Sim {
   houses = new Houses(this); // [Houses] house looks + renovations (server/houses.ts)
   seelen = new Seelen(this); // [Angel/Demon] angel & demon in disguise (server/seelen.ts)
   transport = new Transport(this); // [Transport] pit house/charcoal kiln/smelting furnace + cart trips (server/transport.ts)
+  monolog = new Monolog(this); // [Monolog] "tell me about you" (server/monolog.ts)
   naehe = new Naehe(this); // [Transport] hearts above houses (server/naehe.ts)
   wohnen = new Wohnen(this); // [Housing] housing tiers, construction sites, population (server/wohnen.ts)
   freizeit = new Freizeit(this); // [Leisure] boredom + leisure (server/freizeit.ts)
@@ -1699,6 +1701,7 @@ export class Sim {
     }
     this.tryEncounters(dt);
     this.stepConvs(nowReal);
+    this.monolog.step(nowReal); // [Monolog] statements of a person telling about themselves
     this.expireSay(nowReal);
   }
 
@@ -1959,6 +1962,7 @@ export class Sim {
     const living = this.living();
     const reset = (a: Agent) => { if (a.task?.kind !== "sleep" || ev === "storm") { if (a.convId !== undefined) this.endConv(a.convId); a.task = undefined; } };
     if (ev === "romance_friend") { const a = target ? this.agents.get(target) : undefined; if (a) this.naehe.godCourt(a); return; } // [Romance] person event
+    if (ev === "self_tell") { const a = target ? this.agents.get(target) : undefined; if (a) this.monolog.tell(a); return; } // [Monolog] person event
     if (ev === "romance_date_now") { const a = target ? this.agents.get(target) : undefined; if (a) this.naehe.godDateNow(a); return; } // [Romance] test aid
     if (ev === "romance_night") { this.naehe.godLoveNight(); return; } // [Romance] global night of love
     if (this.drama.god(ev)) return; // drama: new events + automatic new priest
