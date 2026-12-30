@@ -20,6 +20,7 @@ import { JOB_LABEL, STRANGER_SURNAMES } from "./speech.ts";
 import { T as TX, type ArrivalWhere } from "./text/life.ts";
 import { T as SIM } from "./text/sim.ts";
 import { houseFamily, houseName, newHouseName } from "./world.ts";
+import { IMP } from "./memory.ts"; // [Memory] importance levels
 
 type Task = Parameters<Sim["assign"]>[1];
 interface Pt { x: number; y: number }
@@ -1411,7 +1412,7 @@ export class Life {
   onMarry(m: Agent, f: Agent) {
     const s = this.sim, r = this.r;
     this.addJoy(m, 0.4); this.addJoy(f, 0.4);
-    s.remember(m, TX.weddingMem(s.first(f)), 2); s.remember(f, TX.weddingMem(s.first(m)), 2);
+    s.remember(m, TX.weddingMem(s.first(f)), IMP.important); s.remember(f, TX.weddingMem(s.first(m)), IMP.important);
     // dowry: the bride's parents give part of their savings to the young couple
     const brideParents = f.info.parents.map((id) => s.agents.get(id)).filter((p): p is Agent => !!p?.alive);
     let dowry = 0;
@@ -1443,7 +1444,7 @@ export class Life {
         : outside(s.tiles.plaza, "talking", r.range(100, 170), TX.weddingWalk(s.first(m), s.first(f)), TX.weddingDoDance(s.first(m), s.first(f)), { kind: "wedding" });
       if (g.convId !== undefined) s.endConv(g.convId);
       s.assign(g, t);
-      if (g !== m && g !== f) { this.addJoy(g, 0.08); s.setRel(g, m, (g.rel[m.info.id] ?? 0) + 0.02); s.setRel(g, f, (g.rel[f.info.id] ?? 0) + 0.02); s.remember(g, TX.weddingGuestMem(s.first(m), s.first(f)), 3); }
+      if (g !== m && g !== f) { this.addJoy(g, 0.08); s.setRel(g, m, (g.rel[m.info.id] ?? 0) + 0.02); s.setRel(g, f, (g.rel[f.info.id] ?? 0) + 0.02); s.remember(g, TX.weddingGuestMem(s.first(m), s.first(f)), IMP.medium); }
     }
     // the families pay for the feast
     let cost = 0;
@@ -1466,7 +1467,7 @@ export class Life {
       const g = p.life?.goals.find((x) => x.state === "aktiv" && x.kind === "kind");
       if (g) this.endGoal(p, g, "erreicht");
     }
-    for (const id of [...m.info.parents, ...f.info.parents]) { const gp = s.agents.get(id); if (gp?.alive) { this.addJoy(gp, 0.15); s.remember(gp, TX.grandchildMem(s.first(baby)), 2); } }
+    for (const id of [...m.info.parents, ...f.info.parents]) { const gp = s.agents.get(id); if (gp?.alive) { this.addJoy(gp, 0.15); s.remember(gp, TX.grandchildMem(s.first(baby)), IMP.important); } }
     this.ensure(baby);
     const at = (this.day() + r.int(2, 6)) * MINUTES_PER_DAY + r.range(15, 16.5) * 60;
     this.schedule({ at, kind: "geburt", ids: [baby.info.id, m.info.id, f.info.id] });

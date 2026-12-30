@@ -22,8 +22,15 @@ export function relLabel(v: number) {
   return v > 0.7 ? r[0] : v > 0.4 ? r[1] : v > 0.15 ? r[2] : v > -0.15 ? r[3] : v > -0.4 ? r[4] : r[5];
 }
 
+export interface PersonaOpts {
+  /** compact only: memories shown. 1 = the newest (decision model, default); 3 = newest + best ranked + one random (dialogues) */
+  memories?: 1 | 3;
+  /** only what a routine decision needs (about a quarter of the text, twice as fast for the decision model): who, temperament, feeling, needs, relations, time */
+  core?: boolean;
+}
+
 /** Persona text. `present`: other agents relevant to the situation (relationship lines for them). */
-export function persona(sim: Sim, a: Agent, present: Agent[] = [], compact = false): string {
+export function persona(sim: Sim, a: Agent, present: Agent[] = [], compact = false, opts: PersonaOpts = {}): string {
   const i = a.info, t = i.temperament, n = a.needs;
   const age = Math.floor(sim.age(a));
   const tm = sim.time();
@@ -34,8 +41,10 @@ export function persona(sim: Sim, a: Agent, present: Agent[] = [], compact = fal
   // compact (routine decisions): words only, no numbers — about half the input tokens for Jeff
   const num = (v: number) => (compact ? "" : ` (${f2(v)})`);
   lines.push(T.temperament(`${lvl(t.curiosity)}${num(t.curiosity)}`, `${lvl(t.anxiety)}${num(t.anxiety)}`, `${lvl(t.sociability)}${num(t.sociability)}`, `${lvl(t.stubbornness)}${num(t.stubbornness)}`));
-  lines.push(T.conscience(`${lvl(i.conscience)}${num(i.conscience)}`, a.numbness > 0.15 ? `${T.numb}${num(a.numbness)}` : undefined));
-  lines.push(T.beliefs(Object.entries(BELIEF_POLES).map(([k, [neg, pos]]) => T.beliefItem(beliefName(k), pole(a.beliefs[k] ?? 0, neg, pos), num(a.beliefs[k] ?? 0))).join("; ")));
+  if (!opts.core) {
+    lines.push(T.conscience(`${lvl(i.conscience)}${num(i.conscience)}`, a.numbness > 0.15 ? `${T.numb}${num(a.numbness)}` : undefined));
+    lines.push(T.beliefs(Object.entries(BELIEF_POLES).map(([k, [neg, pos]]) => T.beliefItem(beliefName(k), pole(a.beliefs[k] ?? 0, neg, pos), num(a.beliefs[k] ?? 0))).join("; ")));
+  }
   lines.push(T.feeling(EMOTION_LABEL[a.emotion], compact ? undefined : f2(a.intensity), a.shown !== a.emotion ? EMOTION_LABEL[a.shown] : undefined,
     `${a.mood > 0.3 ? T.moods.good : a.mood < -0.3 ? T.moods.bad : T.moods.mid}${num(a.mood)}`));
   if (compact) {
@@ -48,6 +57,10 @@ export function persona(sim: Sim, a: Agent, present: Agent[] = [], compact = fal
   for (const p of present) {
     const v = a.rel[p.info.id] ?? 0;
     lines.push(T.relation(p.info.name, Math.floor(sim.age(p)), jobLabel(p.info.job, p.info.sex), relLabel(v), compact ? undefined : f2(v)));
+  }
+  if (opts.core) {
+    lines.push(T.time(tm.year, tm.day, SEASON_LABEL[tm.season], hh, mm, sim.isSunday(), sim.placeOf(a)));
+    return lines.join("\n");
   }
   const ideas = compact ? "" : sim.know.personaLine(a);
   if (ideas) lines.push(ideas);
@@ -67,7 +80,7 @@ export function persona(sim: Sim, a: Agent, present: Agent[] = [], compact = fal
   if (entw) lines.push(entw);
   const geld = sim.geld?.personaLine(a); // [Money] habits, jewellery, billeting, bailiff
   if (geld) lines.push(geld);
-  const mem = memoriesForPrompt(a.memories, sim.rng, compact).map((m) => m.text).map((m) => (compact && m.length > 160 ? m.slice(0, 157) + "…" : m)).map(stripMemoryPrefix);
+  const mem = memoriesForPrompt(a.memories, sim.rng, sim.T, compact ? opts.memories ?? 1 : "full").map((m) => m.text).map((m) => (compact && m.length > 160 ? m.slice(0, 157) + "…" : m)).map(stripMemoryPrefix);
   if (mem.length) lines.push(T.recent + mem.join(" | "));
   lines.push(T.time(tm.year, tm.day, SEASON_LABEL[tm.season], hh, mm, sim.isSunday(), sim.placeOf(a)));
   return lines.join("\n");

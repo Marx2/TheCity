@@ -93,6 +93,12 @@ services:
       # any other value → that external JEV server. No /v1 suffix.
       JEV_URL: "${JEV_URL-http://ollaya:11435}"
       JEV_MODEL: "${JEV_MODEL:-${OLLAYA_MODEL:-laya:multilingual}}"
+      # Capacity of the decision client (Ollaya on CPU answers ~1 routine question per second; more parallel
+      # requests only make every one of them time out). Empty = the defaults of server/ai/jev.ts.
+      JEV_PARALLEL: "${JEV_PARALLEL:-}"      # requests in flight (default 1)
+      JEV_QUEUE_LOW: "${JEV_QUEUE_LOW:-}"    # routine questions that may wait (default 2)
+      JEV_TIMEOUT_MS: "${JEV_TIMEOUT_MS:-}"  # default 5000
+      JEV_RATE: "${JEV_RATE:-}"              # requests per second the app may start (default 0.6)
       # Bearer key for the decision server, if it enforces one. The app sends
       # it only when non-empty; Ollaya ignores it unless OLLAYA_API_KEY is set.
       JEV_API_KEY: "${JEV_API_KEY:-${OLLAYA_API_KEY:-}}"

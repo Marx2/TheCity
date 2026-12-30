@@ -370,6 +370,8 @@ export function updatePanel(force = false) {
 
 /** all memories of the selected villager instead of the newest 12 (for testing); reset when another villager is selected */
 let memAll = false, memAllId = "";
+/** CSS class of a memory row by importance (0–100): p1 crucial … p4 minor */
+const memClass = (importance: number) => (importance >= 75 ? "p1" : importance >= 50 ? "p2" : importance >= 25 ? "p3" : "p4");
 
 export function updateDetail() {
   const d = S.detail;
@@ -384,7 +386,7 @@ export function updateDetail() {
   renderGeld(d); // [Money] goods in the house, preferences, habits
   { const g = document.getElementById("pGoals"); if (g) g.insertAdjacentHTML("afterbegin", freizeitHtml(d)); } // [Housing] [Leisure]
   const memRow = d.memories.length > 12 ? `<li class="memMore"><button type="button" data-memall>${memAll ? T.memLess : T.memMore(d.memories.length - 12)}</button></li>` : "";
-  $("pMem").innerHTML = d.memories.length ? (memAll ? d.memories : d.memories.slice(0, 12)).map((m) => `<li class="p${m.prio}">${esc(m.text)}</li>`).join("") + memRow : `<li class="dim">${T.noMemories}</li>`;
+  $("pMem").innerHTML = d.memories.length ? (memAll ? d.memories : d.memories.slice(0, 12)).map((m) => `<li class="${memClass(m.importance)}">${esc(m.text)}</li>`).join("") + memRow : `<li class="dim">${T.noMemories}</li>`;
   $("pRel").innerHTML = (d.romance ? `<li class="rom">${esc(d.romance)}</li>` : "") + (d.relationships.length
     ? d.relationships.slice(0, 10).map((r) => `<li><a data-agent="${r.id}">${esc(r.name)}</a> <span class="dim">${esc(r.label)}</span>${biBar("", r.affinity, r.affinity.toFixed(2))}</li>`).join("")
     : `<li class="dim">${T.nobody}</li>`);

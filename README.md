@@ -330,6 +330,7 @@ bun run dev                                       # server with --watch
 bun server/main.ts --port 8497 --data /tmp/copy --no-ai   # test server on a copy of the world
 bun tools/shot.ts "http://localhost:8420/?cam=40,30,30,20" shot.png   # headless screenshot
 bun tools/llm-usage.ts                            # what the LLM is used for (needs capture)
+bun tools/llm-bench.ts --file data/llm-capture.jsonl   # replay captured requests against an LLM server, see tools/llm-bench.md
 ```
 
 - Screenshot and UI tools use Playwright (`bunx playwright install chromium` once).

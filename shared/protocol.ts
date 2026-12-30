@@ -484,9 +484,8 @@ export interface ChronicleEntry {
   big?: boolean;
 }
 
-/** [Memory] importance of a memory: 1 crucial, 2 important, 3 medium, 4 not important */
-export type MemPrio = 1 | 2 | 3 | 4;
-export interface MemoryView { text: string; prio: MemPrio }
+/** [Memory] one memory as shown in the panel; importance 0–100 (higher = more important, lasts longer) */
+export interface MemoryView { text: string; importance: number }
 
 export interface AgentDetail {
   id: string;

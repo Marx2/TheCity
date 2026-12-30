@@ -5,6 +5,17 @@ import { tx } from "../../shared/i18n.ts";
 export type Venue = "stroll" | "tavern" | "visit" | "hideaway" | "public";
 
 const en = {
+  // ---- a daily spark: somebody feels something for somebody (o = the other person's first name). The grown-up
+  //      variants are told plainly, never crudely; under 18 only the innocent ones are used (see naehe.sparkDay)
+  spark: {
+    dream: (o: string) => [`I dreamed of ${o} last night and woke up smiling.`, `${o} was in my dream, and I did not want to wake up.`],
+    pretty: (o: string) => [`I was struck by how lovely ${o} looked today.`, `Saw ${o} in the afternoon light and could hardly look away.`],
+    watch: (o: string) => [`I caught myself watching ${o} instead of working.`, `My eyes followed ${o} across the whole square.`],
+    think: (o: string) => [`I could not stop thinking of ${o} all day.`, `${o}'s laugh keeps coming back to me.`],
+    god: (o: string) => [`While praying I felt that God was telling me: ${o} thinks of me too.`, `A voice in my sleep said that ${o} thinks about me. I wonder whether it is true.`],
+    thoughtOfYou: (o: string) => [`I cannot say why, but ${o} has been on my mind all day.`],
+    desire: (o: string) => [`Watching ${o} today I felt a hot rush of desire. I wanted to be alone with ${o}.`, `I wanted ${o} badly today and could hardly hide it.`, `Thinking of ${o}'s touch kept me awake half the night.`],
+  },
   // ---- memories (o = the other person's first name); several variants, one is picked
   memMarried: (o: string) => [`Made love to ${o} tonight, slowly and without hurry.`, `A long night in ${o}'s arms. The cares of the day were forgotten.`, `${o} and I could not keep our hands off each other tonight.`],
   memStroll: (o: string) => [`A long walk with ${o}, hand in hand. We kissed when nobody was looking.`, `Spent the afternoon with ${o}, talking and laughing. My heart is light.`, `${o} and I lost track of time out in the open.`],
@@ -124,6 +135,15 @@ const en = {
 };
 
 const de: typeof en = {
+  spark: {
+    dream: (o) => [`Ich habe letzte Nacht von ${o} geträumt und bin lächelnd aufgewacht.`, `${o} war in meinem Traum, und ich wollte nicht aufwachen.`],
+    pretty: (o) => [`Mir ist heute aufgefallen, wie schön ${o} aussah.`, `Ich sah ${o} im Licht des Nachmittags und konnte kaum wegschauen.`],
+    watch: (o) => [`Ich habe mich dabei ertappt, ${o} anzusehen, statt zu arbeiten.`, `Meine Augen sind ${o} über den ganzen Platz gefolgt.`],
+    think: (o) => [`Den ganzen Tag musste ich an ${o} denken.`, `${o}s Lachen geht mir nicht mehr aus dem Kopf.`],
+    god: (o) => [`Im Gebet spürte ich, wie Gott mir sagte: ${o} denkt auch an mich.`, `Eine Stimme im Schlaf sagte, dass ${o} an mich denkt. Ob das stimmt?`],
+    thoughtOfYou: (o) => [`Ich weiß nicht warum, aber ${o} ging mir den ganzen Tag nicht aus dem Sinn.`],
+    desire: (o) => [`Als ich ${o} heute sah, fuhr mir die Lust heiß durch den Körper. Ich wollte mit ${o} allein sein.`, `Ich habe ${o} heute so sehr begehrt und konnte es kaum verbergen.`, `Der Gedanke an ${o}s Berührung hat mich halbe Nacht wach gehalten.`],
+  },
   memMarried: (o) => [`Heute Nacht mit ${o} geschlafen, langsam und ohne Eile.`, `Eine lange Nacht in ${o}s Armen. Die Sorgen des Tages waren vergessen.`, `${o} und ich konnten heute Nacht die Hände nicht voneinander lassen.`],
   memStroll: (o) => [`Ein langer Spaziergang mit ${o}, Hand in Hand. Wir haben uns geküsst, als niemand hinsah.`, `Den Nachmittag mit ${o} verbracht, geredet und gelacht. Mir ist leicht ums Herz.`, `${o} und ich haben draußen die Zeit vergessen.`],
   memTavern: (o) => [`Mit ${o} im Wirtshaus einen Krug geteilt und ein wenig näher gesessen als nötig.`, `Eine Stunde mit ${o} in der Ecke des Wirtshauses. Alle haben uns gesehen, und es war mir egal.`],
@@ -235,6 +255,15 @@ const de: typeof en = {
 };
 
 const pl: typeof en = {
+  spark: {
+    dream: (o) => [`Śniłem/am o: ${o} i obudziłem/am się z uśmiechem.`, `W moim śnie była: ${o}. Nie chciałem/am się budzić.`],
+    pretty: (o) => [`Uderzyło mnie, jak dziś pięknie wygląda: ${o}.`, `Zobaczyłem/am: ${o} w popołudniowym świetle i ledwo mogłem/am oderwać wzrok.`],
+    watch: (o) => [`Przyłapałem/am się na tym, że patrzę na: ${o}, zamiast pracować.`, `Moje oczy podążały za: ${o} przez cały plac.`],
+    think: (o) => [`Cały dzień nie mogłem/am przestać myśleć o: ${o}.`, `Śmiech: ${o} wciąż do mnie wraca.`],
+    god: (o) => [`W modlitwie poczułem/am, że Bóg mówi mi: ${o} też o mnie myśli.`, `Głos we śnie powiedział, że ${o} o mnie myśli. Ciekawe, czy to prawda.`],
+    thoughtOfYou: (o) => [`Nie wiem czemu, ale ${o} nie schodziło mi z myśli przez cały dzień.`],
+    desire: (o) => [`Patrząc dziś na: ${o}, poczułem/am gorącą falę pożądania. Chciałem/am być z: ${o} sam na sam.`, `Dziś bardzo pragnąłem/pragnęłam: ${o} i ledwo to ukrywałem/am.`, `Myśl o dotyku: ${o} nie dawała mi spać pół nocy.`],
+  },
   memMarried: (o) => [`Dziś w nocy kochaliśmy się, powoli i bez pośpiechu: ${o}.`, `Długa noc w ramionach: ${o}. Troski dnia poszły w zapomnienie.`, `${o} i ja nie mogliśmy dziś w nocy oderwać od siebie rąk.`],
   memStroll: (o) => [`Długi spacer, ręka w rękę: ${o}. Pocałowaliśmy się, gdy nikt nie patrzył.`, `Popołudnie z kimś bliskim: ${o}. Rozmowy i śmiech. Lekko na sercu.`, `${o} i ja straciliśmy na dworze poczucie czasu.`],
   memTavern: (o) => [`Dzban w karczmie, ${o} siedzi bliżej, niż trzeba.`, `Godzina w kącie karczmy: ${o}. Wszyscy nas widzieli, a mnie to było obojętne.`],

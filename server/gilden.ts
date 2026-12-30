@@ -31,6 +31,7 @@ import { persona } from "./ai/persona.ts";
 import { conscienceCurve } from "./ai/brain.ts";
 import { HYP, HYPS, convinced, prereqsMet } from "./knowledge.ts"; // [Development] prereqsMet
 import { T, type HowExposed } from "./text/gilden.ts";
+import { IMP } from "./memory.ts"; // [Memory] importance levels
 
 export const GILDEN_GODS: GodEvent[] = ["gilde_gruenden", "gilde_diebe", "gilde_auftrag", "gilde_durchbruch"];
 export type GKind = GildeView["kind"];
@@ -820,7 +821,7 @@ export class Gilden {
     this.theftYear()[1]++;
     th.numbness = clamp(th.numbness + 0.06);
     s.setEmotion(v, r.chance(0.5) ? "anger" : "fear", 0.6);
-    s.remember(v, T.burgledMem(loot), 2);
+    s.remember(v, T.burgledMem(loot), IMP.important);
     this.addLog("diebe", T.burgledLog(this.name(v), loot, this.first(th)), false);
     this.tell(`einbruch:${v.info.id}`, 20, "conflict", T.burgledTell(this.name(v), loot), [v.info.id], 1, 0);
   }
@@ -978,7 +979,7 @@ export class Gilden {
       this.c("anschlag_misslungen");
       try { this.dr().injured[tg.info.id] = s.T + r.int(4, 8) * DAY; } catch { /* optional */ }
       s.setEmotion(tg, "fear", 0.95);
-      s.remember(tg, T.attackMem, 2);
+      s.remember(tg, T.attackMem, IMP.important);
       this.chron("conflict", T.attackChron(this.name(tg)), [tg.info.id], true);
       this.addLog("witwen", T.attackLog(this.name(tg)), false);
       const seen = r.chance(clamp(0.3 + watch * 0.4));

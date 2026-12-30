@@ -1,99 +1,112 @@
 // [Memory] importance-ranked memories of a villager.
-//  • insertMemory: a new memory goes on top. Once the list is full, position 13 is a candidate: it is dropped when it
-//    is less important than all nine entries below it; otherwise those nine move down and the least important of them
-//    is trimmed (the oldest on a tie). Forgotten entries leave no gap: the list simply closes up.
-//  • memoriesForPrompt: the LLM sees the two newest memories plus one picked by weight (priority, newer a bit more).
-//  • nightlyForgetting: once per night at most NIGHT_CALLS villagers whose list holds MEM_FORGET_AT or more entries
-//    forget memories (longest time since their last forgetting first). One LLM call per villager picks 0–5 of the
-//    older memories (positions 13–30); an answer without any is fine. Without an LLM (or with an unusable answer)
-//    the oldest one is cut.
-import type { MemPrio } from "../shared/protocol.ts";
+//  • Every memory has an `importance` (0–100, decimal) given when it is written, and a `createdAt` (absolute village minute).
+//  • A memory lives `lifespanDays(importance)` days: 7 for trivia up to 90 for crucial events. Nobody remembers anything
+//    longer than 90 days. The nightly pass (`nightlyExpiry`) removes what has outlived its time — plain code, no LLM, no JEV.
+//  • The list holds at most MEM_MAX entries, newest first. When it overflows, the entry with the lowest `effective`
+//    score (importance, fading with age) is dropped; the oldest goes on a tie.
+//  • `memoriesForPrompt` decides what the LLM sees:
+//      "full"  the two newest + one picked by weight from the rest (non-compact persona)
+//      1       the newest one (compact persona for the decision model)
+//      3       the newest + the highest effective score of the rest + one random pick of what remains (dialogues)
+import { DAYS_PER_YEAR, MINUTES_PER_DAY } from "../shared/protocol.ts";
 import type { Agent, Sim } from "./sim.ts";
 import type { Rng } from "./rng.ts";
-import { looseJson } from "./ai/llm.ts";
-import { stripMemoryPrefix } from "./text/sim.ts";
-import { T } from "./text/memory.ts";
+import { MEMORY_PREFIX_RE } from "./text/sim.ts";
 
-export interface Memory { text: string; prio: MemPrio; t: number }
+export interface Memory { text: string; importance: number; createdAt: number }
+
+/** importance given by the writer of a memory (a few named levels; the stored value gets a small jitter and an emotion bonus) */
+export const IMP = { crucial: 90, important: 70, love: 78, medium: 45, minor: 20, trivial: 10 } as const;
 
 /** entries kept per villager */
 export const MEM_MAX = 30;
-/** index of the candidate (position 13): positions 2–12 are never touched by insertion or forgetting */
-const MEM_TOP = 12;
-/** villagers forget only once their list holds this many entries (otherwise the tail never fills) */
-export const MEM_FORGET_AT = 24;
-/** villagers who forget memories in one night (each one an LLM call) */
-export const NIGHT_CALLS = 20;
-/** the LLM may pick at most this many memories to forget per night */
-const FORGET_MAX = 5;
+/** no memory outlives this */
+export const MEM_MAX_DAYS = 90;
+/** … and none is gone sooner than this */
+export const MEM_MIN_DAYS = 7;
 
-const PRIO_WEIGHT: Record<MemPrio, number> = { 1: 8, 2: 4, 3: 2, 4: 1 };
+const clamp100 = (v: number) => Math.max(0, Math.min(100, v));
 
-/** savegames before memories had priorities: plain strings, medium priority */
-export function loadMemories(raw: unknown[]): Memory[] {
-  return raw.map((m) => (typeof m === "string" ? { text: m, prio: 3 as MemPrio, t: 0 } : m as Memory));
+/** how long a memory of this importance lasts, in days (7 … 90) */
+export function lifespanDays(importance: number): number {
+  return MEM_MIN_DAYS + (MEM_MAX_DAYS - MEM_MIN_DAYS) * (clamp100(importance) / 100) ** 1.2;
 }
 
-/** add on top; the list is at most MEM_MAX long afterwards (see the rule at the top of this file) */
-export function insertMemory(list: Memory[], m: Memory): void {
+const ageDays = (m: Memory, now: number) => Math.max(0, (now - m.createdAt) / MINUTES_PER_DAY);
+export const isExpired = (m: Memory, now: number) => ageDays(m, now) > lifespanDays(m.importance);
+
+/** importance, fading with age: 100 % when new, 40 % at the end of its life */
+export function effective(m: Memory, now: number): number {
+  const frac = Math.min(1, ageDays(m, now) / lifespanDays(m.importance));
+  return m.importance * (1 - 0.6 * frac);
+}
+
+/** the day written in the text ("R1 D171: …") as an absolute village minute (noon of that day); `fallback` when there is none */
+function createdFromText(text: string, fallback: number): number {
+  const m = MEMORY_PREFIX_RE.exec(text);
+  if (!m) return fallback;
+  const nums = m[0].match(/\d+/g);
+  if (!nums || nums.length < 2) return fallback;
+  const year = Number(nums[0]), day = Number(nums[1]);
+  return ((year - 1) * DAYS_PER_YEAR + (day - 1)) * MINUTES_PER_DAY + MINUTES_PER_DAY / 2;
+}
+
+const LEGACY_PRIO: Record<number, number> = { 1: IMP.crucial, 2: IMP.important, 3: IMP.medium, 4: IMP.minor };
+
+/** savegames: plain strings (before priorities), `{text, prio, t}` (priorities 1–4) or the current shape */
+export function loadMemories(raw: unknown[], now: number): Memory[] {
+  return raw.map((x) => {
+    if (typeof x === "string") return { text: x, importance: IMP.medium, createdAt: createdFromText(x, now) };
+    const m = x as { text: string; importance?: number; createdAt?: number; prio?: number; t?: number };
+    return {
+      text: m.text,
+      importance: typeof m.importance === "number" ? m.importance : LEGACY_PRIO[m.prio ?? 3] ?? IMP.medium,
+      createdAt: typeof m.createdAt === "number" ? m.createdAt : m.t && m.t > 0 ? m.t : createdFromText(m.text, now),
+    };
+  });
+}
+
+/** add on top; if the list is longer than MEM_MAX afterwards, the least effective entry (not the new one) goes */
+export function insertMemory(list: Memory[], m: Memory, now: number): void {
   list.unshift(m);
   if (list.length <= MEM_MAX) return;
-  // now 31 entries: 0 new, 1–11 untouched, 12 candidate, 13–21 the nine below it
-  const cand = list[MEM_TOP]!;
-  if (list.slice(MEM_TOP + 1, MEM_TOP + 10).every((x) => cand.prio > x.prio)) { list.splice(MEM_TOP, 1); return; }
-  let worst = MEM_TOP + 1;
-  for (let i = MEM_TOP + 1; i <= MEM_TOP + 9; i++) if (list[i]!.prio >= list[worst]!.prio) worst = i;
+  let worst = 1, worstScore = Infinity;
+  for (let i = list.length - 1; i >= 1; i--) { // from the oldest: the oldest wins a tie
+    const sc = effective(list[i]!, now);
+    if (sc < worstScore) { worstScore = sc; worst = i; }
+  }
   list.splice(worst, 1);
 }
 
-/** the memories the LLM gets to see: newest two, plus one chosen by weight from the rest (compact: newest only) */
-export function memoriesForPrompt(list: Memory[], rng: Rng, compact: boolean): Memory[] {
-  if (compact) return list.slice(0, 1);
-  const head = list.slice(0, 2);
-  const rest = list.slice(2);
+/** what the LLM gets to see (see the top of this file); expired entries are never shown */
+export function memoriesForPrompt(list: Memory[], rng: Rng, now: number, mode: "full" | 1 | 3): Memory[] {
+  const live = list.filter((m) => !isExpired(m, now));
+  if (mode === 1) return live.slice(0, 1);
+  if (mode === 3) {
+    const newest = live[0];
+    if (!newest) return [];
+    const rest = live.slice(1);
+    if (!rest.length) return [newest];
+    let top = rest[0]!;
+    for (const m of rest) if (effective(m, now) > effective(top, now)) top = m;
+    const others = rest.filter((m) => m !== top);
+    return others.length ? [newest, top, rng.pick(others)] : [newest, top];
+  }
+  const head = live.slice(0, 2);
+  const rest = live.slice(2);
   if (!rest.length) return head;
-  const n = list.length;
-  const pick = rng.weighted(rest, (m) => PRIO_WEIGHT[m.prio] * (1 + 0.5 * (1 - list.indexOf(m) / n)));
+  const n = live.length;
+  const pick = rng.weighted(rest, (m) => (clamp100(m.importance) / 20) ** 1.5 * (1 + 0.5 * (1 - live.indexOf(m) / n)));
   return [...head, pick];
 }
 
-function forget(a: Agent, gone: Memory[]) {
-  const set = new Set(gone);
-  const keep = a.memories.filter((m) => !set.has(m));
+/** called once per village night: every memory that has outlived its time is gone */
+export function nightlyExpiry(s: Sim): void {
+  for (const a of s.living()) forgetExpired(a, s.T);
+}
+
+export function forgetExpired(a: Agent, now: number): void {
+  if (!a.memories.some((m) => isExpired(m, now))) return;
+  const keep = a.memories.filter((m) => !isExpired(m, now));
   a.memories.splice(0, a.memories.length, ...keep);
-}
-
-/** the numbered positions 13–30 the LLM answered with, as memory objects (at most FORGET_MAX, no duplicates); undefined = no usable answer */
-function chosenFrom(txt: string, shown: Memory[]): Memory[] | undefined {
-  const j = looseJson(txt);
-  if (!Array.isArray(j?.vergessen)) return undefined;
-  const out = new Set<Memory>();
-  for (const n of j.vergessen as unknown[]) {
-    const m = shown[Math.trunc(Number(n)) - MEM_TOP - 1];
-    if (m) out.add(m);
-    if (out.size >= FORGET_MAX) break;
-  }
-  return [...out];
-}
-
-/** called once per village day (night); the calls are fire-and-forget, the result is applied when it arrives */
-export function nightlyForgetting(s: Sim): void {
-  const day = s.dayAbs();
-  const due = s.living()
-    .filter((a) => a.memories.length >= MEM_FORGET_AT)
-    .sort((x, y) => (x.lastCompacted ?? -1) - (y.lastCompacted ?? -1) || x.info.id.localeCompare(y.info.id))
-    .slice(0, NIGHT_CALLS);
-  const llm = s.ai?.llm;
-  for (const a of due) {
-    a.lastCompacted = day;
-    const shown = a.memories.slice(MEM_TOP);
-    if (!llm || !llm.available) { forget(a, shown.slice(-1)); continue; }
-    const lines = shown.map((m, i) => `${MEM_TOP + 1 + i}) [${m.prio}] ${stripMemoryPrefix(m.text).slice(0, 200)}`);
-    llm.chat(T.system, T.user(a.info.name, Math.floor(s.age(a)), lines), 80, 20000, 0.4)
-      .then((txt) => {
-        if (!a.alive) return;
-        forget(a, chosenFrom(txt, shown) ?? shown.slice(-1));
-      })
-      .catch(() => { if (a.alive) forget(a, shown.slice(-1)); });
-  }
 }

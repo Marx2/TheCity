@@ -71,6 +71,8 @@ export function initUI() {
 
 /** all memories of the selected villager instead of the newest 12 (for testing); reset when another villager is selected */
 let memAll = false, memAllId = "";
+/** CSS class of a memory row by importance (0–100): p1 crucial … p4 minor */
+const memClass = (importance: number) => (importance >= 75 ? "p1" : importance >= 50 ? "p2" : importance >= 25 ? "p3" : "p4");
 
 export function setConnected(ok: boolean) {
   $("banner").classList.toggle("show", !ok);
@@ -178,7 +180,7 @@ export function updateDetail() {
   if (!d || d.id !== S.selected) return;
   if (d.id !== memAllId) { memAllId = d.id; memAll = false; }
   const memRow = d.memories.length > 12 ? `<li class="memMore"><button type="button" data-memall>${memAll ? TX.memLess : TX.memMore(d.memories.length - 12)}</button></li>` : "";
-  $("pMem").innerHTML = d.memories.length ? (memAll ? d.memories : d.memories.slice(0, 12)).map((m) => `<li class="p${m.prio}">${esc(m.text)}</li>`).join("") + memRow : `<li class="dim">${TX.noMemories}</li>`;
+  $("pMem").innerHTML = d.memories.length ? (memAll ? d.memories : d.memories.slice(0, 12)).map((m) => `<li class="${memClass(m.importance)}">${esc(m.text)}</li>`).join("") + memRow : `<li class="dim">${TX.noMemories}</li>`;
   $("pRel").innerHTML = d.relationships.length
     ? d.relationships.slice(0, 10).map((r) => `<li><a data-agent="${r.id}">${esc(r.name)}</a> <span class="dim">${esc(r.label)}</span>${biBar("", r.affinity, r.affinity.toFixed(2))}</li>`).join("")
     : `<li class="dim">${TX.nobody}</li>`;

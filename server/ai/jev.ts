@@ -21,16 +21,32 @@ export type Answer =
 export type Answers = Record<string, Answer>;
 export type Backend = "jeff" | "llm" | "rules";
 
-// Jeff on the GB10: ~70 ms per question, one forward pass each; concurrency barely helps
-const JEFF_PARALLEL = 3;
-const MAX_QUEUE_LOW = 1;
+// Capacity of the decision backend. Jeff on a GPU needed ~70 ms per question and took 3 requests in parallel;
+// Ollaya (CPU) needs ~0.8 s (routine "core" state) to ~1.6 s (full persona) per question and its throughput does
+// not grow with concurrency, so more parallel requests only make every one of them time out.
+// Env: JEV_PARALLEL (default 1), JEV_QUEUE_LOW (routine questions that may wait, default 2), JEV_TIMEOUT_MS (default 5000).
+const envInt = (name: string, def: number) => { const n = Number(process.env[name]); return Number.isFinite(n) && n > 0 ? Math.round(n) : def; };
+const JEFF_PARALLEL = envInt("JEV_PARALLEL", 1);
+const MAX_QUEUE_LOW = envInt("JEV_QUEUE_LOW", 2);
 const MAX_QUEUE_HIGH = 10;
+export const JEV_TIMEOUT_MS = envInt("JEV_TIMEOUT_MS", 5000);
 export type Prio = "high" | "low";
 class Shed extends Error {}
 /** Ollaya /v1/systemone rejects states over the model's context (422 STATE_TRUNCATED)
  *  instead of answering from a truncated state. That is a property of this one request,
  *  not an outage — must not count towards marking the backend down. */
 class TooLong extends Error {}
+/** the model favours some option positions: ask with the options of every choice question in a random order (answers are keyed by name, so nothing else changes) */
+function shuffledOptions(questions: Record<string, Question>): Record<string, Question> {
+  const out: Record<string, Question> = {};
+  for (const [name, q] of Object.entries(questions)) {
+    if (q.type !== "choice") { out[name] = q; continue; }
+    const e = Object.entries(q.criteria);
+    for (let i = e.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [e[i], e[j]] = [e[j]!, e[i]!]; }
+    out[name] = { ...q, criteria: Object.fromEntries(e) };
+  }
+  return out;
+}
 const LETTERS = "ABCDEFGHIJKLMNOP".split("");
 
 export class Jev {
@@ -156,8 +172,9 @@ export class Jev {
   }
 
   /** Decide. Resolves to null if no AI backend could answer (caller falls back to rules). */
-  async decide(state: string, questions: Record<string, Question>, timeoutMs = 2500, prio: Prio = "low"): Promise<Answers | null> {
+  async decide(state: string, questions: Record<string, Question>, timeoutMs = JEV_TIMEOUT_MS, prio: Prio = "low"): Promise<Answers | null> {
     if (this.url) void this.check();
+    questions = shuffledOptions(questions);
     if (this.url && this.jeffUp) {
       try { const r = await this.jeff(state, questions, timeoutMs, prio); this.jeffErrRun = 0; return r; } catch (e) {
         if (e instanceof Shed) { this.stats.shed++; return null; }

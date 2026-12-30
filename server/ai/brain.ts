@@ -79,7 +79,8 @@ export class AIBrain {
   /** [Village dialogue] distilled dialogue model (llama-server); Gemma (llm) is the fallback */
   dlg?: Llm;
   jev: Jev;
-  private jevBudget = new Bucket(2.5, 6);
+  /** Ollaya (CPU) answers ~1 routine question per second; asking more only produces timeouts (env JEV_RATE, requests per second) */
+  private jevBudget = new Bucket(Number(process.env.JEV_RATE) > 0 ? Number(process.env.JEV_RATE) : 0.6, 4);
   private dlgBudget = new Bucket(0.5, 4);
   private dailyBudget = new Bucket(1, 12);
   /** drama.ts (fate, village council, feuds): own small budget for event decisions */
@@ -110,8 +111,10 @@ export class AIBrain {
     return line;
   }
 
-  /** village minutes that correspond to ~1.5 s real time at the current speed (1 … 15) */
-  private thinkMinutes() { return clamp((1.5 * Math.max(1, this.sim.speed)) / REAL_SECONDS_PER_VILLAGE_MINUTE, 1, 15); }
+  /** real seconds a villager may ponder: long enough for the decision model's usual answer (1.5 … 4 s) */
+  private thinkSeconds() { const ms = this.jev.expectedMs(); return Number.isFinite(ms) ? clamp((ms * 1.6) / 1000, 1.5, 4) : 1.5; }
+  /** village minutes that correspond to the think time at the current speed (1 … 15) */
+  private thinkMinutes() { return clamp((this.thinkSeconds() * Math.max(1, this.sim.speed)) / REAL_SECONDS_PER_VILLAGE_MINUTE, 1, 15); }
 
   /**
    * Generic decision point: the agent pauses ("ponders …"), JEV is asked, `apply` gets the
@@ -130,7 +133,7 @@ export class AIBrain {
       onDone: () => { if (!settled) { settled = true; this.stats.ruled++; apply(null); } },
     };
     sim.assign(a, think);
-    this.jev.decide(state, questions).then((ans) => {
+    this.jev.decide(state, questions, Math.round(windowMs + 300)).then((ans) => { // after the think window the answer is of no use: give the slot back
       if (settled) { this.stats.late++; return; }
       if (!a.alive || a.task !== think) { settled = true; return; }
       settled = true;
@@ -174,7 +177,7 @@ export class AIBrain {
     const q: Record<string, Question> = {
       was: { type: "choice", instructions: T.leisureQ(a.info.name, a.info.sex), criteria: opts },
     };
-    const state = persona(sim, a, friends.slice(0, 2), true);
+    const state = persona(sim, a, friends.slice(0, 2), true, { core: true }); // routine: the short state (twice as fast)
     return this.ponder(a, T.thinkNext, state, q, (ans) => {
       const choice = this.sample(ans?.was);
       if (choice !== "visit" || friends.length < 2) return sim.leisure(a, choice);
@@ -195,7 +198,7 @@ export class AIBrain {
       home: T.faithHome,
     };
     if (friends.length) criteria.friend = T.faithFriend(friends[0]!.info.name);
-    return this.ponder(a, T.faithThink, persona(sim, a, friends.slice(0, 1), true), {
+    return this.ponder(a, T.faithThink, persona(sim, a, friends.slice(0, 1), true, { core: true }), {
       wohin: { type: "choice", instructions: T.faithQ(a.info.name, a.info.sex), criteria },
     }, (ans) => sim.faithChoice(a, this.sample(ans?.wohin), friends[0]?.info.id));
   }
@@ -263,7 +266,7 @@ export class AIBrain {
     const cands = sim.living().filter((a) => sim.age(a) >= 12 && ((["sadness", "anger", "fear", "grief", "shame"].includes(a.emotion) && a.intensity > 0.3) || (a.emotion === "love" && sim.naehe.hasAffair(a))));
     sim.rng.shuffle(cands);
     for (const a of cands.slice(0, 6)) {
-      void this.ask(persona(sim, a), {
+      void this.ask(persona(sim, a, [], true, { core: true }), {
         maske: { type: "noul", instructions: T.maskQ(a.info.name, a.info.sex, EMOTION_LABEL[a.emotion]), criteria: { true: T.maskYes, false: T.maskNo } },
       }).then((ans) => { const p = this.noul(ans?.maske); if (p !== undefined) a.maskBias = p; });
     }
@@ -284,7 +287,7 @@ export class AIBrain {
     c.aiPending = true; c.startReal = Date.now();
     sim.holdConv(c.id, DIALOGUE_WAIT_MS);
     // compact profiles: words instead of numbers → shorter prompt, faster answer
-    const pa = persona(sim, A, [B], true), pb = persona(sim, B, [A], true);
+    const pa = persona(sim, A, [B], true, { memories: 3 }), pb = persona(sim, B, [A], true, { memories: 3 }); // dialogues: newest + best ranked + one random memory
     // --- plan the conversation in code (values decide), the LLM only voices it
     let bk = TOPIC_BELIEF[topic];
     let issue: string | undefined;
@@ -321,7 +324,7 @@ export class AIBrain {
     let persuade: number | undefined;
     if (bk && this.jevBudget.take()) {
       const [neg, pos] = BELIEF_POLES[bk]!;
-      void this.jev.decide(pb + T.persuadePartner(A.info.name, beliefName(bk), (A.beliefs[bk] ?? 0) > 0 ? pos : neg, (A.beliefs[bk] ?? 0).toFixed(2)), {
+      void this.jev.decide(persona(sim, B, [A], true) + T.persuadePartner(A.info.name, beliefName(bk), (A.beliefs[bk] ?? 0) > 0 ? pos : neg, (A.beliefs[bk] ?? 0).toFixed(2)), {
         offen: { type: "score", instructions: T.persuadeQ(B.info.name, A.info.name, beliefName(bk)), criteria: T.persuadeScale },
       }).then((ans) => { if (ans?.offen?.type === "score") persuade = ans.offen.score / 4; });
     }
