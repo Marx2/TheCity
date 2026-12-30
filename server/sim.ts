@@ -1506,6 +1506,7 @@ export class Sim {
   recentStranger() { return this.chronicle.some((e) => e.kind === "arrival" && this.dayAbs() - ((e.year - 1) * DAYS_PER_YEAR + e.day - 1) < 20); }
 
   stepConvs(nowReal: number) {
+    const SAY_GAP_MS = 4200; // half a bubble lifetime (8200 ms): the same speaker comes round again only after their bubble has expired
     for (const c of [...this.convs.values()]) {
       const a = this.agents.get(c.a), b = this.agents.get(c.b);
       if (!a?.alive || !b?.alive || a.convId !== c.id || b.convId !== c.id) { this.endConv(c.id); continue; }
@@ -1521,13 +1522,14 @@ export class Sim {
           for (const p of [a, b]) if (p.task?.kind === "talk") p.task.until = this.T;
           continue;
         }
+        if (this.speed <= 2 && nowReal < c.nextReal) continue; // a speaker's bubble lives 8.2 s: lines must not come faster than every SAY_GAP_MS
         const sp = line.who === "a" ? a : b, li = sp === a ? b : a;
         const topic: Topic = (c.idx ?? 0) === 0 ? "greeting" : c.script.topic;
         const entry = c.script.news !== undefined && sp === a ? this.chronicle.find((e) => e.id === c.script!.news) : undefined;
         if (nowReal >= c.nextReal || this.speed <= 2) {
           sp.say = { text: line.text, to: li.info.id, untilReal: nowReal + 8200 };
           c.sayUntil = nowReal + 8200;
-          c.nextReal = nowReal + 5200;
+          c.nextReal = nowReal + SAY_GAP_MS;
         }
         c.idx = (c.idx ?? 0) + 1; c.lines++;
         c.nextAt = this.T + this.linePace();
@@ -1535,6 +1537,7 @@ export class Sim {
         if (c.idea && sp === a && (c.idx ?? 0) >= 2) this.shareIdea(c, li, sp, c.idea, c.script.outcome);
         continue;
       }
+      if (this.speed <= 2 && nowReal < c.nextReal) continue; // see above
       const sp = c.turn === 0 ? a : b, li = c.turn === 0 ? b : a;
       const { topic, news, third, idea, habit, romance, seed, heat } = this.pickTopic(sp, li, c);
       if (seed !== undefined) { c.seed = seed; c.heat = heat; }
@@ -1547,7 +1550,7 @@ export class Sim {
       if (nowReal >= c.nextReal) {
         sp.say = { text, to: li.info.id, untilReal: nowReal + 8200 };
         c.sayUntil = nowReal + 8200;
-        c.nextReal = nowReal + 5200;
+        c.nextReal = nowReal + SAY_GAP_MS;
       }
       c.lines++; c.turn = c.turn === 0 ? 1 : 0;
       c.nextAt = this.T + 1.2;

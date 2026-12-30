@@ -44,7 +44,15 @@ interface Item {
   x: number; y: number; vis: boolean;
   s: number;          // [UI] distance scale
   fade: number;       // [UI] timer id of a fading-out bubble (0 = none)
+  t0: number;         // [DEBUG] performance.now() when the current bubble appeared (0 = none)
+  off: number;        // [UI] bubble lifted by this many px to clear a neighbour
+  txt: string;        // [DEBUG] text of the current bubble
 }
+
+/** [DEBUG] bubble lifetimes: every finished bubble is pushed to window.__bubbleLog; short ones (< 6 s) are also console.warn'ed. Set window.__bubbleDebug = false to silence. */
+interface BubbleRec { id: string; ms: number; why: string; text: string; zoomCap: number }
+const bubbleLog: BubbleRec[] = [];
+(window as unknown as { __bubbleLog: BubbleRec[] }).__bubbleLog = bubbleLog;
 
 export interface OverlayInput {
   id: string;
@@ -88,9 +96,20 @@ export class Overlay {
     bubble.style.display = emo.style.display = name.style.display = "none";
     root.append(bubble, emo, name);
     this.host.appendChild(root);
-    const it: Item = { root, emo, bubble, name, emoKey: "", sayKey: "", nameKey: "", x: -1, y: -1, vis: false, s: 1, fade: 0 };
+    const it: Item = { root, emo, bubble, name, emoKey: "", sayKey: "", nameKey: "", x: -1, y: -1, vis: false, s: 1, fade: 0, t0: 0, off: 0, txt: "" };
     this.items.set(id, it);
     return it;
+  }
+
+  private maxB = 0;
+  private why = new Map<string, string>();
+  private endBubble(id: string, it: Item, why: string) {
+    if (!it.t0) return;
+    const ms = Math.round(performance.now() - it.t0);
+    const rec = { id, ms, why, text: it.txt.slice(0, 40), zoomCap: this.maxB };
+    bubbleLog.push(rec); if (bubbleLog.length > 500) bubbleLog.shift();
+    if (ms < 6000 && (window as unknown as { __bubbleDebug?: boolean }).__bubbleDebug !== false) console.warn("[bubble] short", rec);
+    it.t0 = 0;
   }
 
   remove(id: string) {
@@ -101,17 +120,19 @@ export class Overlay {
   /** Called every frame with the candidate list (already filtered for visibility/inside). */
   update(list: OverlayInput[], cam: THREE.Camera, w: number, h: number, maxBubbles: number, maxBadges: number, now: number) {
     // project + choose
+    this.maxB = maxBubbles; this.why.clear();
     const proj: { inp: OverlayInput; x: number; y: number; d: number; s: number }[] = [];
     for (const inp of list) {
       const cd = cam.position.distanceTo(inp.pos); // [UI] labels shrink a little with distance
       v.copy(inp.pos).project(cam);
-      if (v.z > 1 || v.x < -1.1 || v.x > 1.1 || v.y < -1.1 || v.y > 1.1) continue;
+      if (v.z > 1 || v.x < -1.1 || v.x > 1.1 || v.y < -1.1 || v.y > 1.1) { this.why.set(inp.id, "offscreen"); continue; }
       const x = (v.x * 0.5 + 0.5) * w, y = (-v.y * 0.5 + 0.5) * h;
       const d = Math.hypot(x - w / 2, y - h / 2) / Math.max(w, h) - inp.priority;
       const s = inp.priority > 0 ? 1 : Math.max(0.74, Math.min(1.06, 16 / Math.max(1, cd)));
       proj.push({ inp, x, y, d, s: Math.round(s * 20) / 20 });
     }
-    proj.sort((a, b) => a.d - b.d);
+    const shown = (p: typeof proj[number]) => { const k = this.items.get(p.inp.id)?.sayKey; return k && k !== "\u0000" ? 1 : 0; };
+    proj.sort((a, b) => shown(b) - shown(a) || a.d - b.d); // bubbles already on screen keep their place, they are not cut short by a newer neighbour
     const active = new Set<string>();
     let nb = 0, ne = 0;
     // simple bubble de-overlap: keep placed rects
@@ -125,22 +146,38 @@ export class Overlay {
         for (let k = 0; k < emoPts.length; k += 2) if (Math.abs(emoPts[k]! - p.x) < 20 && Math.abs(emoPts[k + 1]! - p.y) < 20) { wantEmo = false; break; }
       }
       const wantName = inp.showName;
+      if (!wantBubble) this.why.set(inp.id, !inp.say ? (inp.dim ? "inside" : "say-null") : "cap");
       if (!wantBubble && !wantEmo && !wantName) continue;
       let it = this.items.get(inp.id);
       if (!it) it = this.make(inp.id);
       active.add(inp.id);
       // contents
-      let sk = "";
+      let sk = "", bOff = 0;
       if (wantBubble) {
         // avoid overlapping bubbles: skip if colliding with a placed one (unless important)
         const bw = Math.min(230, 26 + inp.say!.length * 6.6) * p.s, bh = (15 + Math.ceil((inp.say!.length * 6.6) / 204) * 19) * p.s;
         const r: [number, number, number, number] = [p.x - bw / 2, p.y - 12 * p.s - bh, p.x + bw / 2, p.y - 10 * p.s];
-        const hit = rects.some((q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]);
-        if (!hit || inp.priority > 0) { rects.push(r); sk = (inp.emotion ?? "") + "|" + inp.say!; nb++; }
+        // overlap: lift the bubble above whatever it collides with (priority bubbles stay put)
+        let off = 0;
+        if (inp.priority <= 0) {
+          for (let tries = 0; tries < 6; tries++) {
+            const q = rects.find((q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]);
+            if (!q) break;
+            const d = r[3] - q[1] + 4;
+            r[1] -= d; r[3] -= d; off += d;
+          }
+        }
+        const hit = rects.some((q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1]) || off > 160;
+        if (!hit || inp.priority > 0) { rects.push(r); sk = (inp.emotion ?? "") + "|" + inp.say!; nb++; bOff = Math.round(off / p.s); }
+        else this.why.set(inp.id, "collide");
       }
+      if (bOff !== it.off) { it.off = bOff; it.bubble.style.bottom = bOff ? `${12 + bOff}px` : ""; }
       if (sk !== it.sayKey) {
         const had = it.sayKey !== "" && it.sayKey !== "\u0000";
+        const newTxt = sk.slice(sk.indexOf("|") + 1);
+        if (it.t0 && !(sk && newTxt === it.txt)) this.endBubble(inp.id, it, sk ? "replaced" : this.why.get(inp.id) ?? "say-null");
         it.sayKey = sk;
+        if (sk && !it.t0) { it.t0 = performance.now(); it.txt = newTxt; }
         if (it.fade) { clearTimeout(it.fade); it.fade = 0; }
         it.bubble.classList.remove("out");
         if (sk) {
@@ -171,6 +208,7 @@ export class Overlay {
     for (const [id, it] of this.items) {
       if (!active.has(id) && it.vis) {
         it.vis = false; it.root.style.display = "none";
+        this.endBubble(id, it, this.why.get(id) ?? "not-in-list(inside/unseen)");
         it.sayKey = "\u0000"; // force refresh next time
       }
     }

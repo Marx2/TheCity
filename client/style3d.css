@@ -311,7 +311,7 @@ kbd { display: inline-block; font: 700 10.5px/1 var(--sans); padding: 3px 5px 2p
 .ov-bubble { position: absolute; left: 0; bottom: 12px; transform: translateX(-50%); max-width: 230px; width: max-content;
   padding: 6px 12px 7px; border-radius: 14px; background: linear-gradient(#fffaf0, #f4e6c8); color: var(--ink);
   font: 400 15px/1.25 var(--serif); border: 1px solid rgba(110,75,40,.5);
-  box-shadow: 0 4px 12px rgba(30,20,10,.3), inset 0 -2px 0 rgba(150,110,60,.12); white-space: normal; text-align: center; transition: opacity .3s ease; }
+  box-shadow: 0 4px 12px rgba(30,20,10,.3), inset 0 -2px 0 rgba(150,110,60,.12); white-space: normal; text-align: center; transition: opacity .3s ease, bottom .25s ease; }
 .ov-bubble::before { content: ""; position: absolute; left: 50%; bottom: -8px; margin-left: -7px; border: 7px solid transparent; border-bottom: 0; border-top: 8px solid rgba(110,75,40,.55); }
 .ov-bubble::after { content: ""; position: absolute; left: 50%; bottom: -6px; margin-left: -6px; border: 6px solid transparent; border-bottom: 0; border-top: 7px solid #f4e6c8; }
 .ov-txt { display: block; }
