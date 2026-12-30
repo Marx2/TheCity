@@ -27,7 +27,7 @@ interface Feud { g: number; st: number; day: number; fights: number; why?: strin
 
 type QKind = "tax" | "poor_relief" | "strangers" | "stranger_stay" | "banish" | "wolf_hunt" | "project" | "refuse_tax" | "depose_priest"
   | "ext"; // [Figures] motion of another module (handler in Drama.extMotions, e.g. server/figures.ts)
-export interface Question { kind: QKind; subject?: string; dir?: 1 | -1; project?: string; prio: number; /** [Figures] */ ext?: string; arg?: string; by?: string }
+export interface Question { kind: QKind; subject?: string; dir?: 1 | -1; project?: string; prio: number; /** [Figures] */ ext?: string; arg?: string; by?: string; /** [Orphans] voting round and guardians already voted down */ round?: number; tried?: string[] }
 /** [Figures] handler for council motions filed by other modules (registered at runtime; questions persist as plain data) */
 export interface ExtMotion {
   text(q: Question): { title: string; yes: string; no: string; lage: string };

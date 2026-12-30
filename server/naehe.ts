@@ -895,6 +895,7 @@ export class Naehe {
 
   private breakup(c: Couple, a: Agent, b: Agent) {
     this.drop(c);
+    this.split(a, b);
     this.stats.breakups++;
     this.mem(a, T.breakupMem(this.first(b)), IMP.important); this.mem(b, T.breakupMem(this.first(a)), IMP.important);
     this.s.setEmotion(a, "sadness", 0.5); this.s.setEmotion(b, "sadness", 0.5);
@@ -902,8 +903,24 @@ export class Naehe {
     this.write(T.breakup(a.info.name, b.info.name), [a.info.id, b.info.id]);
   }
 
+  /** a couple who shared a house and are no longer together: each goes back to their spouse, or finds lodging */
+  private split(a: Agent, b: Agent) {
+    const s = this.s;
+    if (!a.alive || !b.alive || a.info.homeId !== b.info.homeId || a.spouse === b.info.id) return;
+    const home = a.info.homeId;
+    for (const [p, o] of [[a, b], [b, a]] as const) {
+      const sp = this.spouseOf(p);
+      if (sp?.alive && sp.info.homeId !== home) { s.moveHome(p, sp.info.homeId); this.mem(p, T.backToSpouseMem, IMP.important); continue; }
+      const lodging = this.lodge(p, [home], true);
+      if (!lodging) continue;
+      s.moveHome(p, lodging.b.id);
+      this.mem(p, T.splitMem(this.first(o)), IMP.important);
+    }
+  }
+
   private endAffair(c: Couple, a: Agent, b: Agent, faded = false) {
     this.drop(c);
+    this.split(a, b);
     this.mem(a, faded ? T.affairFaded(this.first(b)) : T.affairOver(this.first(b)), IMP.crucial); this.mem(b, faded ? T.affairFaded(this.first(a)) : T.affairOver(this.first(a)), IMP.crucial);
     for (const x of [a, b]) x.needs.faith = clamp(x.needs.faith - 0.15);
   }

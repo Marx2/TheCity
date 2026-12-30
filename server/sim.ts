@@ -29,6 +29,7 @@ import { Wohnen, type WohnenSave } from "./wohnen.ts"; // [Housing] housing tier
 import { Freizeit, type FreizeitAgent } from "./freizeit.ts"; // [Leisure] boredom + leisure activities
 import { Wesen, type WesenSave } from "./wesen.ts"; // [Being] the higher being, its altar, wishes, miracles, oracle
 import { Gilden, type GildenSave } from "./gilden.ts"; // [Guilds] guilds + the Collegium in the Mist
+import { Orphans } from "./orphans.ts"; // [Orphans] children without an adult
 import { Entwicklung, type EntwSave } from "./entwicklung.ts"; // [Development] knowledge tree, major projects, apprentices, strangers, town charter
 import { IMP, insertMemory, loadMemories, nightlyExpiry, type Memory } from "./memory.ts"; // [Memory] importance, insert rule, nightly expiry
 import { Geld, type GeldSave } from "./geld.ts"; // [Money] upkeep, liege lord, festivals & endowments, consumer goods
@@ -237,6 +238,7 @@ export class Sim {
   bericht = new Monatsbericht(this); // [Monthly report] monthly report (server/monatsbericht.ts)
   wesen = new Wesen(this); // [Being] the higher being and its altar (server/wesen.ts)
   gilden = new Gilden(this); // [Guilds] guilds and the Collegium in the Mist (server/gilden.ts)
+  orphans = new Orphans(this); // [Orphans] children without an adult: stranded children go back to a parent, orphans get a guardian by vote
   entw = new Entwicklung(this); // [Development] server/entwicklung.ts
   geld = new Geld(this); // [Money] server/geld.ts
   nextConv = 1;
@@ -1753,6 +1755,7 @@ export class Sim {
     this.seelen.daily(); // [Angel/Demon] scales of souls, Raffael's strength, rumours, leaving/returning
     this.wesen.daily(); // [Being] sensing, altar, miracles, fading
     this.gilden.daily(); // [Guilds] founding, membership, guild life, conflicts
+    this.orphans.daily(); // [Orphans] children without an adult: back to a parent, or a guardian by council vote
     this.entw.daily(); // [Development] projects, caravans, town charter, apprentices
     this.geld.daily(); // [Money] upkeep, liege lord, festivals, endowments, consumer goods
     this.bericht.daily(); // [Monthly report] at month boundaries: snapshot, diff, report files
@@ -1824,8 +1827,18 @@ export class Sim {
     if (old) old.residents = (old.residents ?? []).filter((id) => id !== a.info.id);
     const nb = this.bById.get(homeId)!;
     nb.residents = [...(nb.residents ?? []).filter((id) => id !== a.info.id), a.info.id];
+    const oldId = a.info.homeId;
     a.info.homeId = homeId;
     this.outbox.push({ type: "agentAdded", agent: a.info });
+    if (oldId !== homeId) this.minorsFollow(a, oldId);
+  }
+
+  /** [Orphans] a parent who leaves takes the minors along when no adult stays in the old house */
+  private minorsFollow(a: Agent, oldId: string) {
+    const kids = this.living().filter((k) => k.info.homeId === oldId && this.age(k) < 16 && k.info.parents.includes(a.info.id));
+    if (!kids.length) return;
+    if (this.living().some((x) => x.info.homeId === oldId && this.age(x) >= 16)) return;
+    for (const k of kids) this.moveHome(k, a.info.homeId);
   }
 
   comeOfAge(a: Agent) {
