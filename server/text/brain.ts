@@ -9,7 +9,7 @@ type Bond = "spouse" | "sweetheart" | "lover" | "spark";
 type TopicId =
   | "greeting" | "weather" | "work" | "food" | "faith" | "gossip" | "discovery"
   | "grief" | "feelings" | "stranger" | "festival" | "purse" | "fear" | "habit"
-  | "courtship" | "love" | "jealousy" | "customs";
+  | "courtship" | "love" | "jealousy" | "customs" | "romance";
 
 const en = {
   topics: {
@@ -19,6 +19,7 @@ const en = {
     fear: "the plague, fear", habit: "a habit or routine of someone in the village",
     courtship: "flirting and courtship: two people who are drawn to each other", love: "their love for each other: tenderness, longing, plans for the two of them",
     jealousy: "jealousy and mistrust between the two", customs: "love, marriage and proper conduct: what is decent and what is not",
+    romance: "intimate matters between two people: love, bodies, desire, pregnancy, marriage, health and reputation (the angle and the heat of the talk are given below)",
   } as Record<TopicId, string>,
   /** concrete village issues per belief, so small talk turns into real opinions */
   issues: {
@@ -50,8 +51,8 @@ const en = {
     spark: "A and B are drawn to each other, but nothing has been said yet. Tone: flirting, glances, teasing, a little awkwardness; one risks a compliment.",
   } as Record<Bond, string>,
   bondJealous: " One of them is jealous or suspicious: reproaches, probing questions (where were you?), wounded pride; the other soothes or defends themselves.",
-  bondOpen: " Both are adults and may speak openly and plainly about desire, kisses and nights together, in everyday words, warm and unashamed, but never crude or vulgar.",
-  bondYoung: " At least one of them is under 18: only innocent, shy affection (glances, holding hands, a kiss on the cheek, walking out together); nothing sexual, not even an allusion.",
+  bondOpen: " Both are adults: they may speak openly about desire, bodies, kisses and nights together, as far as the heat of the topic allows, in plain everyday words.",
+  bondYoung: (age: number) => ` At least one of them is under ${age}: only innocent, shy affection (glances, holding hands, a kiss on the cheek, walking out together); nothing sexual, not even an allusion.`,
   bond: (text: string) => `\nRelationship between A and B: ${text}`,
 
   // --- decisions about love (naehe.ts)
@@ -119,8 +120,8 @@ const en = {
     "After the greeting the talk is mainly about the given topic. If the beliefs on the topic are far apart or the two dislike each other, there is contradiction up to a quarrel; " +
     "if someone is grieving, they are comforted; if they are close, they agree. Not every conversation ends harmoniously. " +
     "When two people are bound to each other or drawn to each other, they talk like real people in love: tenderness, shyness, longing, teasing, jealousy, desire. " +
-    "Between adults this may be open and direct (kisses, lying together, wanting each other), in plain everyday words, warm and unashamed; never crude or vulgar, no anatomical detail. " +
-    "Anything romantic involving someone under 18 stays innocent (glances, holding hands, a kiss on the cheek). Use love words of the period and not in every line: no modern romance clichés. " +
+    "Between adults, the heat level given with the topic decides how frank the talk is: at heat 0 tender and discreet; at heat 1 frank and earthy, bawdy jokes allowed; at heat 2 explicit, naming bodies and acts in plain words, warm and unashamed, never cruel or degrading. " +
+    "Anything romantic involving someone who is not yet an adult stays innocent (glances, holding hands, a kiss on the cheek). Use love words of the period and not in every line: no modern romance clichés. " +
     "Keep strictly to the speaker order: \"wer\" is always the person who says the line. The speaker addresses the other by their first name (never their own) and speaks from their own point of view (\"I\" = the speaker). " +
     "Answer only with JSON: {\"zeilen\":[{\"wer\":\"A\"|\"B\",\"text\":\"…\"}],\"ausgang\":\"einigung\"|\"streit\"|\"trost\"|\"neutral\"} " +
     "(einigung = agreement, streit = quarrel, trost = comfort, neutral = neither). Write the \"text\" values in English.",
@@ -145,6 +146,7 @@ const de: typeof en = {
     fear: "die Seuche, Angst", habit: "eine Gewohnheit von jemandem im Dorf",
     courtship: "Flirt und Werben: zwei Menschen, die sich zueinander hingezogen fühlen", love: "ihre Liebe zueinander: Zärtlichkeit, Sehnsucht, Pläne für die beiden",
     jealousy: "Eifersucht und Misstrauen zwischen den beiden", customs: "Liebe, Ehe und Anstand: was sich gehört und was nicht",
+    romance: "intime Angelegenheiten zwischen zwei Menschen: Liebe, Körper, Begehren, Schwangerschaft, Ehe, Gesundheit und Ruf (Thema und Hitze stehen unten)",
   },
   issues: {
     Glaube: ["ob man am Sonntag aufs Feld darf, wenn Regen droht", "ob der Pfarrer zu streng predigt", "ob Unglück eine Strafe Gottes ist", "ob man für eine gute Ernte beten oder lieber düngen soll"],
@@ -173,8 +175,8 @@ const de: typeof en = {
     spark: "A und B fühlen sich zueinander hingezogen, aber ausgesprochen ist noch nichts. Ton: Flirt, Blicke, Necken, etwas Verlegenheit; einer wagt ein Kompliment.",
   },
   bondJealous: " Einer von beiden ist eifersüchtig oder misstrauisch: Vorwürfe, bohrende Fragen (wo warst du?), verletzter Stolz; der andere beschwichtigt oder verteidigt sich.",
-  bondOpen: " Beide sind erwachsen und dürfen offen und unverblümt über Begehren, Küsse und gemeinsame Nächte reden, in alltäglichen Worten, warm und unbefangen, aber nie derb oder vulgär.",
-  bondYoung: " Mindestens einer von beiden ist unter 18: nur unschuldige, schüchterne Zuneigung (Blicke, Händchenhalten, ein Kuss auf die Wange, gemeinsam spazieren gehen); nichts Sexuelles, nicht einmal Andeutungen.",
+  bondOpen: " Beide sind erwachsen: sie dürfen offen über Begehren, Körper, Küsse und gemeinsame Nächte reden, soweit die Hitze des Themas es erlaubt, in einfachen Alltagsworten.",
+  bondYoung: (age: number) => ` Mindestens einer von beiden ist unter ${age}: nur unschuldige, schüchterne Zuneigung (Blicke, Händchenhalten, ein Kuss auf die Wange, gemeinsam spazieren gehen); nichts Sexuelles, nicht einmal Andeutungen.`,
   bond: (text) => `\nBeziehung zwischen A und B: ${text}`,
 
   love: {
@@ -239,8 +241,8 @@ const de: typeof en = {
     "Nach der Begrüßung geht es hauptsächlich um das vorgegebene Thema. Liegen die Überzeugungen zum Thema weit auseinander oder mögen sich die beiden nicht, gibt es Widerspruch bis Streit; " +
     "trauert jemand, wird getröstet; liegen sie nah beieinander, sind sie sich einig. Nicht jedes Gespräch endet harmonisch. " +
     "Sind zwei Menschen einander verbunden oder fühlen sie sich zueinander hingezogen, reden sie wie echte Verliebte: Zärtlichkeit, Schüchternheit, Sehnsucht, Necken, Eifersucht, Begehren. " +
-    "Zwischen Erwachsenen darf das offen und direkt sein (Küsse, beieinander liegen, einander wollen), in einfachen Alltagsworten, warm und unbefangen; nie derb oder vulgär, keine anatomischen Details. " +
-    "Alles Romantische mit jemandem unter 18 bleibt unschuldig (Blicke, Händchenhalten, ein Kuss auf die Wange). Liebesworte der Zeit, nicht in jeder Zeile: keine modernen Liebesklischees. " +
+    "Zwischen Erwachsenen bestimmt die Hitze, die mit dem Thema angegeben ist, wie offen geredet wird: bei Hitze 0 zärtlich und zurückhaltend; bei Hitze 1 offen und derb, deftige Scherze erlaubt; bei Hitze 2 explizit, Körper und Handlungen mit einfachen Worten beim Namen nennen, warm und unbefangen, nie grausam oder erniedrigend. " +
+    "Alles Romantische mit jemandem, der noch kein Erwachsener ist, bleibt unschuldig (Blicke, Händchenhalten, ein Kuss auf die Wange). Liebesworte der Zeit, nicht in jeder Zeile: keine modernen Liebesklischees. " +
     "Sprecherwechsel streng einhalten: \"wer\" ist immer die Person, die die Zeile sagt. Wer spricht, redet den anderen mit dessen Vornamen an (nie mit dem eigenen) und spricht aus der eigenen Sicht (\"ich\" = Sprecher). " +
     "Antworte ausschließlich mit JSON: {\"zeilen\":[{\"wer\":\"A\"|\"B\",\"text\":\"…\"}],\"ausgang\":\"einigung\"|\"streit\"|\"trost\"|\"neutral\"}",
   people: (a, pa, b, pb) => `Person A = ${a}:\n${pa}\n\nPerson B = ${b}:\n${pb}`,
@@ -265,6 +267,7 @@ const pl: typeof en = {
     fear: "zaraza, strach", habit: "nawyk kogoś ze wsi",
     courtship: "flirt i zaloty: dwoje ludzi, których ciągnie ku sobie", love: "ich miłość: czułość, tęsknota, plany we dwoje",
     jealousy: "zazdrość i nieufność między nimi", customs: "miłość, małżeństwo i przyzwoitość: co wypada, a co nie",
+    romance: "sprawy intymne między dwojgiem ludzi: miłość, ciało, pożądanie, ciąża, małżeństwo, zdrowie i opinia (temat i gorąco podano niżej)",
   } as Record<TopicId, string>,
   issues: {
     Glaube: ["czy wolno pracować w polu w niedzielę, gdy grozi deszcz", "czy proboszcz kazania prawi zbyt surowo", "czy nieszczęście to kara Boża", "czy modlić się o dobre żniwa, czy raczej użyźnić pole"],
@@ -293,8 +296,8 @@ const pl: typeof en = {
     spark: "A i B ciągnie ku sobie, ale nic jeszcze nie zostało powiedziane. Ton: flirt, spojrzenia, przekomarzanie, odrobina zakłopotania; jedno ośmiela się na komplement.",
   } as Record<Bond, string>,
   bondJealous: " Jedno z nich jest zazdrosne lub podejrzliwe: wyrzuty, wypytywanie (gdzie byłeś/byłaś?), urażona duma; drugie uspokaja albo się broni.",
-  bondOpen: " Oboje są dorośli i mogą mówić otwarcie i bez owijania o pożądaniu, pocałunkach i wspólnych nocach, prostymi, codziennymi słowami, ciepło i bez wstydu, ale nigdy rubasznie ani wulgarnie.",
-  bondYoung: " Przynajmniej jedno z nich nie ma jeszcze 18 lat: tylko niewinna, nieśmiała czułość (spojrzenia, trzymanie się za ręce, pocałunek w policzek, wspólny spacer); nic seksualnego, nawet w aluzjach.",
+  bondOpen: " Oboje są dorośli: mogą mówić otwarcie o pożądaniu, ciele, pocałunkach i wspólnych nocach, w granicach gorąca tematu, prostymi, codziennymi słowami.",
+  bondYoung: (age: number) => ` Przynajmniej jedno z nich nie ma jeszcze ${age} lat: tylko niewinna, nieśmiała czułość (spojrzenia, trzymanie się za ręce, pocałunek w policzek, wspólny spacer); nic seksualnego, nawet w aluzjach.`,
   bond: (text) => `\nRelacja między A i B: ${text}`,
 
   love: {
@@ -359,8 +362,8 @@ const pl: typeof en = {
     "Po powitaniu rozmowa dotyczy głównie zadanego tematu. Jeśli przekonania w tym temacie są dalekie od siebie albo obaj się nie lubią, dochodzi do sprzeciwu aż po kłótnię; " +
     "jeśli ktoś opłakuje zmarłego, zostaje pocieszony; jeśli są sobie bliscy, zgadzają się. Nie każda rozmowa kończy się zgodnie. " +
     "Gdy dwoje ludzi jest ze sobą związanych albo ciągnie ich ku sobie, rozmawiają jak prawdziwie zakochani: czułość, nieśmiałość, tęsknota, przekomarzanie, zazdrość, pożądanie. " +
-    "Między dorosłymi może to być otwarte i bezpośrednie (pocałunki, leżenie razem, pragnienie siebie nawzajem), prostymi, codziennymi słowami, ciepło i bez wstydu; nigdy rubasznie ani wulgarnie, bez anatomicznych szczegółów. " +
-    "Wszystko, co romantyczne z udziałem osoby poniżej 18 lat, pozostaje niewinne (spojrzenia, trzymanie się za ręce, pocałunek w policzek). Słowa miłosne z tamtej epoki, nie w każdej linii: żadnych współczesnych romantycznych frazesów. " +
+    "Między dorosłymi o tym, jak otwarcie się mówi, decyduje gorąco podane z tematem: przy gorącu 0 czule i z umiarem; przy gorącu 1 otwarcie i ziemsko, rubaszne żarty dozwolone; przy gorącu 2 wyraźnie, z nazywaniem ciała i czynności prostymi słowami, ciepło i bez wstydu, nigdy okrutnie ani poniżająco. " +
+    "Wszystko, co romantyczne z udziałem osoby, która nie jest jeszcze dorosła, pozostaje niewinne (spojrzenia, trzymanie się za ręce, pocałunek w policzek). Słowa miłosne z tamtej epoki, nie w każdej linii: żadnych współczesnych romantycznych frazesów. " +
     "Ściśle pilnuj kolejności mówiących: \"wer\" to zawsze osoba, która mówi daną linię. Mówiący zwraca się do drugiego po imieniu (nigdy po własnym) i mówi z własnego punktu widzenia (\"ja\" = mówiący). " +
     "Odpowiedz wyłącznie JSON-em: {\"zeilen\":[{\"wer\":\"A\"|\"B\",\"text\":\"…\"}],\"ausgang\":\"einigung\"|\"streit\"|\"trost\"|\"neutral\"}",
   people: (a, pa, b, pb) => `Osoba A = ${a}:\n${pa}\n\nOsoba B = ${b}:\n${pb}`,

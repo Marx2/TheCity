@@ -6,7 +6,7 @@ type Tone = "pos" | "neg" | "angry" | "afraid";
 type Topic =
   | "greeting" | "weather" | "work" | "food" | "faith" | "gossip" | "discovery"
   | "grief" | "feelings" | "stranger" | "festival" | "purse" | "fear" | "habit"
-  | "courtship" | "love" | "jealousy" | "customs";
+  | "courtship" | "love" | "jealousy" | "customs" | "romance";
 type Lines = Partial<Record<Tone, string[]>> & { any?: string[]; love?: string[] };
 
 const en = {
@@ -116,6 +116,7 @@ const en = {
     fear: {
       any: ["Let's hope it doesn't strike us.", "Stay healthy, {L}.", "I'm afraid for the children."],
     },
+    romance: {},
     courtship: {
       any: ["You have lovely eyes, {L}. I hope you don't mind my saying so.", "I always look out for you at the well, {L}.", "Walk a little way with me, {L}?", "Somehow you make me forget what I came for."],
     },
@@ -243,6 +244,7 @@ const de: typeof en = {
     fear: {
       any: ["Hoffentlich trifft's uns nicht.", "Bleib gesund, {L}.", "Ich hab Angst um die Kinder."],
     },
+    romance: {},
     courtship: {
       any: ["Du hast schöne Augen, {L}. Hoffentlich verzeihst du, dass ich's sage.", "Ich halte am Brunnen immer nach dir Ausschau, {L}.", "Gehst du ein Stück mit mir, {L}?", "Neben dir vergesse ich, was ich eigentlich wollte."],
     },
@@ -370,6 +372,7 @@ const pl: typeof en = {
     fear: {
       any: ["Oby nas to nie dotknęło.", "Zdrowia, {L}.", "Boję się o dzieci."],
     },
+    romance: {},
     courtship: {
       any: ["Masz piękne oczy, {L}. Mam nadzieję, że nie weźmiesz mi tego za złe.", "Zawsze wypatruję cię przy studni, {L}.", "Przejdziesz się ze mną kawałek, {L}?", "Przy tobie wylatuje mi z głowy, po co tu jestem."],
     },

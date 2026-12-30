@@ -44,3 +44,13 @@ if (savedWorld) {
 } else lang = isLang(requested) ? requested : DEFAULT_LANG;
 export const WORLD_LANG: Lang = lang;
 process.env.THECITY_LANG = lang;
+
+// [Romance] the age from which romance, intimacy, dating-as-adults and childbirth count as adult matters (the one age limit for explicit talk)
+export const ROMANCE_ADULT_AGE = Number(process.env.ROMANCE_ADULT_AGE) > 0 ? Number(process.env.ROMANCE_ADULT_AGE) : 18;
+// [Romance] highest heat of romantic talk: 0 tender and discreet, 1 frank and earthy, 2 explicit (adults in private, close)
+const heatEnv = Number(process.env.ROMANCE_HEAT_MAX);
+export const ROMANCE_HEAT_MAX = process.env.ROMANCE_HEAT_MAX !== undefined && process.env.ROMANCE_HEAT_MAX !== "" && [0, 1, 2].includes(heatEnv) ? heatEnv : 2;
+// [Romance] the age from which two people may court each other (innocent courtship; intimacy waits for ROMANCE_ADULT_AGE)
+export const DATING_MIN_AGE = Number(process.env.DATING_MIN_AGE) > 0 ? Number(process.env.DATING_MIN_AGE) : 16;
+// [Romance] last age at which a woman can still conceive (the birth roll)
+export const FERTILE_MAX_AGE = 44;

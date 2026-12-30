@@ -21,6 +21,7 @@
 import { MINUTES_PER_DAY, type Activity, type AgentDetail, type Building, type GodEvent, type Job, type Temperament, type ZeitungIssue } from "../shared/protocol.ts";
 import type { Agent, Sim } from "./sim.ts";
 import { clamp, r2 } from "./rng.ts";
+import { ROMANCE_ADULT_AGE } from "./config.ts";
 import { HYP, HYPS, convinced, prereqsMet, type Hyp, type Idea } from "./knowledge.ts"; // [Development] prereqsMet
 import type { Question } from "./drama.ts";
 import { persona } from "./ai/persona.ts";
@@ -768,7 +769,7 @@ export class Figures {
       }
       case "kuppeln": {
         const single = (x: Agent) => !x.spouse || !this.ag(x.spouse);
-        const cands = ad.filter((x) => single(x) && s.age(x) >= 18 && s.age(x) < 45 && x.info.job !== "priest" && !this.byId.has(x.info.id));
+        const cands = ad.filter((x) => single(x) && s.age(x) >= ROMANCE_ADULT_AGE && s.age(x) < 45 && x.info.job !== "priest" && !this.byId.has(x.info.id));
         const men = cands.filter((x) => x.info.sex === "m"), women = cands.filter((x) => x.info.sex === "f");
         if (men.length && women.length && r.chance(0.65)) {
           const m = r.pick(men);

@@ -48,7 +48,7 @@ const en = {
   topicAbout: {
     weather: "the weather", work: "work", food: "food", faith: "faith", gossip: "the news", discovery: "a discovery",
     grief: "a loss", feelings: "feelings", stranger: "the stranger", festival: "the festival", purse: "a purse", fear: "the plague", habit: "a neighbour's habit",
-    courtship: "courtship", love: "love", jealousy: "jealousy", customs: "morals and custom",
+    courtship: "courtship", love: "love", jealousy: "jealousy", customs: "morals and custom", romance: "intimate matters",
     greeting: "",
   } as Record<Topic, string>,
   /** `about` is empty for a plain greeting */
@@ -291,7 +291,7 @@ const de: typeof en = {
   topicAbout: {
     weather: "das Wetter", work: "die Arbeit", food: "das Essen", faith: "den Glauben", gossip: "Neuigkeiten", discovery: "eine Entdeckung",
     grief: "einen Verlust", feelings: "Gefühle", stranger: "den Fremden", festival: "das Fest", purse: "eine Geldbörse", fear: "die Seuche", habit: "eine Gewohnheit im Dorf",
-    courtship: "Liebeswerben", love: "die Liebe", jealousy: "Eifersucht", customs: "Sitte und Anstand",
+    courtship: "Liebeswerben", love: "die Liebe", jealousy: "Eifersucht", customs: "Sitte und Anstand", romance: "intime Dinge",
     greeting: "",
   },
   spoke: (sp, about, emotion) => `Sprach mit ${sp}${about ? ` über ${about}` : ""} – wirkte ${emotion}.`,
@@ -520,10 +520,10 @@ const pl: typeof en = {
   topicAbout: {
     weather: "pogodzie", work: "pracy", food: "jedzeniu", faith: "wierze", gossip: "nowinkach", discovery: "odkryciu",
     grief: "stracie", feelings: "uczuciach", stranger: "obcym", festival: "festynie", purse: "sakiewce", fear: "zarazie", habit: "nawyku ze wsi",
-    courtship: "zalotach", love: "miłości", jealousy: "zazdrości", customs: "obyczajach",
+    courtship: "zalotach", love: "miłości", jealousy: "zazdrości", customs: "obyczajach", romance: "spraw intymnych",
     greeting: "",
   },
-  spoke: (sp, about, emotion) => `Rozmawiałem z ${sp}${about ? ` o ${about}` : ""} – wydawał się ${emotion}.`,
+  spoke: (sp, about, emotion) => `Rozmowa z ${sp}${about ? ` o ${about}` : ""} – wrażenie: ${emotion}.`,
 
   placePlaza: "na placu wiejskim",
   placeField: "na polu",

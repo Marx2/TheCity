@@ -13,6 +13,7 @@ import { dirname } from "node:path";
 import { REAL_SECONDS_PER_VILLAGE_MINUTE } from "../../shared/protocol.ts";
 import type { Agent, Sim } from "../sim.ts";
 import { EMOTION_LABEL, type Topic } from "../speech.ts";
+import { ROMANCE_ADULT_AGE } from "../config.ts";
 import { T } from "../text/brain.ts";
 import { T as PT } from "../text/persona.ts";
 import { Jev, type Answer, type Answers, type Question } from "./jev.ts";
@@ -273,7 +274,7 @@ export class AIBrain {
   }
 
   // ------------------------------------------------------------------ (d) + chat: dialogue for a conversation
-  dialogue(c: { id: number; a: string; b: string; script?: Script; aiPending?: boolean; startReal?: number }, topic: Topic, news?: { id: number; text: string }, third?: string, idea?: string) {
+  dialogue(c: { id: number; a: string; b: string; script?: Script; aiPending?: boolean; startReal?: number }, topic: Topic, news?: { id: number; text: string }, third?: string, idea?: string, note?: string) {
     const sim = this.sim;
     const A = sim.agents.get(c.a), B = sim.agents.get(c.b);
     if (!A || !B) return;
@@ -301,9 +302,9 @@ export class AIBrain {
     // [Romance] how the two stand to each other: tone, how open they may be (adults only), jealousy
     const bond = sim.naehe.bondOf(A, B);
     const jealous = !!bond && bond !== "spark" && (topic === "jealousy" || sim.naehe.isJealous(A) || sim.naehe.isJealous(B));
-    const adults = sim.age(A) >= 18 && sim.age(B) >= 18;
+    const adults = sim.age(A) >= ROMANCE_ADULT_AGE && sim.age(B) >= ROMANCE_ADULT_AGE;
     const bondText = bond
-      ? T.bond(T.bondTexts[bond] + (jealous ? T.bondJealous : "") + (adults ? (["love", "courtship", "jealousy", "feelings"].includes(topic) ? T.bondOpen : "") : T.bondYoung))
+      ? T.bond(T.bondTexts[bond] + (jealous ? T.bondJealous : "") + (adults ? (["love", "courtship", "jealousy", "feelings", "romance"].includes(topic) ? T.bondOpen : "") : T.bondYoung(ROMANCE_ADULT_AGE)))
       : "";
     const planned: Outcome = idea
       ? (() => { const o = sim.know.openness(B, A), x = sim.rng.next(); return x < o * 0.8 ? "einigung" : x > 0.55 + o * 0.4 ? "streit" : "neutral"; })()
@@ -313,7 +314,7 @@ export class AIBrain {
     const nLines = 4 + Math.floor(sim.rng.next() * 3) + (A.info.temperament.sociability + B.info.temperament.sociability > 1.2 ? 2 : 0);
     const system = T.dialogueSystem;
     const first = (x: Agent) => x.info.name.split(" ")[0];
-    const user = T.people(first(A), pa, first(B), pb) + bondText + T.topic(T.topics[topic]) +
+    const user = T.people(first(A), pa, first(B), pb) + bondText + T.topic(T.topics[topic]) + (note ?? "") +
       (issue ? T.issue(issue, stance(A), stance(B)) : "") +
       (news ? T.news(news.text) : "") +
       (idea ? T.idea(idea) : "") + (third ? T.third(third) : "") +

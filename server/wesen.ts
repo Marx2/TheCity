@@ -23,6 +23,7 @@
 import { MINUTES_PER_DAY, DAYS_PER_YEAR, type Bericht, type BerichtItem, type Building, type GodEvent, type WesenView } from "../shared/protocol.ts";
 import type { Agent, Sim } from "./sim.ts";
 import { clamp, r2 } from "./rng.ts";
+import { ROMANCE_ADULT_AGE, FERTILE_MAX_AGE } from "./config.ts";
 import { persona } from "./ai/persona.ts";
 import { T } from "./text/wesen.ts";
 import { T as ST } from "./text/sim.ts";
@@ -937,7 +938,7 @@ export class Wesen {
         if (!a) return false;
         const sp = this.ag(a.spouse);
         const f = a.info.sex === "f" ? a : sp, m = a.info.sex === "f" ? sp : a;
-        if (!f || !m || s.age(f) > 44 || this.timers.some((t) => t.kind === "birth" && t.b === f.info.id)) return false;
+        if (!f || !m || s.age(f) < ROMANCE_ADULT_AGE || s.age(f) > FERTILE_MAX_AGE || this.timers.some((t) => t.kind === "birth" && t.b === f.info.id)) return false;
         const twins = great && r.chance(0.6);
         this.timers.push({ at: s.T + r.int(20, 45) * DAY, kind: "birth", a: m.info.id, b: f.info.id, n: twins ? 2 : 1 });
         ids.push(f.info.id, m.info.id);

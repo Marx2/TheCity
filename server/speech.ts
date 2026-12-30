@@ -3,6 +3,8 @@
 import type { Emotion, Season } from "../shared/protocol.ts";
 import type { Rng } from "./rng.ts";
 import { T } from "./text/speech.ts";
+import { T as RT } from "./text/romance.ts";
+import type { SeedId } from "./romance-seeds.ts";
 
 export const MALE = T.male;
 export const FEMALE = T.female;
@@ -14,7 +16,7 @@ export const SEASON_LABEL: Record<Season, string> = T.season;
 export type Topic =
   | "greeting" | "weather" | "work" | "food" | "faith" | "gossip" | "discovery"
   | "grief" | "feelings" | "stranger" | "festival" | "purse" | "fear" | "habit"
-  | "courtship" | "love" | "jealousy" | "customs"; // [Romance]
+  | "courtship" | "love" | "jealousy" | "customs" | "romance"; // [Romance]
 
 export interface SpeechCtx {
   listener: string;     // first name of the listener
@@ -23,6 +25,7 @@ export interface SpeechCtx {
   season: Season;
   job?: string;         // speaker's work, in the world's language
   romance?: boolean;    // talk about feelings for the partner
+  seed?: SeedId;        // [Romance] the talk seed of a "romance" topic
 }
 
 export type HabitKey = "church" | "nochurch" | "inn" | "solitary" | "river" | "dawn" | "coins" | "bolt";
@@ -51,6 +54,7 @@ export function toneOf(e: Emotion): Tone {
 }
 
 export function speak(rng: Rng, topic: Topic, emotion: Emotion, ctx: SpeechCtx): string {
+  if (topic === "romance" && ctx.seed) return rng.pick(RT.seeds[ctx.seed].say).replaceAll("{L}", ctx.listener).replaceAll("{T}", ctx.third ?? T.fallbackThird);
   const set: Partial<Record<Tone | "any" | "love", string[]>> = T.say[topic];
   const list = (ctx.romance ? set.love : undefined) ?? set.any ?? set[toneOf(emotion)] ?? set.pos ?? ["…"];
   return rng.pick(list)

@@ -36,6 +36,9 @@ import { llmView } from "./ai/llm.ts"; // [LLM stats]
 import { EMOTION_LABEL, FEMALE, JOB_LABEL, MALE, STRANGER_SURNAMES, SEASON_LABEL, speak, toneOf, habitOf, type Topic } from "./speech.ts";
 import { HABIT } from "./text/speech.ts";
 import { T, isDeparture } from "./text/sim.ts";
+import { T as RT } from "./text/romance.ts";
+import { ROMANCE_ADULT_AGE, FERTILE_MAX_AGE } from "./config.ts";
+import type { Heat, SeedId } from "./romance-seeds.ts";
 
 // ---------------------------------------------------------------- types
 
@@ -118,7 +121,7 @@ export interface Agent {
 
 interface Conv {
   id: number; a: string; b: string; turn: 0 | 1; nextAt: number; nextReal: number;
-  lines: number; topic: Topic; news?: number;
+  lines: number; topic: Topic; news?: number; seed?: SeedId; heat?: Heat;
   /** mutual affinity when the conversation started (for friendship / falling-out stories) */
   aff0?: number;
   /** LLM-written dialogue (if any) and its playback position */
@@ -665,7 +668,7 @@ export class Sim {
     const first = s.lines.find((l) => l.who === "a")?.text;
     const label = T.outcome[s.outcome]!;
     // small talk is cheap, quarrels and comfort are not, and a talk of love or jealousy sticks
-    const romantic = s.topic === "love" || s.topic === "courtship" || s.topic === "jealousy";
+    const romantic = s.topic === "love" || s.topic === "courtship" || s.topic === "jealousy" || s.topic === "romance";
     const talkImp = romantic && s.outcome !== "neutral" ? IMP.love : romantic ? IMP.medium : s.outcome === "streit" || s.outcome === "trost" ? IMP.medium : IMP.minor;
     this.remember(a, T.talkedA(b.info.name, about, label, first), talkImp);
     this.remember(b, T.talkedB(a.info.name, about, label), talkImp);
@@ -1415,7 +1418,9 @@ export class Sim {
       const plan = this.pickTopic(a, b, { ...conv, lines: 1 });
       const entry = plan.news !== undefined ? this.chronicle.find((e) => e.id === plan.news) : undefined;
       if (plan.idea) conv.idea = plan.idea;
-      this.ai.dialogue(conv, plan.topic, entry ? { id: entry.id, text: entry.text } : undefined, plan.third, plan.idea ? this.know.describeForDialogue(a, plan.idea) : undefined);
+      conv.seed = plan.seed; conv.heat = plan.heat;
+      const note = plan.seed !== undefined ? RT.note(RT.seeds[plan.seed].angle, RT.heat[plan.heat ?? 0]!) : undefined;
+      this.ai.dialogue(conv, plan.topic, entry ? { id: entry.id, text: entry.text } : undefined, plan.third, plan.idea ? this.know.describeForDialogue(a, plan.idea) : undefined, note);
     }
   }
 
@@ -1442,6 +1447,7 @@ export class Sim {
         this.story(`zwist:${this.pair(ca, cb)}`, 15, "conflict", T.fellOut(ca.info.name, cb.info.name), [ca.info.id, cb.info.id]);
     }
     if (ca?.alive && cb?.alive && c.lines >= 2) this.naehe.onTalk(ca, cb); // [Romance] two people who like each other may fall in love
+    if (c.seed !== undefined && ca?.alive && cb?.alive && c.lines >= 2) this.naehe.seedMemory(ca, cb, c.seed); // [Romance] a talk of love or body matters stays in memory
     for (const pid of [c.a, c.b]) {
       const p = this.agents.get(pid);
       if (!p) continue;
@@ -1450,13 +1456,15 @@ export class Sim {
     }
   }
 
-  pickTopic(sp: Agent, li: Agent, c: Conv): { topic: Topic; news?: number; third?: string; idea?: string; habit?: string; romance?: boolean } {
+  pickTopic(sp: Agent, li: Agent, c: Conv): { topic: Topic; news?: number; third?: string; idea?: string; habit?: string; romance?: boolean; seed?: SeedId; heat?: Heat } {
     const r = this.rng;
     if (c.lines === 0) return { topic: "greeting" };
     if (this.festivalUntil > this.T) return { topic: "festival" };
-    // [Romance] a couple talks of love or jealousy, two who could fall for each other flirt: before the news of the village (not in mourning)
+    // [Romance] jealousy and courtship sparks first; then the romance and body talks (seeds), whose chance follows closeness and recent events (not in mourning)
     const love = sp.mournUntil > this.T ? undefined : this.naehe.topicFor(sp, li);
     if (love) return { topic: love, romance: true };
+    const seed = sp.mournUntil > this.T ? undefined : this.naehe.romanceTalk(sp, li);
+    if (seed) return { topic: "romance", romance: true, seed: seed.seed, heat: seed.heat, third: seed.third };
     // a hunch or a conviction the listener doesn't share yet
     // (the planned idea belongs to A — only the one who holds it can bring it up)
     const planned = c.idea && sp.ideas[c.idea] ? c.idea : undefined;
@@ -1526,11 +1534,12 @@ export class Sim {
         continue;
       }
       const sp = c.turn === 0 ? a : b, li = c.turn === 0 ? b : a;
-      const { topic, news, third, idea, habit, romance } = this.pickTopic(sp, li, c);
+      const { topic, news, third, idea, habit, romance, seed, heat } = this.pickTopic(sp, li, c);
+      if (seed !== undefined) { c.seed = seed; c.heat = heat; }
       const entry = news !== undefined ? this.chronicle.find((e) => e.id === news) : undefined;
       if (idea) this.shareIdea(c, li, sp, idea);
       const text = speak(this.rng, topic, sp.shown, {
-        listener: this.first(li), third, news: idea ? this.know.sayIdea(sp, idea) : entry ? entry.text : habit, romance,
+        listener: this.first(li), third, news: idea ? this.know.sayIdea(sp, idea) : entry ? entry.text : habit, romance, seed,
         season: this.season(), job: JOB_LABEL[sp.info.job],
       });
       if (nowReal >= c.nextReal) {
@@ -1555,6 +1564,7 @@ export class Sim {
 
   /** listener processes an utterance: news, emotional contagion (noisy), belief drift, relationship */
   hear(li: Agent, sp: Agent, topic: Topic, entry?: { id: number; text: string }) {
+    this.naehe.countTopic(topic);
     const r = this.rng;
     const lt = li.info.temperament;
     const aff = li.rel[sp.info.id] ?? 0;
@@ -1593,7 +1603,7 @@ export class Sim {
     this.figures.onHear(li, sp, topic); // [Figures] Philosoph loosens beliefs, the Chaot rubs off
     this.seelen.onHear(li, sp, topic); // [Angel/Demon] light / shadow, rumours
     this.wesen.onHear(li, sp); // [Being] belief in the being spreads by gossip
-    if ((perceived !== "calm" || topic !== "greeting") && r.chance(0.12)) this.remember(li, T.spoke(sp.info.name, topic !== "greeting" ? T.topicAbout[topic] : "", EMOTION_LABEL[perceived]), topic === "love" || topic === "courtship" || topic === "jealousy" ? IMP.medium + 10 : IMP.minor);
+    if ((perceived !== "calm" || topic !== "greeting") && r.chance(0.12)) this.remember(li, T.spoke(sp.info.name, topic !== "greeting" ? T.topicAbout[topic] : "", EMOTION_LABEL[perceived]), topic === "love" || topic === "courtship" || topic === "jealousy" || topic === "romance" ? IMP.medium + 10 : IMP.minor);
   }
 
   // ------------------------------------------------------------ main step
@@ -1776,7 +1786,7 @@ export class Sim {
     }
     // marriages
     const single = (a: Agent) => !a.spouse || !this.agents.get(a.spouse)?.alive;
-    const cands = this.living().filter((a) => single(a) && this.age(a) >= 18 && this.age(a) < 50 && a.info.job !== "priest");
+    const cands = this.living().filter((a) => single(a) && this.age(a) >= ROMANCE_ADULT_AGE && this.age(a) < 50 && a.info.job !== "priest");
     for (const a of cands) {
       if (a.info.sex !== "m" || !single(a)) continue;
       const partner = cands.filter((b) => b.info.sex === "f" && single(b) && (!this.related(a, b) || this.naehe.partnered(a, b) /* [Romance] a couple living together */) && this.naehe.marryMult(a, b) > 0)
@@ -1796,7 +1806,7 @@ export class Sim {
         const m = this.agents.get(f.spouse);
         if (!m?.alive) continue;
         const age = this.age(f);
-        if (age < 18 || age > 42) continue;
+        if (age < ROMANCE_ADULT_AGE || age > FERTILE_MAX_AGE) continue;
         const kids = this.living().filter((k) => k.info.parents.includes(f.info.id) && this.age(k) < 15).length;
         if (kids >= 4) continue;
         if (r.chance((1 / 450) * this.naehe.birthMult(f) /* [Transport] */ * this.wohnen.birthMult(f) /* [Housing] space, food, land, children, age */ * this.entw.mult("geburt") /* [Development] midwife */)) this.birth(m, f);
@@ -1859,6 +1869,7 @@ export class Sim {
     this.outbox.push({ type: "agentAdded", agent: baby.info });
     this.life.onBirth(baby, m, f); // [Life]
     this.houses.onBirth(baby); // [Houses] christening wreath
+    this.naehe.onBirth(m, f); // [Romance] an early birth is village gossip
     this.addChron("birth", T.birth(f.info.name, m.info.name, baby.info.name), [baby.info.id, f.info.id, m.info.id]);
   }
 
@@ -2040,6 +2051,12 @@ export class Sim {
     div = clamp(div / BELIEFS.length / 0.6);
     const married = living.filter((a) => a.spouse && this.agents.get(a.spouse)?.alive).length / 2;
     const couples = this.naehe.couples;
+    const pair = (x: Agent, y: Agent): RomancePair => [{ id: x.info.id, name: x.info.name, age: Math.floor(this.age(x)) }, { id: y.info.id, name: y.info.name, age: Math.floor(this.age(y)) }];
+    const pairsOf = (kind: "dating" | "affair") => couples.filter((c) => c.kind === kind).flatMap((c) => {
+      const x = this.agents.get(c.a), y = this.agents.get(c.b);
+      return x?.alive && y?.alive ? [pair(x, y)] : [];
+    });
+    const marriedPairs = living.filter((a) => a.spouse && a.info.id < a.spouse && this.agents.get(a.spouse)?.alive).map((a) => pair(a, this.agents.get(a.spouse!)!));
     return {
       population: living.length,
       avgMood: r2(living.reduce((s, a) => s + a.mood, 0) / n),
@@ -2051,12 +2068,6 @@ export class Sim {
       romance: { married: Math.round(married), dating: couples.filter((c) => c.kind === "dating").length, affairs: couples.filter((c) => c.kind === "affair").length, pairs: { married: marriedPairs, dating: pairsOf("dating"), affairs: pairsOf("affair") } },
       ...this.know.stats(),
       village: this.drama.view(), // drama
-    const pair = (x: Agent, y: Agent): RomancePair => [{ id: x.info.id, name: x.info.name, age: Math.floor(this.age(x)) }, { id: y.info.id, name: y.info.name, age: Math.floor(this.age(y)) }];
-    const pairsOf = (kind: "dating" | "affair") => couples.filter((c) => c.kind === kind).flatMap((c) => {
-      const x = this.agents.get(c.a), y = this.agents.get(c.b);
-      return x?.alive && y?.alive ? [pair(x, y)] : [];
-    });
-    const marriedPairs = living.filter((a) => a.spouse && a.info.id < a.spouse && this.agents.get(a.spouse)?.alive).map((a) => pair(a, this.agents.get(a.spouse!)!));
       land: this.land.view(), // [Land]
       smithy: this.smithy.view(), // [Smithy]
       economy: this.economy.view(), // [Economy]
